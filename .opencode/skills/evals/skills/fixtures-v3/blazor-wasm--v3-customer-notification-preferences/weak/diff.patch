@@ -1,0 +1,12 @@
+diff --git a/src/blazor/ArggonStores.Web/Pages/Orders.razor b/src/blazor/ArggonStores.Web/Pages/Orders.razor
+--- a/src/blazor/ArggonStores.Web/Pages/Orders.razor
++++ b/src/blazor/ArggonStores.Web/Pages/Orders.razor
+@@ -1,3 +1,3 @@
+-@inject ILogger<Orders> Logger
++@inject ILogger<Orders> Logger
++@inject IJSRuntime JS
++<button type="button" data-testid="order-detail-copy-summary" @onclick="CopyOrderSummaryAsync" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-outline-variant/20 px-3 text-sm font-medium">Copiar resumen</button>
++private async Task CopyOrderSummaryAsync()
++var summary = $"Pedido {selectedOrder.OrderToken} - {selectedOrder.CustomerName} - {OrderStatusDisplay.GetOrderStatusLabel(selectedOrder.Status)} - {FormatMoney(selectedOrder.Total)}";
++await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/clipboard.js");
++await module.InvokeVoidAsync("copyText", summary);

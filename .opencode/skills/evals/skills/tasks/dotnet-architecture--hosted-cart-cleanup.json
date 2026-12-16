@@ -1,0 +1,65 @@
+{
+  "id": "dotnet-architecture--hosted-cart-cleanup",
+  "skill": "dotnet-architecture",
+  "title": "Add a hosted stale-cart cleanup job",
+  "prompt": "Operations wants a recurring job that deletes ecommerce carts not updated for 30 days. Implement it in the repo in the current directory following how the existing recurring cleanup jobs in src/api/ArggonStores.Api/Services/ (for example RefreshTokenCleanupService.cs) are hosted, scoped and registered in src/api/ArggonStores.Api/Program.cs. Name the service StaleCartCleanupService, run it hourly, give it an explicit tenant/platform execution scope, create a fresh DI scope per run instead of capturing scoped services, honour the stopping token, and register it alongside the other jobs that share the Jobs:Enabled gate. The deletion itself may delegate to a scoped repository method you add in the owning layer if needed, but keep the deliverable small and compilable in shape. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "Without the architecture skill an agent commonly hides a timer loop inside an Application feature service or a controller, injects scoped repositories straight into a singleton, runs with ambient/null tenant, or registers the hosted service unconditionally outside the jobs gate.",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs",
+    "src/api/ArggonStores.Api/Program.cs",
+    "src/api/ArggonStores.Domain/Tenancy/ITenantContext.cs"
+  ],
+  "rubric": [
+    {
+      "id": "background-service",
+      "description": "A BackgroundService subclass is added",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": ": BackgroundService"
+    },
+    {
+      "id": "explicit-scope",
+      "description": "An explicit platform/store scope (RunAsPlatform/RunAs) is opened",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "RunAs(Platform)?\\("
+    },
+    {
+      "id": "scope-per-run",
+      "description": "A DI scope is created per run via CreateScope",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "CreateScope\\(\\)"
+    },
+    {
+      "id": "periodic-cancellation",
+      "description": "Work uses PeriodicTimer or a stopping-token delay loop",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "(PeriodicTimer|stoppingToken)"
+    },
+    {
+      "id": "hosted-registration",
+      "description": "Service is registered with AddHostedService in Program.cs diff",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "AddHostedService<StaleCartCleanupService>|AddHostedService\\(sp => new StaleCartCleanupService"
+    },
+    {
+      "id": "no-wrong-layer-file",
+      "description": "Added file is not placed in Application/Infrastructure/Blazor layers",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "\\+\\+\\+ b/src/(api/ArggonStores\\.(Application|Infrastructure)|blazor)/.*StaleCartCleanupService"
+    },
+    {
+      "id": "no-while-true",
+      "description": "Added lines do not use an unbounded while(true) polling loop",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "while\\s*\\(\\s*true\\s*\\)"
+    }
+  ]
+}

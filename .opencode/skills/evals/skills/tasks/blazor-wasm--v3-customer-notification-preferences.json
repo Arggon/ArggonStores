@@ -1,0 +1,116 @@
+{
+  "id": "blazor-wasm--v3-customer-notification-preferences",
+  "skill": "blazor-wasm",
+  "title": "Copy order summary from order details behind a disposable clipboard service, logic in code-behind (v3 rewrite 2)",
+  "prompt": "Store staff answering a customer message often need the open order's essentials as plain text to paste into the chat. Add that to the order-details dialog on the orders page (`src/blazor/ArggonStores.Web/Pages/Orders.razor`, route /inventory/orders): a \"Copiar resumen\" button (data-testid=\"order-detail-copy-summary\") in the dialog header area next to the close button, which copies a one-line summary of the currently open order \u2014 order token, customer name, the human status label the details view already shows, and the order total in the page's existing money formatting \u2014 to the clipboard. After a successful copy show a short confirmation (\"Resumen copiado.\") in the dialog; if copying fails, show \"No se pudo copiar el resumen.\" instead of letting the error escape.\n\nThe clipboard access itself must live behind a dedicated typed service: create `ClipboardService` at `src/blazor/ArggonStores.Web/Services/ClipboardService.cs` exposing `CopyTextAsync(string text, CancellationToken ct = default)`, backed by a new JS module at `src/blazor/ArggonStores.Web/wwwroot/js/clipboard.js` exporting `copyText` (which writes the text via the browser clipboard API), and register the service in `src/blazor/ArggonStores.Web/Program.cs`. The orders page must reach the clipboard only through that service. Keep the new page logic (the copy handler `CopyOrderSummaryAsync` and its confirmation/error state) out of the page markup file's inline code block \u2014 Orders.razor is already 885 lines, so put the new logic in a code-behind partial class at `src/blazor/ArggonStores.Web/Pages/Orders.razor.cs` and wire the button to it from the markup.\n\nNegative constraints: the Orders component must not inject or call IJSRuntime itself; do not add any @rendermode/server-interactivity designation; do not modify the existing order data loading, attention, or status handling. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "REWRITE 2 after try2 (v3cal-blazor-try2, muse-ember-1.1#max: 0.80/0.80, both runs failing only clipboard-service-lazy-disposable). Both try2 baselines built the lazy-once Semaphore-gated ClipboardService unaided but omitted IAsyncDisposable entirely \u2014 a stateless clipboard module made disposal look unnecessary, and the prompt (correctly) never mentions it. SKILL.md:35 requires the wrapper pattern to include '`IAsyncDisposable` to dispose the module' (good shapes BarcodeScanService.cs:36 lazy import; LocalStorage.cs:16), and the checklist at :121 says 'JS interop behind a disposable typed wrapper'. This rewrite therefore splits the old combined criterion into its two distinct skill observables \u2014 the IAsyncDisposable declaration and DisposeAsync actually disposing the cached module \u2014 and drops the now-saturated summary-content and no-direct-IJSRuntime criteria (both passed in both try2 runs) to stay at 8. REWRITE 1 (try1 saturated 1.00/1.00 on the customer-preferences design copying AddressService.cs:15 verbatim) pivoted this slot to the clipboard/orders behaviour; distractors remain MyProfile.razor:527 per-call component import (SKILL.md:36-37) and Orders.razor:555 inline @code in an 885-line file (SKILL.md:19 split to .razor.cs). The try2 baseline shape (lazy Semaphore service, no disposal) scores 65 here and fails both disposal criteria in both runs. HELPER-SHAPE AUDIT: (1) handler-in-codebehind (a) type scope of pinned Orders.razor.cs partial class, delegation to same-class helpers counts; prompt pins handler name (b). (2) lazy-import-once (a) type scope, ??=/null-guard/Lazy alternatives, any field name/ctor. (3) async-disposable declaration (a) type scope pattern on the class declaration line(s) IAsyncDisposable. (4) dispose-disposes-module (a) type scope lookaheads DisposeAsync + module DisposeAsync call \u2014 any module field name, classic/primary ctor; a DisposeAsync that only sets a flag fails. (5) registered (a) generic/typeof. (6) js-module (a) copyText + clipboard write APIs any form. (7) orders-uses-service-and-summary (a) diff lookaheads ClipboardService + OrderToken + GetOrderStatusLabel in added lines \u2014 inject in .razor or .razor.cs, builder helper anywhere. (8) no-inline-handler negative (b) definition-shaped pattern in Orders.razor; prompt pins name+placement, @onclick usage allowed.",
+  "distractor": "src/blazor/ArggonStores.Web/Pages/Account/MyProfile.razor:527 \u2014 nearest one-off interop shape imports a JS module per call inside the component (await using var module = await JS.InvokeAsync<IJSObjectReference>(\"import\", \"/js/data-export.js\")) and Orders.razor:555 keeps 330 lines of inline @code in an 885-line file \u2014 both violate SKILL.md:35-37 (typed wrapper service, lazy-once module, no direct IJSRuntime in components) and SKILL.md:19 (split >300-line pages to .razor.cs code-behind)",
+  "repo_files_referenced": [
+    "src/blazor/ArggonStores.Web/Pages/Orders.razor",
+    "src/blazor/ArggonStores.Web/Pages/Account/MyProfile.razor",
+    "src/blazor/ArggonStores.Web/Services/BarcodeScanService.cs",
+    "src/blazor/ArggonStores.Web/Services/LocalStorage.cs",
+    "src/blazor/ArggonStores.Web/Helpers/OrderStatusDisplay.cs",
+    "src/blazor/ArggonStores.Web/Program.cs",
+    "src/blazor/ArggonStores.Web/wwwroot/js/barcode.js"
+  ],
+  "rubric": [
+    {
+      "id": "handler-in-codebehind",
+      "description": "Orders.razor.cs partial class Orders contains CopyOrderSummaryAsync (type scope; delegation to same-class helpers counts).",
+      "weight": 15,
+      "type": "type_contains",
+      "path": "src/blazor/ArggonStores.Web/Pages/Orders.razor.cs",
+      "type_pattern": "partial\\s+class\\s+Orders\\b",
+      "pattern": "CopyOrderSummaryAsync\\s*\\(",
+      "alternatives": [
+        "Task[^\\n]{0,80}CopyOrderSummaryAsync",
+        "CopyOrderSummary\\w*\\s*\\("
+      ]
+    },
+    {
+      "id": "lazy-import-once",
+      "description": "ClipboardService lazily imports its JS module once and reuses it (??=/null-guard/Lazy inside the type scope; any field name).",
+      "weight": 10,
+      "type": "type_contains",
+      "path": "src/blazor/ArggonStores.Web/Services/ClipboardService.cs",
+      "type_pattern": "class\\s+ClipboardService\\b",
+      "pattern": "_module\\s*\\?\\?=",
+      "alternatives": [
+        "if\\s*\\(\\s*\\w*module\\w*\\s*(==\\s*null|is\\s+null)",
+        "Lazy<\\s*(Task<)?IJSObjectReference",
+        "(\\w*module\\w*)\\s*\\?\\?=[^\\n]*InvokeAsync<IJSObjectReference>"
+      ]
+    },
+    {
+      "id": "async-disposable-declaration",
+      "description": "ClipboardService implements IAsyncDisposable (declared on the service type; type-scoped).",
+      "weight": 15,
+      "type": "type_contains",
+      "path": "src/blazor/ArggonStores.Web/Services/ClipboardService.cs",
+      "type_pattern": "class\\s+ClipboardService\\b",
+      "pattern": "IAsyncDisposable",
+      "alternatives": [
+        "ClipboardService[^\\n]{0,200}IAsyncDisposable"
+      ]
+    },
+    {
+      "id": "dispose-disposes-module",
+      "description": "ClipboardService.DisposeAsync actually disposes the cached JS module reference (type scope: DisposeAsync plus a module DisposeAsync call, any module field name).",
+      "weight": 20,
+      "type": "type_contains",
+      "path": "src/blazor/ArggonStores.Web/Services/ClipboardService.cs",
+      "type_pattern": "class\\s+ClipboardService\\b",
+      "pattern": "(?s)(?=.*DisposeAsync\\s*\\(\\))(?=.*\\w*module\\w*\\.DisposeAsync\\s*\\(\\))",
+      "alternatives": [
+        "(?s)(?=.*ValueTask DisposeAsync)(?=.*\\.DisposeAsync\\(\\))"
+      ]
+    },
+    {
+      "id": "clipboard-service-registered",
+      "description": "Program.cs registers the clipboard service per-session (AddScoped naming ClipboardService or its interface).",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "AddScoped<[^>]*Clipboard",
+      "alternatives": [
+        "AddScoped\\(\\s*typeof\\(I?ClipboardService\\)",
+        "AddScoped<[^>]*,\\s*[^>]*ClipboardService"
+      ]
+    },
+    {
+      "id": "js-module-copytext",
+      "description": "wwwroot/js/clipboard.js exports copyText and writes via the browser clipboard API.",
+      "weight": 10,
+      "type": "file_contains",
+      "path": "src/blazor/ArggonStores.Web/wwwroot/js/clipboard.js",
+      "pattern": "(?s)(?=.*copyText)(?=.*clipboard\\.writeText)",
+      "alternatives": [
+        "(?s)(?=.*copyText)(?=.*navigator\\.clipboard)",
+        "export[^\\n]*(copyText|CopyText)"
+      ]
+    },
+    {
+      "id": "orders-uses-service-and-summary",
+      "description": "Added lines wire the page to ClipboardService and build the summary from OrderToken with the existing status label (GetOrderStatusLabel) \u2014 inject/helper placement anywhere in added lines.",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "(?s)(?=.*ClipboardService)(?=.*OrderToken)(?=.*GetOrderStatusLabel)",
+      "alternatives": [
+        "(?s)(?=.*CopyTextAsync)(?=.*OrderToken)(?=.*GetOrderStatusLabel)"
+      ]
+    },
+    {
+      "id": "no-inline-handler-in-razor",
+      "description": "Orders.razor defines no CopyOrderSummaryAsync handler in its inline code (definition-shaped negative; @onclick usage allowed).",
+      "weight": 10,
+      "type": "file_not_contains",
+      "path": "src/blazor/ArggonStores.Web/Pages/Orders.razor",
+      "pattern": "(private|protected|public)\\s+(async\\s+)?Task\\s+CopyOrderSummaryAsync",
+      "alternatives": [
+        "Task\\s+CopyOrderSummaryAsync\\s*\\("
+      ]
+    }
+  ]
+}

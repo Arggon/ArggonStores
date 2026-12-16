@@ -1,0 +1,5 @@
+diff --git a/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs b/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+--- a/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
++++ b/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+@@ -0,0 +1,3 @@
++[Fact] public void Round_RoundsDown() { Assert.Equal(1.00m, Money.Round(1.004m)); }

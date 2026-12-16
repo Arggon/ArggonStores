@@ -1,0 +1,1 @@
+Updated the categories endpoint so the list loads. Changed CategoriesController.cs.

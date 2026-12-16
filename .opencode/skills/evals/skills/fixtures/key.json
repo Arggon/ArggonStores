@@ -1,0 +1,130 @@
+{
+  "dotnet-api-endpoints--paginate-categories/good": {
+    "task_id": "dotnet-api-endpoints--paginate-categories",
+    "arm": "fixture-good"
+  },
+  "dotnet-api-endpoints--paginate-categories/weak": {
+    "task_id": "dotnet-api-endpoints--paginate-categories",
+    "arm": "fixture-weak"
+  },
+  "dotnet-api-endpoints--problemdetails-error-mapper/good": {
+    "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+    "arm": "fixture-good"
+  },
+  "dotnet-api-endpoints--problemdetails-error-mapper/weak": {
+    "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+    "arm": "fixture-weak"
+  },
+  "efcore--export-split-query/good": {
+    "task_id": "efcore--export-split-query",
+    "arm": "fixture-good"
+  },
+  "efcore--export-split-query/weak": {
+    "task_id": "efcore--export-split-query",
+    "arm": "fixture-weak"
+  },
+  "efcore--atomic-stock-version-check/good": {
+    "task_id": "efcore--atomic-stock-version-check",
+    "arm": "fixture-good"
+  },
+  "efcore--atomic-stock-version-check/weak": {
+    "task_id": "efcore--atomic-stock-version-check",
+    "arm": "fixture-weak"
+  },
+  "dotnet-architecture--hosted-cart-cleanup/good": {
+    "task_id": "dotnet-architecture--hosted-cart-cleanup",
+    "arm": "fixture-good"
+  },
+  "dotnet-architecture--hosted-cart-cleanup/weak": {
+    "task_id": "dotnet-architecture--hosted-cart-cleanup",
+    "arm": "fixture-weak"
+  },
+  "dotnet-architecture--low-stock-shared-dto/good": {
+    "task_id": "dotnet-architecture--low-stock-shared-dto",
+    "arm": "fixture-good"
+  },
+  "dotnet-architecture--low-stock-shared-dto/weak": {
+    "task_id": "dotnet-architecture--low-stock-shared-dto",
+    "arm": "fixture-weak"
+  },
+  "blazor-wasm--cashshifts-linked-labels/good": {
+    "task_id": "blazor-wasm--cashshifts-linked-labels",
+    "arm": "fixture-good"
+  },
+  "blazor-wasm--cashshifts-linked-labels/weak": {
+    "task_id": "blazor-wasm--cashshifts-linked-labels",
+    "arm": "fixture-weak"
+  },
+  "blazor-wasm--toast-service-interop/good": {
+    "task_id": "blazor-wasm--toast-service-interop",
+    "arm": "fixture-good"
+  },
+  "blazor-wasm--toast-service-interop/weak": {
+    "task_id": "blazor-wasm--toast-service-interop",
+    "arm": "fixture-weak"
+  },
+  "dotnet-testing--categories-integration-test/good": {
+    "task_id": "dotnet-testing--categories-integration-test",
+    "arm": "fixture-good"
+  },
+  "dotnet-testing--categories-integration-test/weak": {
+    "task_id": "dotnet-testing--categories-integration-test",
+    "arm": "fixture-weak"
+  },
+  "dotnet-testing--money-rounding-theory/good": {
+    "task_id": "dotnet-testing--money-rounding-theory",
+    "arm": "fixture-good"
+  },
+  "dotnet-testing--money-rounding-theory/weak": {
+    "task_id": "dotnet-testing--money-rounding-theory",
+    "arm": "fixture-weak"
+  },
+  "dotnet-performance--measure-checkout-first/good": {
+    "task_id": "dotnet-performance--measure-checkout-first",
+    "arm": "fixture-good"
+  },
+  "dotnet-performance--measure-checkout-first/weak": {
+    "task_id": "dotnet-performance--measure-checkout-first",
+    "arm": "fixture-weak"
+  },
+  "dotnet-performance--hotspot-allocation-judgment/good": {
+    "task_id": "dotnet-performance--hotspot-allocation-judgment",
+    "arm": "fixture-good"
+  },
+  "dotnet-performance--hotspot-allocation-judgment/weak": {
+    "task_id": "dotnet-performance--hotspot-allocation-judgment",
+    "arm": "fixture-weak"
+  },
+  "dotnet-quality-gates--staged-warnings-plan/good": {
+    "task_id": "dotnet-quality-gates--staged-warnings-plan",
+    "arm": "fixture-good"
+  },
+  "dotnet-quality-gates--staged-warnings-plan/weak": {
+    "task_id": "dotnet-quality-gates--staged-warnings-plan",
+    "arm": "fixture-weak"
+  },
+  "dotnet-quality-gates--supply-chain-staging/good": {
+    "task_id": "dotnet-quality-gates--supply-chain-staging",
+    "arm": "fixture-good"
+  },
+  "dotnet-quality-gates--supply-chain-staging/weak": {
+    "task_id": "dotnet-quality-gates--supply-chain-staging",
+    "arm": "fixture-weak"
+  },
+  "skill-authoring--new-low-stock-skill/good": {
+    "task_id": "skill-authoring--new-low-stock-skill",
+    "arm": "fixture-good"
+  },
+  "skill-authoring--new-low-stock-skill/weak": {
+    "task_id": "skill-authoring--new-low-stock-skill",
+    "arm": "fixture-weak"
+  },
+  "skill-authoring--fix-stale-cart-skill/good": {
+    "task_id": "skill-authoring--fix-stale-cart-skill",
+    "arm": "fixture-good"
+  },
+  "skill-authoring--fix-stale-cart-skill/weak": {
+    "task_id": "skill-authoring--fix-stale-cart-skill",
+    "arm": "fixture-weak"
+  }
+}

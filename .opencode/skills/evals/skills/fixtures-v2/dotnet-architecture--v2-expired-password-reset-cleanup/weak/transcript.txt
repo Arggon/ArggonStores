@@ -1,0 +1,1 @@
+Added a daily expired password-reset cleanup service that resolves the DbContext directly, registered it as a hosted service next to the other startup services, and added its type to the startup services list.

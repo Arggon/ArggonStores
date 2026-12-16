@@ -1,0 +1,8 @@
+diff --git a/src/blazor/ArggonStores.Web/Components/ProductCard.razor b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+--- a/src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -1,3 +1,3 @@
+-<h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
+-<p class="text-sm text-on-surface-variant">@Product.Description</p>
++<h2 class="text-lg font-semibold font-headline text-on-surface text-balance">@Product.Name</h2>
++<p class="text-sm text-on-surface-variant line-clamp-3">@Product.Description</p>

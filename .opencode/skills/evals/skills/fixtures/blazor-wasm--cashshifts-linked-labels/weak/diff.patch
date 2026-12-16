@@ -1,0 +1,9 @@
+diff --git a/src/blazor/ArggonStores.Web/Pages/CashShifts.razor b/src/blazor/ArggonStores.Web/Pages/CashShifts.razor
+--- a/src/blazor/ArggonStores.Web/Pages/CashShifts.razor
++++ b/src/blazor/ArggonStores.Web/Pages/CashShifts.razor
+@@ -0,0 +1,3 @@
++@rendermode InteractiveWebAssembly
++<label class="text-sm">Desde:</label>
++<input type="date" title="Desde" @bind="fromDate" @bind:after="LoadShifts" />
++<label class="text-sm">Hasta:</label>
++<input type="date" title="Hasta" @bind="toDate" @bind:after="LoadShifts" />

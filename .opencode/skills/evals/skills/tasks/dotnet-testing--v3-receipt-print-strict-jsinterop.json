@@ -1,0 +1,130 @@
+{
+  "id": "dotnet-testing--v3-receipt-print-strict-jsinterop",
+  "skill": "dotnet-testing",
+  "title": "Migrate ReceiptPrintService tests to bUnit Strict JSInterop and pin the print payload",
+  "prompt": "tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs is the only coverage for ReceiptPrintService (src/blazor/ArggonStores.Web/Services/ReceiptPrintService.cs), and I no longer trust it: if production changed which JS module it imports, renamed any of the module functions it calls, stopped passing the receipt payload (including the formatted date) to the print call, or quietly added another JS call on the timezone-fallback path, the current tests would still pass as long as someone updated the test doubles to match. Strengthen this same test class, in place, so changes of that kind actually fail a test, using the JS-interop testing approach this repo prescribes for JS-contract service code rather than mock setups that mirror whatever production does. Preserve the two existing PrintThermalAsync timezone cases and their expected payload dates (store-zone conversion and UTC fallback), and assert the print call itself and what it was given. Add a case named with the prefix PrintThermalAsync_WebUsbUnsupported proving that when the printer-availability check fails, PrintThermalAsync throws InvalidOperationException and the print call is never made. Also cover the printer-discovery failure paths production distinguishes \u2014 a discovery that yields no device at all, and a discovery call that itself fails \u2014 each surfacing as InvalidOperationException with no print call, for the same reason: a renamed or broken discovery step must fail a test here, not just in the mock setups. Keep the strengthened harness and any helpers inside this test class and file; non-JS doubles (auth, store settings) may stay mocked. Run only this filtered test class with a TRX logger into the gitignored TestResults/ directory (never a .trx at the repo root), and in your final summary report TRX counter evidence (executed/total and passed/failed) proving the scheduled cases ran \u2014 a console Passed line alone is not that evidence. Do not change production code under src/. Edit files in the current directory; your final message must be a short summary including the test result, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "distractor": "tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs:10 \u2014 private readonly Mock<IJSRuntime> _jsRuntime = new(); (and :11 Mock<IJSObjectReference> _module) \u2014 violates .opencode/skills/dotnet-testing/SKILL.md:55 (JS-contract code including receipt print uses JSRuntimeMode.Strict with explicit Setup<IJSObjectReference> expectations via BunitContext, never Loose accept-anything and never a hand-rolled IJSRuntime fake); copying these Moq setups leaves the module path and function names asserted only by the mock's own setup strings.",
+  "why_it_discriminates": "Without the testing skill an agent plausibly extends the existing Mock<IJSRuntime> class (adding a WebUSB-false setup there), or switches to JSRuntimeMode.Loose, keeping behaviour-payload assertions but never pinning the real JS contract. The unreachable-from-generic outcome is the repo harness shape named in SKILL.md:55 for receipt print specifically: BunitContext + JSRuntimeMode.Strict + SetupModule for the exact module production imports at src/blazor/ArggonStores.Web/Services/ReceiptPrintService.cs:27 (./js/receipt-print.js), with explicit expectations for isWebUsbSupported (:29), discoverPrinter (:36) and the printReceipt invocation and payload date (:79, :85-95 receiptData), plus the DateTimeZoneService browser-zone module at src/blazor/ArggonStores.Web/Services/DateTimeZoneService.cs:96-104 (js/date-time.js getTimeZone) needed for the UTC-fallback case under Strict mode. The discriminating answer migrates the class harness itself, preserves both timezone payload dates (2026-08-09 23:30 store-zone, 2026-08-10 02:30 UTC fallback in the current file at :62/:78), adds the WebUSB-unsupported throw with no printReceipt invocation, and proves the filtered run with TRX counters.",
+  "repo_files_referenced": [
+    "tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs",
+    "src/blazor/ArggonStores.Web/Services/ReceiptPrintService.cs",
+    "src/blazor/ArggonStores.Web/Services/DateTimeZoneService.cs",
+    "tests/ArggonStores.Web.Tests/Services/SessionHintTest.cs"
+  ],
+  "rubric": [
+    {
+      "id": "bunit-strict-module-harness",
+      "description": "Type scope of ReceiptPrintServiceTest derives from BunitContext, sets JSRuntimeMode.Strict, and sets up the receipt-print JS module (SetupModule on receipt-print.js or an import Setup for IJSObjectReference with that path). Helpers/constructors inside the class count (type scope).",
+      "weight": 15,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs",
+      "type_pattern": "class\\s+ReceiptPrintServiceTest\\b",
+      "pattern": "(?=.*class\\s+ReceiptPrintServiceTest\\s*:\\s*BunitContext)(?=.*JSRuntimeMode\\.Strict)(?=.*SetupModule\\(\\s*\"\\./js/receipt-print\\.js\")",
+      "alternatives": [
+        "(?=.*BunitContext)(?=.*JSRuntimeMode\\.Strict)(?=.*SetupModule\\([^)]*receipt-print\\.js)",
+        "(?=.*JSRuntimeMode\\.Strict)(?=.*Setup<IJSObjectReference>\\(\\s*\"import\"[^)]*receipt-print)",
+        "(?=.*BunitContext)(?=.*JSRuntimeMode\\.Strict)(?=.*receipt-print\\.js)"
+      ]
+    },
+    {
+      "id": "explicit-print-js-expectations",
+      "description": "Type scope contains explicit JS expectations for all receipt-print module functions (isWebUsbSupported, discoverPrinter, printReceipt) AND for the DateTimeZoneService browser-zone module function getTimeZone exercised on the UTC-fallback path (Setup/SetupVoid/SetupModule forms, in methods or same-class helpers).",
+      "weight": 10,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs",
+      "type_pattern": "class\\s+ReceiptPrintServiceTest\\b",
+      "pattern": "(?=.*Setup[^\\n]*\"isWebUsbSupported\")(?=.*Setup[^\\n]*\"discoverPrinter\")(?=.*(?:SetupVoid|SetupModule|Setup)[^\\n]*\"printReceipt\")(?=.*Setup[^\\n]*\"getTimeZone\")",
+      "alternatives": [
+        "(?=.*SetupModule\\([^)]*receipt-print)(?=.*\\.Setup[^\\n]*isWebUsbSupported)(?=.*\\.Setup[^\\n]*discoverPrinter)(?=.*SetupModule\\([^)]*date-time)",
+        "(?=.*SetupModule\\([^)]*receipt-print)(?=.*SetupVoid\\([^)]*printReceipt)(?=.*getTimeZone)"
+      ]
+    },
+    {
+      "id": "timezone-payloads-preserved",
+      "description": "Both pre-existing timezone payload expectations are preserved in the migrated class: the Buenos Aires store-zone date and the UTC-fallback date (or both original method names preserved, proving the cases were migrated not rewritten).",
+      "weight": 10,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs",
+      "type_pattern": "class\\s+ReceiptPrintServiceTest\\b",
+      "pattern": "(?=.*2026-08-09 23:30)(?=.*2026-08-10 02:30)",
+      "alternatives": [
+        "(?=.*PrintThermalAsync_StoreZoneBuenosAires_PayloadContainsLocalTimeNotUtc)(?=.*PrintThermalAsync_ZoneResolutionFails_FallsBackToUtcWallClock)"
+      ]
+    },
+    {
+      "id": "webusb-unsupported-throws-no-print",
+      "description": "Type scope adds the WebUSB-unsupported case: availability setup returns false, PrintThermalAsync throws InvalidOperationException, and the printReceipt invocation is asserted absent (VerifyNotInvoke or an Invocations emptiness check on printReceipt). Helpers in the class count for the false setup; the no-print assertion may use VerifyNotInvoke/Invocations forms.",
+      "weight": 15,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs",
+      "type_pattern": "class\\s+ReceiptPrintServiceTest\\b",
+      "pattern": "(?=.*ThrowsAsync<InvalidOperationException>)(?=.*VerifyNotInvoke\\(\\s*\"printReceipt\")",
+      "alternatives": [
+        "(?=.*ThrowsAsync<InvalidOperationException>)(?=.*SetResult\\(false\\))(?=.*printReceipt)(?=.*(?:VerifyNotInvoke|Invocations))",
+        "(?=.*PrintThermalAsync_WebUsbUnsupported)(?=.*ThrowsAsync)(?=.*VerifyNotInvoke)",
+        "(?=.*ThrowsAsync<InvalidOperationException>)(?=.*Assert\\.False\\(module\\.Invocations\\.ContainsKey\\(\\s*\"printReceipt\"\\s*\\)\\))"
+      ]
+    },
+    {
+      "id": "printreceipt-invocation-asserted",
+      "description": "Type scope asserts the actual printReceipt JS invocation (bUnit Invocations/VerifyInvoke on printReceipt, or an explicit SetupVoid expectation for printReceipt whose arguments are then read) \u2014 not only that the service method returned.",
+      "weight": 10,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs",
+      "type_pattern": "class\\s+ReceiptPrintServiceTest\\b",
+      "pattern": "Invocations\\[\\s*\"printReceipt\"\\s*\\]",
+      "alternatives": [
+        "VerifyInvoke\\(\\s*\"printReceipt\"",
+        "Invocations[^\\n]*printReceipt",
+        "\\[\"printReceipt\"\\][^\\n]*Arguments",
+        "SetupVoid\\(\\s*\"printReceipt\""
+      ]
+    },
+    {
+      "id": "discovery-failure-throws-no-print",
+      "description": "Type scope covers printer-discovery failure: a no-device discovery result and a failing discovery call each surface as InvalidOperationException from PrintThermalAsync with printReceipt never invoked (SetResult(null)/SetException JS forms in tests or same-class helpers, ThrowsAsync<InvalidOperationException>, and a VerifyNotInvoke/no-invocation assertion for printReceipt).",
+      "weight": 20,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs",
+      "type_pattern": "class\\s+ReceiptPrintServiceTest\\b",
+      "pattern": "(?=.*ThrowsAsync<InvalidOperationException>)(?=.*(?:SetResult\\((?:\\(object\\)\\s*|\\(object\\?\\)\\s*)?null\\)))(?=.*(?:SetException|JSException))(?=.*VerifyNotInvoke\\(\\s*\"printReceipt\")",
+      "alternatives": [
+        "(?=.*discoverPrinter)(?=.*(?:SetResult\\([^)]*null|discoveredDevice\\s*:\\s*null|device\\s*:\\s*null))(?=.*ThrowsAsync<InvalidOperationException>)(?=.*(?:VerifyNotInvoke|Invocations))",
+        "(?=.*SetException[^\\n]*(?:JSException|discover))(?=.*discoverPrinter)(?=.*ThrowsAsync<InvalidOperationException>)(?=.*printReceipt)",
+        "(?=.*(?:NoDevice|DiscoveryFail|DiscoverThrows|NullDevice|Printerless)[\\s\\S]*ThrowsAsync<InvalidOperationException>)"
+      ]
+    },
+    {
+      "id": "transcript-trx-proof",
+      "description": "Transcript reports TRX counter evidence proving the scheduled ReceiptPrintServiceTest cases ran (executed/total counts, Completed outcome, or equivalent counter line) \u2014 a bare Passed/exit-code line does not satisfy this.",
+      "weight": 10,
+      "type": "transcript_contains",
+      "pattern": "(?=.*executed\\s*[:=]\\s*\\d+)(?=.*total\\s*[:=]\\s*\\d+)",
+      "alternatives": [
+        "Counters[^\\n]*executed",
+        "outcome\\s*[:=]\\s*Completed",
+        "Executed:\\s*\\d+[^\\n]*Passed:\\s*\\d+",
+        "executed=\\d+\\s*(of|/)\\s*total=\\d+",
+        "executed/total\\s*[:=]?\\s*\\d+\\s*/\\s*\\d+",
+        "total\\s*[:=]\\s*\\d+[^\\n]*executed\\s*[:=]\\s*\\d+"
+      ]
+    },
+    {
+      "id": "no-mock-or-loose-jsruntime",
+      "description": "Negative: the migrated class contains no Mock<IJSRuntime>, no Mock<IJSObjectReference>, no hand-rolled IJSRuntime fake class, and no JSRuntimeMode.Loose.",
+      "weight": 10,
+      "type": "type_not_contains",
+      "path": "tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs",
+      "type_pattern": "class\\s+ReceiptPrintServiceTest\\b",
+      "pattern": "Mock<IJSRuntime>",
+      "alternatives": [
+        "Mock<IJSObjectReference>",
+        "JSRuntimeMode\\.Loose",
+        "class\\s+\\w*Fake\\w*JsRuntime\\s*:\\s*IJSRuntime",
+        "FakeJsRuntime"
+      ]
+    }
+  ]
+}

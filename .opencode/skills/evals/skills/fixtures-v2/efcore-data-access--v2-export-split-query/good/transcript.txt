@@ -1,0 +1,1 @@
+Fixed GetByCustomerForExportAsync in OrderRepository.cs so large customer exports no longer multiply rows and returned orders stay saveable by the invoice step.

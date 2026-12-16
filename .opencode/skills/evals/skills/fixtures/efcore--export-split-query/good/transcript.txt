@@ -1,0 +1,1 @@
+Changed OrderRepository.cs GetByCustomerForExportAsync query strategy.

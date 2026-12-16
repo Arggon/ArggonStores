@@ -1,0 +1,1 @@
+Added literal line-clamp-3 to the description and text-balance to the name; kept aspect-[4/3] media, no title for the clamped text, no bundle rebuild or version change.

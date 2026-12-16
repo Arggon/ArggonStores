@@ -1,0 +1,1 @@
+Fixed UpdateInventoryAsync in StoreInventoryService.cs to apply existing-row edits through a version-guarded repository write and return a conflict on stale edits.

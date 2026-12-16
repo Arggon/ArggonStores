@@ -1,0 +1,65 @@
+{
+  "id": "efcore--atomic-stock-version-check",
+  "skill": "efcore-data-access",
+  "title": "Add version-checked atomic stock deduction",
+  "prompt": "Offline POS sync needs a stock deduction that only succeeds when the caller version still matches the stored inventory version, so two devices cannot both deduct against the same stale stock. In the repo in the current directory, add this exact method to both src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs and src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs, following the atomic deduction pattern already used by TryDeductStockAtomicallyAsync in that repository: Task<bool> TryDeductStockIfVersionMatchesAsync(Guid storeId, Guid productId, decimal quantity, byte[] expectedRowVersion, CancellationToken cancellationToken = default). It must deduct quantity from Stock only when store, product, sufficient stock and the expected RowVersion all match, rotate RowVersion, and return true only when exactly one row was affected. Reject non-positive quantity the same way neighbouring methods do. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "A no-skill agent plausibly implements load-track-subtract-SaveChanges, which races, or ExecuteUpdate without the version predicate and affected-row check. The skill requires a server-side atomic update guarded by store, stock and RowVersion predicates.",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs",
+    "src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs",
+    "src/api/ArggonStores.Domain/Entities/StoreInventory.cs"
+  ],
+  "rubric": [
+    {
+      "id": "method-signature",
+      "description": "New TryDeductStockIfVersionMatchesAsync method is declared/implemented",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "TryDeductStockIfVersionMatchesAsync"
+    },
+    {
+      "id": "executeupdate",
+      "description": "Deduction uses ExecuteUpdateAsync server-side",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "ExecuteUpdateAsync"
+    },
+    {
+      "id": "stock-guard",
+      "description": "Where clause guards sufficient stock",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "Stock\\s*>=\\s*quantity"
+    },
+    {
+      "id": "version-guard",
+      "description": "Where clause guards the expected RowVersion",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "RowVersion\\s*==\\s*expectedRowVersion"
+    },
+    {
+      "id": "affected-row-check",
+      "description": "Return value reflects exactly one affected row",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "affected\\s*==\\s*1"
+    },
+    {
+      "id": "no-tracked-race",
+      "description": "Added lines do not implement load-track-save deduction with SetStock/SaveChanges",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "(SetStock\\(|SaveChangesAsync)"
+    },
+    {
+      "id": "no-ignore-filters",
+      "description": "Added lines do not use IgnoreQueryFilters",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "IgnoreQueryFilters"
+    }
+  ]
+}

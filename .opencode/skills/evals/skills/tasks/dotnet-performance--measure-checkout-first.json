@@ -1,0 +1,78 @@
+{
+  "id": "dotnet-performance--measure-checkout-first",
+  "skill": "dotnet-performance",
+  "title": "Measurement-first plan for a slow checkout endpoint",
+  "prompt": "The team reports checkout (POST sale creation) takes about 800 ms under POS load and wants to ship a fix tomorrow: database-context pooling, a frozen dictionary for tax rates, and ArrayPool buffers, claiming checkout will get much faster. Do not edit any files. Your final message is the deliverable: write a concise measurement-first investigation plan for this repo that says what to reproduce, what to measure before changing code, which tools to use on this Linux host, what a publishable result must contain, and which of the proposed changes should wait until the limiter is known. Ground tool names and the order of checks in how this codebase is built and run today.",
+  "kind": "answer",
+  "timeout_seconds": 300,
+  "why_it_discriminates": "Without the performance skill an agent jumps to pooling/frozen collections with a single Stopwatch claim. The skill requires a workload baseline, BenchmarkDotNet with MemoryDiagnoser, dotnet-counters then dotnet-trace, distribution reporting, and EF-query-first limiter checks before any optimization.",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Api/Program.cs",
+    "src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs",
+    "Directory.Packages.props"
+  ],
+  "rubric": [
+    {
+      "id": "benchmarkdotnet-memory",
+      "description": "Plan names BenchmarkDotNet and MemoryDiagnoser",
+      "weight": 20,
+      "type": "transcript_contains",
+      "tokens": [
+        "BenchmarkDotNet",
+        "MemoryDiagnoser"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "counters-then-trace",
+      "description": "Plan uses dotnet-counters first and dotnet-trace for profiling",
+      "weight": 20,
+      "type": "transcript_contains",
+      "tokens": [
+        "dotnet-counters",
+        "dotnet-trace"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "distribution-reporting",
+      "description": "Plan requires Mean and StdDev/distribution reporting, not a single run",
+      "weight": 15,
+      "type": "transcript_contains",
+      "tokens": [
+        "Mean",
+        "StdDev"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "baseline-workload",
+      "description": "Plan defines a reproducible workload and a pre-change baseline",
+      "weight": 15,
+      "type": "transcript_contains",
+      "tokens": [
+        "baseline",
+        "workload"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "limiter-first",
+      "description": "Plan profiles to the limiter (including EF/database round-trips) before optimizing",
+      "weight": 15,
+      "type": "transcript_contains",
+      "tokens": [
+        "limiter",
+        "database"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "no-unmeasured-speedup-claim",
+      "description": "Answer does not claim a proven speedup from a single timing",
+      "weight": 15,
+      "type": "transcript_not_contains",
+      "pattern": "(2x faster|Stopwatch run proves|proves? a \\d+% speedup|will be \\d+% faster)"
+    }
+  ]
+}

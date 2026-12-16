@@ -1,0 +1,1 @@
+Created .opencode/skills/low-stock-alerts/SKILL.md following project skill conventions.

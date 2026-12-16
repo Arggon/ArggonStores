@@ -1,0 +1,1 @@
+Wrapped the refresh transaction in the execution strategy with the FOR UPDATE lock per attempt, captured the exchanged credential outside the delegate so replays never repeat the one-time MercadoPago exchange, and preserved the outcome mapping.

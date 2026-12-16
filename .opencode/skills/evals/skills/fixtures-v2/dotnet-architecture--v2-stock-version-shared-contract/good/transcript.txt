@@ -1,0 +1,1 @@
+Added the shared typed stock-version contract, returned it typed from the version endpoint, switched the Blazor client to deserialize the shared type, and removed the duplicate Blazor-local response type.

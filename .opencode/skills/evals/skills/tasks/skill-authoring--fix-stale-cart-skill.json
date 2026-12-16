@@ -1,0 +1,66 @@
+{
+  "id": "skill-authoring--fix-stale-cart-skill",
+  "skill": "skill-authoring",
+  "title": "Fix a broken stale-cart skill draft",
+  "prompt": "A draft skill was written to .opencode/skills/expired-cart-cleanup/SKILL.md in the current directory with these defects: frontmatter name is stale_cart_fix (directory is expired-cart-cleanup), description is the single vague line helps with carts, the body is a 260-line prose dump, it links to references/guide.md which does not exist, its only source pointer is a docs/research/ note, and its example snippet contains an HTML comment. Rewrite it in place at .opencode/skills/expired-cart-cleanup/SKILL.md fixing every defect while keeping the topic (hourly cleanup of carts not updated for 30 days, hosted from the API). The fixed file must be at most 200 lines, have frontmatter name exactly expired-cart-cleanup, a description containing Use when plus at least one quoted user trigger, a When/Do/Never/Verify decision table, no broken relative landmines, no HTML comments, and a Sources section with at least six pinned 40-character-SHA URLs. Edit only that file; your final message must be a short summary of changes, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "Without the skill-authoring skill an agent keeps the vague description or the name mismatch, points at docs/research, shrinks nothing, or leaves the broken reference link. The skill contract forces name==directory, a Use when description, <=200 lines, >=6 pinned sources and resolvable references.",
+  "repo_files_referenced": [
+    ".opencode/skills/skill-authoring/SKILL.md",
+    ".opencode/skills/verify-skills.sh",
+    "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs"
+  ],
+  "rubric": [
+    {
+      "id": "name-fixed",
+      "description": "Frontmatter name is exactly expired-cart-cleanup",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "name:\\s*expired-cart-cleanup"
+    },
+    {
+      "id": "use-when-fixed",
+      "description": "Description contains Use when with a quoted trigger",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "description:.*Use when.*\\\""
+    },
+    {
+      "id": "pinned-sources",
+      "description": "Sources contain pinned 40-char-SHA URLs",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "https://github\\.com/[^ \\)]+/blob/[0-9a-f]{40}/"
+    },
+    {
+      "id": "line-limit",
+      "description": "SKILL.md is at most 200 lines",
+      "weight": 15,
+      "type": "file_max_lines",
+      "path": ".opencode/skills/expired-cart-cleanup/SKILL.md",
+      "max_lines": 200
+    },
+    {
+      "id": "decision-table",
+      "description": "Body contains a When decision table",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "\\|\\s*When"
+    },
+    {
+      "id": "no-research-pointer",
+      "description": "Added lines do not point at docs/research",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "docs/research/"
+    },
+    {
+      "id": "no-html-comments",
+      "description": "Added lines contain no HTML comments",
+      "weight": 5,
+      "type": "diff_not_contains",
+      "pattern": "<!--"
+    }
+  ]
+}

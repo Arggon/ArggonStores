@@ -1,0 +1,5 @@
+--- a/tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs
++++ b/tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs
+@@
++        _module.Setup(m => m.InvokeAsync<bool>("isWebUsbSupported", It.IsAny<object?[]?>())).ReturnsAsync(false);
++        await Assert.ThrowsAsync<InvalidOperationException>(() => service.PrintThermalAsync(sale, store));

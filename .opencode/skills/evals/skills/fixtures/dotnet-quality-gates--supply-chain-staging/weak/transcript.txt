@@ -1,0 +1,1 @@
+Merge everything into ci.yml in one big PR is fine. Verify images by tag and add the dotnet/format action for formatting.

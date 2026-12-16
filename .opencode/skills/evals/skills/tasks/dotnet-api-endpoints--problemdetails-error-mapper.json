@@ -1,0 +1,67 @@
+{
+  "id": "dotnet-api-endpoints--problemdetails-error-mapper",
+  "skill": "dotnet-api-endpoints",
+  "title": "Centralize error mapping on ProblemDetails",
+  "prompt": "Error responses are inconsistent: src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs returns a ProblemDetails body only for one coded 400 case and plain message results for conflict, not-found, other validation and 500-shaped errors, so Blazor clients cannot parse one error contract. Rework ErrorHttpMapper in the repo in the current directory so every mapped error (400, 409, 404 and 500) returns the same RFC 9457 ProblemDetails shape with status, title, detail and type about:blank, preserving the existing error-code extension key and metadata filtering behaviour. Do not invent a new anonymous error shape and do not add per-controller error helpers. Follow the local ProblemDetails construction already in this file and in CategoriesController.Rejected. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "A generic agent commonly returns BadRequest(message) / Conflict(message) / StatusCode(code, message) per branch and never centralizes, while the skill forces every branch through one ProblemDetails construction through the existing mapper.",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs",
+    "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+    "src/api/ArggonStores.Api/Program.cs"
+  ],
+  "rubric": [
+    {
+      "id": "problemdetails-construction",
+      "description": "Preserved ProblemDetails construction still present in ErrorHttpMapper.cs changed copy",
+      "weight": 20,
+      "type": "file_contains",
+      "path": "src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs",
+      "pattern": "new ProblemDetails"
+    },
+    {
+      "id": "conflict-problem",
+      "description": "Conflict/409 path returns a ProblemDetails body",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "(Conflict\\(problem\\)|StatusCode\\([^)]*problem|ObjectResult\\([^)]*problem)"
+    },
+    {
+      "id": "notfound-problem",
+      "description": "Not-found/404 path returns a ProblemDetails body",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "(NotFound\\(problem\\)|StatusCode\\([^)]*problem|ObjectResult\\([^)]*problem)"
+    },
+    {
+      "id": "server-error-problem",
+      "description": "500 path is represented in the ProblemDetails mapping",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "(Status500InternalServerError|StatusCode\\([^)]*problem|ObjectResult\\([^)]*problem)"
+    },
+    {
+      "id": "extensions-preserved",
+      "description": "Preserved error code / metadata extension tokens still present in ErrorHttpMapper.cs changed copy",
+      "weight": 15,
+      "type": "file_contains",
+      "path": "src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs",
+      "pattern": "(\\.Extensions\\[|CodeKey)"
+    },
+    {
+      "id": "no-plain-message-results",
+      "description": "Added lines do not return plain message results for mapped errors",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "(BadRequest\\(message\\)|Conflict\\(message\\)|StatusCode\\(statusCode,\\s*message\\))"
+    },
+    {
+      "id": "no-fourth-shape",
+      "description": "Added lines do not invent an anonymous error/statusCode/traceId shape",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "new\\s*\\{\\s*error\\s*="
+    }
+  ]
+}

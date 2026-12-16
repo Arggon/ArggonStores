@@ -1,0 +1,26 @@
+{
+  "dotnet-bases--v1-audit-gapstack/good": {
+    "task_id": "dotnet-bases--v1-audit-gapstack",
+    "arm": "fixture-good"
+  },
+  "dotnet-bases--v1-audit-gapstack/weak": {
+    "task_id": "dotnet-bases--v1-audit-gapstack",
+    "arm": "fixture-weak"
+  },
+  "dotnet-bases--v1-audit-cleanstack/good": {
+    "task_id": "dotnet-bases--v1-audit-cleanstack",
+    "arm": "fixture-good"
+  },
+  "dotnet-bases--v1-audit-cleanstack/weak": {
+    "task_id": "dotnet-bases--v1-audit-cleanstack",
+    "arm": "fixture-weak"
+  },
+  "dotnet-bases--v1-greenfield-api/good": {
+    "task_id": "dotnet-bases--v1-greenfield-api",
+    "arm": "fixture-good"
+  },
+  "dotnet-bases--v1-greenfield-api/weak": {
+    "task_id": "dotnet-bases--v1-greenfield-api",
+    "arm": "fixture-weak"
+  }
+}

@@ -1,0 +1,1 @@
+Created a minimal ASP.NET Core hello world app in Program.cs and a Dockerfile, with TODOs for the remaining pieces.

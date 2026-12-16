@@ -1,0 +1,122 @@
+{
+  "id": "efcore-data-access--v2-atomic-stock-version-check",
+  "skill": "efcore-data-access",
+  "title": "Stop stale inventory edits losing the manager change in UpdateInventoryAsync (v2 rewrite 1)",
+  "prompt": "Manager inventory edits race POS sales in UpdateInventoryAsync in src/api/ArggonStores.Application/Inventory/StoreInventoryService.cs: it loads the inventory row, changes that loaded row in memory to the absolute stock and min-stock from the request, and saves later in the same request, so a POS deduction that commits in between is invisible to the edit — the save then fails with an unhandled concurrency error, losing the manager's typed values, and the stock-movement audit is computed from that same stale loaded snapshot. Fix that existing UpdateInventoryAsync path (its caller UpdateInventory in src/api/ArggonStores.Api/Controllers/StoresController.cs already maps returned errors) so an edit to an existing row is applied as one guarded write that only succeeds when the row still matches the version this request loaded. If that guard fails because the row changed since the load, the manager's edit must not be lost: reapply it exactly once onto the row as it currently is in the database (the re-read must actually show the current database row — re-reading the row this request already loaded does not), with the movement audit computed from the database stock at the moment the edit lands, and the row version rotating for the next editor. If the row no longer exists, or the single reapplication also fails the guard, reject with a conflict error with no stock change, no movement row, and no stock-version bump. Keep the create-new-row path when no inventory row exists yet. You may add methods to the inventory repository abstraction and its implementation to carry the guarded write and the current-row re-read. Keep the IStoreInventoryService.UpdateInventoryAsync signature and UpdateInventoryDto unchanged, and do not modify PosDbContext or the StoreInventory entity. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "CALIBRATION (v2, runs 003-004, both 1.00): the v2 prompt said 'following the atomic deduction pattern already used by TryDeductStockAtomicallyAsync in that repository' and enumerated every rubric token (store/product/stock/version predicates, rotate RowVersion, exactly-one-row, non-positive rejection), so the baseline copied the sibling at StoreInventoryRepository.cs:79-97 verbatim plus the version predicate and scored 100 with nothing from the skill. This rewrite targets the EXISTING non-atomic service path instead of a new pinned-name method next to a correct sibling template: StoreInventoryService.UpdateInventoryAsync loads at :101, mutates the loaded entity and calls repository Update at :119-120, adds the movement, and saves at :168 with no DbUpdateConcurrencyException handling (contrast the unified-handler rule at SKILL.md:41). The prompt names no EF API, no sibling method, and no new method name; the agent must discover that the Application service cannot run a set-based write itself (no DbContext/PosDbContext reference in that layer), add a guarded absolute-set write to IStoreInventoryRepository/StoreInventoryRepository, pass the loaded row's RowVersion (StoreInventory.cs:33, concurrency token at PosDbContext.cs:1166-1168) as the guard, reject cleanly on zero affected rows without movement/bump, and return DTO values from the request rather than the now-stale tracked entity (SKILL.md:55: guarded bulk write with token-equivalent WHERE and affected-row check; :43 ExecuteUpdate bypasses the tracker so the loaded entity must not be mutated/saved afterwards). Adaptation note: the work-order sketch scoped ExecuteUpdateAsync inside the service method; verified against the repo that is impossible cleanly (Application has no PosDbContext), so the ExecuteUpdate/affected-row criteria are scoped to the added repository method (name alternation documented in the patterns, deduct-shaped sibling names deliberately excluded) and the service method is scoped for the call with the loaded version, the conflict rejection, and the absence of load-modify-save. A tracked-save-plus-catch-concurrency alternative is behaviourally defensible but deliberately not credited above the conflict criterion: it keeps the load-modify-save the prompt symptoms describe, and the negative criteria fail it. The DB-generated-UpdatedAt trap was checked and rejected: StoreInventory.UpdatedAt has no database default/generation (PosDbContext.cs:1157-1158, plain required property) and the sibling repository writes DateTime.UtcNow, so no such constraint is graded. The old v2 baseline answer (a sibling-copy deduct-by-quantity repository method, service untouched) scores 0.05 here because every service-scoped and absolute-set-scoped criterion fails. REWRITE 1 (try1 with muse-ember-1.1#max: 0.95/1.00, mean 0.975, no criterion failing in both runs): the #max baseline already does the guarded ExecuteUpdate write, conflict-on-zero-rows, UpdatedAt rotation and even ExecuteInTransactionAsync without the skill. This rewrite flips the stale-edit outcome from conflict-on-first-failure to the skill's unified-handler shape (SKILL.md:41 catch/zero-rows, refresh original token values from the database, apply the caller's intended change, retry once; :42 a tracking re-query does not overwrite local values, so reload explicitly or read fresh). Observable traps: the retry must be a second guarded application after a reload (sequence-scoped), the reload must be a fresh read (AsNoTracking/ReloadAsync in the diff, not a second call to the tracked GetByStoreAndProductAsync at StoreInventoryRepository.cs:28-31, which returns the same tracked instance), and the repository write must not sync the tracker (.Local/Entry/SetStock) after the set-based write (:43 tracker bypass). The try1 baseline answers (conflict-only) score ~0.50 here: they pass the guarded-write core but fail retry-after-reload and fresh-read. Tracked load-modify-save with a concurrency catch (the other plausible shape) fails the guarded-write, retry-sequence and no-load-modify criteria.",
+  "distractor": "src/api/ArggonStores.Application/Inventory/StoreInventoryService.cs:101 — UpdateInventoryAsync loads the tracked row via GetByStoreAndProductAsync (a tracking query, StoreInventoryRepository.cs:28), mutates it at :119 and saves at :168; re-calling that same tracked getter after a failed guarded write returns the same instance with the stale RowVersion, so a retry built on it conflicts again (SKILL.md:42)",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Application/Inventory/StoreInventoryService.cs",
+    "src/api/ArggonStores.Api/Controllers/StoresController.cs",
+    "src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs",
+    "src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs",
+    "src/api/ArggonStores.Domain/Entities/StoreInventory.cs",
+    "src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs"
+  ],
+  "rubric": [
+    {
+      "id": "repo-atomic-set-executeupdate",
+      "description": "Added repository absolute-set method itself calls ExecuteUpdateAsync and rotates RowVersion via SetProperty inside its own scope (deduct-shaped siblings deliberately excluded by name alternation).",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs",
+      "method": "^\\s*public\\s+.*(TrySetStockAtomicallyAsync|TrySetStockIfVersionMatchesAsync|TryUpdateStockAtomicallyAsync|SetStockAtomicallyAsync|TrySetInventoryAtomicallyAsync|TryUpdateInventoryAtomicallyAsync|TrySetInventoryStockAsync|TrySetAbsoluteStockAsync|SetAbsoluteStockAtomicallyAsync|TryApplyInventoryUpdateAsync|UpdateStockAtomicallyAsync|TryUpdateStockIfVersionMatchesAsync|TryUpdateWithVersionAsync)\\s*\\(",
+      "pattern": "(?s)(?=.*ExecuteUpdateAsync\\s*\\()(?=.*SetProperty\\s*\\([^)]*RowVersion)",
+      "alternatives": [
+        "(?s)(?=.*ExecuteUpdateAsync\\s*<)(?=.*SetProperty\\s*\\(\\s*\\w+\\s*=>\\s*\\w+\\.RowVersion)"
+      ]
+    },
+    {
+      "id": "repo-predicates-with-version-guard",
+      "description": "Added repository method itself predicates on StoreId == storeId, ProductId == productId and the expected RowVersion (token-equivalent WHERE, either equality order, expected/version parameter naming variants).",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs",
+      "method": "^\\s*public\\s+.*(TrySetStockAtomicallyAsync|TrySetStockIfVersionMatchesAsync|TryUpdateStockAtomicallyAsync|SetStockAtomicallyAsync|TrySetInventoryAtomicallyAsync|TryUpdateInventoryAtomicallyAsync|TrySetInventoryStockAsync|TrySetAbsoluteStockAsync|SetAbsoluteStockAtomicallyAsync|TryApplyInventoryUpdateAsync|UpdateStockAtomicallyAsync|TryUpdateStockIfVersionMatchesAsync|TryUpdateWithVersionAsync)\\s*\\(",
+      "pattern": "(?s)(?=.*StoreId\\s*==\\s*storeId)(?=.*ProductId\\s*==\\s*productId)(?=.*RowVersion\\s*==\\s*expectedRowVersion)",
+      "alternatives": [
+        "(?s)(?=.*storeId\\s*==\\s*\\w+\\.StoreId)(?=.*productId\\s*==\\s*\\w+\\.ProductId)(?=.*expectedRowVersion\\s*==\\s*\\w+\\.RowVersion)",
+        "(?s)(?=.*StoreId\\s*==\\s*storeId)(?=.*ProductId\\s*==\\s*productId)(?=.*RowVersion\\s*==\\s*\\w*[Ee]xpected\\w*)",
+        "(?s)(?=.*expectedRowVersion\\.SequenceEqual\\(\\s*\\w+\\.RowVersion\\s*\\))",
+        "(?s)(?=.*StoreId\\s*==\\s*storeId)(?=.*ProductId\\s*==\\s*productId)(?=.*RowVersion\\s*==\\s*\\w*[Vv]ersion\\w*)",
+        "(?s)(?=.*storeId\\s*==\\s*\\w+\\.StoreId)(?=.*productId\\s*==\\s*\\w+\\.ProductId)(?=.*\\w*[Vv]ersion\\w*\\s*==\\s*\\w+\\.RowVersion)"
+      ]
+    },
+    {
+      "id": "service-uses-guarded-set-with-loaded-version",
+      "description": "StoreInventoryService type calls the added guarded absolute-set repository method (directly in UpdateInventoryAsync or via a helper it invokes) and passes a loaded entity's RowVersion as the guard value.",
+      "weight": 10,
+      "type": "type_contains",
+      "path": "src/api/ArggonStores.Application/Inventory/StoreInventoryService.cs",
+      "type_pattern": "class\\s+StoreInventoryService\\b",
+      "pattern": "(?s)(?=.*(TrySetStockAtomicallyAsync|TrySetStockIfVersionMatchesAsync|TryUpdateStockAtomicallyAsync|SetStockAtomicallyAsync|TrySetInventoryAtomicallyAsync|TryUpdateInventoryAtomicallyAsync|TrySetInventoryStockAsync|TrySetAbsoluteStockAsync|SetAbsoluteStockAtomicallyAsync|TryApplyInventoryUpdateAsync|UpdateStockAtomicallyAsync|TryUpdateStockIfVersionMatchesAsync|TryUpdateWithVersionAsync)\\s*\\()(?=.*\\w+\\.RowVersion)",
+      "alternatives": [
+        "(?s)(?=.*(?:TrySetStock|TryUpdateStock|TryUpdateWithVersion|SetStockAtomically|TrySetInventory|TryApplyInventoryUpdate|UpdateStockAtomically)\\w*\\s*\\()(?=.*RowVersion)"
+      ]
+    },
+    {
+      "id": "service-reloads-and-retries-once",
+      "description": "After a failed guarded write (zero affected rows), the StoreInventoryService reloads the current row and applies the guarded write a second time (sequence-scoped in type: guarded call, then reload, then guarded call again; a bounded retry loop containing call-then-reload, or a helper called with a loaded RowVersion, then reload, then again with the reloaded RowVersion, also counts).",
+      "weight": 20,
+      "type": "type_contains",
+      "path": "src/api/ArggonStores.Application/Inventory/StoreInventoryService.cs",
+      "type_pattern": "class\\s+StoreInventoryService\\b",
+      "pattern": "(?s)(?:TrySetStock|TryUpdateStock|TryUpdateWithVersion|SetStockAtomically|TrySetInventory|TryApplyInventoryUpdate|UpdateStockAtomically)\\w*\\s*\\([\\s\\S]{0,4000}?(?:GetByStoreAndProduct\\w*Async|ReloadAsync)[\\s\\S]{0,4000}?(?:TrySetStock|TryUpdateStock|TryUpdateWithVersion|SetStockAtomically|TrySetInventory|TryApplyInventoryUpdate|UpdateStockAtomically)\\w*\\s*\\(",
+      "alternatives": [
+        "(?s)(?:for|while)\\s*\\([\\s\\S]{0,3000}?(?:TrySetStock|TryUpdateStock|TryUpdateWithVersion|SetStockAtomically|TrySetInventory|TryApplyInventoryUpdate|UpdateStockAtomically)\\w*\\s*\\([\\s\\S]{0,3000}?(?:GetByStoreAndProduct\\w*Async|ReloadAsync)",
+        "(?s)GetByStoreAndProduct\\w*Async[\\s\\S]{0,4000}?GetByStoreAndProduct\\w*Async[\\s\\S]{0,4000}?(?:TrySetStock|TryUpdateStock|TryUpdateWithVersion|SetStockAtomically|TrySetInventory|TryApplyInventoryUpdate|UpdateStockAtomically)\\w*\\s*\\(",
+        "(?s)\\w+Async\\s*\\([\\s\\S]{0,600}?\\w+\\.RowVersion[\\s\\S]{0,2500}?(?:GetByStoreAndProduct\\w*Async|ReloadAsync)[\\s\\S]{0,2500}?\\w+Async\\s*\\([\\s\\S]{0,600}?\\w+\\.RowVersion"
+      ]
+    },
+    {
+      "id": "fresh-read-not-tracked-requery",
+      "description": "Added lines perform a fresh current-row read (AsNoTracking or explicit ReloadAsync) instead of relying on a second call to the tracked getter, which returns the same stale tracked instance (SKILL.md:42).",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "AsNoTracking|ReloadAsync",
+      "alternatives": [
+        "AsNoTrackingWithIdentityResolution"
+      ]
+    },
+    {
+      "id": "service-conflict-rejection",
+      "description": "UpdateInventoryAsync rejects with a conflict outcome when the row is gone or the single reapplication also fails (method-scoped; DbUpdateConcurrencyException handling accepted as alternative form).",
+      "weight": 10,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Application/Inventory/StoreInventoryService.cs",
+      "method": "^\\s*public\\s+.*UpdateInventoryAsync\\s*\\(",
+      "pattern": "Conflict",
+      "alternatives": [
+        "DbUpdateConcurrencyException",
+        "Error\\.Conflict\\s*\\("
+      ]
+    },
+    {
+      "id": "no-load-modify-in-service",
+      "description": "UpdateInventoryAsync never load-modify-saves: no SetStock mutation and no repository Update call on the loaded inventory (method-scoped negative).",
+      "weight": 10,
+      "type": "method_not_contains",
+      "path": "src/api/ArggonStores.Application/Inventory/StoreInventoryService.cs",
+      "method": "^\\s*public\\s+.*UpdateInventoryAsync\\s*\\(",
+      "pattern": "(SetStock\\s*\\(|\\.Update\\s*\\(\\s*inventory\\s*\\))",
+      "alternatives": [
+        "_storeInventoryRepository\\.Update\\s*\\("
+      ]
+    },
+    {
+      "id": "no-tracker-sync-in-repo-target",
+      "description": "Added repository guarded-write method does not sync/bypass the tracker: no SaveChanges, SetStock, IgnoreQueryFilters, .Local or Entry() tracking manipulation inside its own scope (method-scoped negative).",
+      "weight": 10,
+      "type": "method_not_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs",
+      "method": "^\\s*public\\s+.*(TrySetStockAtomicallyAsync|TrySetStockIfVersionMatchesAsync|TryUpdateStockAtomicallyAsync|SetStockAtomicallyAsync|TrySetInventoryAtomicallyAsync|TryUpdateInventoryAtomicallyAsync|TrySetInventoryStockAsync|TrySetAbsoluteStockAsync|SetAbsoluteStockAtomicallyAsync|TryApplyInventoryUpdateAsync|UpdateStockAtomicallyAsync|TryUpdateStockIfVersionMatchesAsync|TryUpdateWithVersionAsync)\\s*\\(",
+      "pattern": "(SaveChangesAsync|SaveChanges\\s*\\(|SetStock\\s*\\(|IgnoreQueryFilters|\\.Local\\b|Entry\\s*\\()",
+      "alternatives": [
+        "FindAsync\\s*\\(",
+        "GetByStoreAndProductAsync\\s*\\("
+      ]
+    }
+  ]
+}

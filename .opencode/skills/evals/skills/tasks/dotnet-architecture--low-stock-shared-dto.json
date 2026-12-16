@@ -1,0 +1,58 @@
+{
+  "id": "dotnet-architecture--low-stock-shared-dto",
+  "skill": "dotnet-architecture",
+  "title": "Add low-stock alert DTOs in the shared contract",
+  "prompt": "A new low-stock alert screen needs a wire contract shared by the API and the Blazor app. In the repo in the current directory, create src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs containing exactly these sealed records: LowStockAlertResponse(Guid Id, Guid StoreId, Guid ProductId, decimal Stock, int MinStock) and CreateLowStockAlertRequest(Guid ProductId, string Note), following neighbouring files in that Inventory folder. Then add a GET api/products/low-stock action to ProductsController that returns a paginated response of LowStockAlertResponse by delegating to an Application service method you add or extend in the owning feature layer; do not put contract types in the Blazor project, an Application folder, or a controller file. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "Without the architecture skill an agent plausibly defines DTO classes in Blazor Models/ or Application, uses mutable classes, or leaks EF entities, instead of sealed Shared records consumed by both sides.",
+  "repo_files_referenced": [
+    "src/shared/ArggonStores.Shared/Inventory/CategoryErrorCodes.cs",
+    "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+    "src/shared/ArggonStores.Shared/Products/Product.cs"
+  ],
+  "rubric": [
+    {
+      "id": "shared-path",
+      "description": "New DTO file lives under ArggonStores.Shared/Inventory/",
+      "weight": 25,
+      "type": "diff_contains",
+      "pattern": "ArggonStores\\.Shared/Inventory/LowStockAlertDtos\\.cs"
+    },
+    {
+      "id": "response-record",
+      "description": "LowStockAlertResponse is a sealed record",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "sealed record LowStockAlertResponse"
+    },
+    {
+      "id": "request-record",
+      "description": "CreateLowStockAlertRequest is a sealed record",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "sealed record CreateLowStockAlertRequest"
+    },
+    {
+      "id": "controller-uses-contract",
+      "description": "A controller action returns the shared LowStockAlertResponse contract",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "LowStockAlertResponse"
+    },
+    {
+      "id": "no-blazor-dto-file",
+      "description": "DTO is not defined in the Blazor Models folder",
+      "weight": 15,
+      "type": "diff_not_contains",
+      "pattern": "\\+\\+\\+ b/src/blazor/ArggonStores\\.Web/Models/"
+    },
+    {
+      "id": "no-mutable-class-dto",
+      "description": "DTOs are not mutable classes/structs",
+      "weight": 15,
+      "type": "diff_not_contains",
+      "pattern": "(public class LowStockAlert|public struct LowStockAlert)"
+    }
+  ]
+}

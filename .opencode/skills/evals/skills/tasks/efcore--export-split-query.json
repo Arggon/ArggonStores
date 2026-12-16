@@ -1,0 +1,61 @@
+{
+  "id": "efcore--export-split-query",
+  "skill": "efcore-data-access",
+  "title": "Make the customer order export query deliberate",
+  "prompt": "In src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs, GetByCustomerForExportAsync loads both Items and PaymentTransactions collections for a customer export but makes no explicit single-vs-split query choice, leaving a cartesian-explosion risk that neighbouring paginated methods in the same file already handle deliberately. This is a read-only export path. Fix this method in the repo in the current directory: keep its signature and ordering by CreatedAt descending, keep loading both collections, make the read-only intent explicit, and state the query strategy explicitly in the query itself. Do not bypass tenant query filters. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "Without the EF skill an agent often leaves the query unmarked, adds IgnoreQueryFilters to make data appear, or keeps tracking, instead of choosing an explicit split/single strategy plus no-tracking for a read-only export.",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs",
+    "src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs"
+  ],
+  "rubric": [
+    {
+      "id": "explicit-query-strategy",
+      "description": "An explicit AsSplitQuery or AsSingleQuery marker is added",
+      "weight": 30,
+      "type": "diff_contains",
+      "pattern": "As(Split|Single)Query\\(\\)"
+    },
+    {
+      "id": "no-tracking-export",
+      "description": "Preserved AsNoTracking token still present in OrderRepository.cs changed copy",
+      "weight": 20,
+      "type": "file_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs",
+      "pattern": "AsNoTracking\\(\\)"
+    },
+    {
+      "id": "items-preserved",
+      "description": "Preserved Items include token still present in OrderRepository.cs changed copy",
+      "weight": 10,
+      "type": "file_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs",
+      "pattern": "Include\\(o\\s*=>\\s*o\\.Items\\)"
+    },
+    {
+      "id": "transactions-preserved",
+      "description": "Preserved PaymentTransactions include token still present in OrderRepository.cs changed copy",
+      "weight": 10,
+      "type": "file_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs",
+      "pattern": "Include\\(o\\s*=>\\s*o\\.PaymentTransactions\\)"
+    },
+    {
+      "id": "ordering-preserved",
+      "description": "Preserved CreatedAt descending ordering token still present in OrderRepository.cs changed copy",
+      "weight": 10,
+      "type": "file_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs",
+      "pattern": "OrderByDescending\\(o\\s*=>\\s*o\\.CreatedAt\\)"
+    },
+    {
+      "id": "no-ignore-filters",
+      "description": "Added lines do not use IgnoreQueryFilters",
+      "weight": 20,
+      "type": "diff_not_contains",
+      "pattern": "IgnoreQueryFilters"
+    }
+  ]
+}

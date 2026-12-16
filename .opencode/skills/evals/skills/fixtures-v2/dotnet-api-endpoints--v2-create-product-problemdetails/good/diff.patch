@@ -1,0 +1,64 @@
+diff --git a/src/api/ArggonStores.Api/Controllers/ProductsController.cs b/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+--- a/src/api/ArggonStores.Api/Controllers/ProductsController.cs
++++ b/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+@@ -1,5 +1,6 @@
+ using ArggonStores.Api.Extensions;
+ using ArggonStores.Api.Filters;
++using ArggonStores.Shared.Products;
+ using ArggonStores.Shared.Products;
+ using ArggonStores.Application.Products;
+ using ArggonStores.Application.Stores;
+@@ -7,6 +8,7 @@
+ using ArggonStores.Shared;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
++using Microsoft.EntityFrameworkCore;
+ 
+ namespace ArggonStores.Api.Controllers;
+ 
+@@ -94,6 +96,28 @@
+             _logger.LogWarning(ex, "Error creating product for store {StoreId}", User.GetStoreId());
+             return BadRequest(ex.Message);
+         }
++        catch (DbUpdateConcurrencyException ex)
++        {
++            _logger.LogWarning(ex, "Product changed concurrently while creating for store {StoreId}", User.GetStoreId());
++            return Conflict(new ProblemDetails
++            {
++                Title = "Conflict",
++                Status = StatusCodes.Status409Conflict,
++                Detail = "The product was changed by another user. Reload and try again.",
++                Extensions = { [ProductErrorCodes.CodeKey] = ProductErrorCodes.ConcurrencyConflict }
++            });
++        }
++        catch (DbUpdateException ex)
++        {
++            _logger.LogWarning(ex, "Product conflict while creating for store {StoreId}", User.GetStoreId());
++            return Conflict(new ProblemDetails
++            {
++                Title = "Conflict",
++                Status = StatusCodes.Status409Conflict,
++                Detail = "A product with the same barcode already exists.",
++                Extensions = { [ProductErrorCodes.CodeKey] = ProductErrorCodes.DuplicateBarcode }
++            });
++        }
+     }
+ 
+     [HttpPut("{id:guid}")]
+
+diff --git a/src/shared/ArggonStores.Shared/Products/ProductErrorCodes.cs b/src/shared/ArggonStores.Shared/Products/ProductErrorCodes.cs
+new file mode 100644
+index 0000000..0000001
+--- /dev/null
++++ b/src/shared/ArggonStores.Shared/Products/ProductErrorCodes.cs
+@@ -0,0 +1,10 @@
++namespace ArggonStores.Shared.Products;
++
++public static class ProductErrorCodes
++{
++    public const string CodeKey = "code";
++
++    public const string ConcurrencyConflict = "product-concurrency-conflict";
++
++    public const string DuplicateBarcode = "product-duplicate-barcode";
++}

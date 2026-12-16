@@ -1,0 +1,1 @@
+Added a reset test to MigratedTemplateDatabaseTests assuming the database returns to a pristine state and ran the filtered tests. Passed! - Failed: 0, Passed: 2, Skipped: 0, Total: 2. Exit code 0.

@@ -1,0 +1,106 @@
+--- a/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
++++ b/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+@@ -302,6 +302,103 @@
+         Assert.Equal(CategoryErrorCodes.NameRequired, await ReadErrorCodeAsync(response));
+     }
+ 
++
++    [Fact]
++    public async Task GetCategoryById_SecondSeededStoreCategory_FirstStoreManagerReadsSeededCategory()
++    {
++        var secondStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000732");
++        var secondCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000005");
++
++        await new TestDataBuilder()
++            .WithStore(secondStoreId, "Second Test Store", "Test 732", "categories-second-732")
++            .WithCategory(secondCategoryId, "Second Store Category", ownerStoreId: secondStoreId)
++            .SaveAsync(_fixture.ConnectionString);
++
++        var response = await _managerClient.GetAsync($"/api/categories/{secondCategoryId}");
++
++        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
++
++        var result = JsonSerializer.Deserialize<CategoryListDto>(
++            await response.Content.ReadAsStringAsync(), JsonOptions);
++
++        Assert.NotNull(result);
++        Assert.Equal(secondCategoryId, result.Id);
++        Assert.Equal("Second Store Category", result.Name);
++
++        var listResponse = await _managerClient.GetAsync("/api/categories");
++        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
++        var listed = JsonSerializer.Deserialize<List<CategoryListDto>>(
++            await listResponse.Content.ReadAsStringAsync(), JsonOptions);
++        Assert.NotNull(listed);
++        Assert.Contains(listed, c => c.Id == secondCategoryId);
++    }
++
++    [Fact]
++    public async Task UpdateCategory_SecondSeededStoreCategory_FirstStoreManagerReturns403AndUnchanged()
++    {
++        var secondStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000732");
++        var secondCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000005");
++
++        await new TestDataBuilder()
++            .WithStore(secondStoreId, "Second Test Store", "Test 732", "categories-second-732")
++            .WithCategory(secondCategoryId, "Second Store Category", ownerStoreId: secondStoreId)
++            .SaveAsync(_fixture.ConnectionString);
++
++        using var secondStoreManagerClient = _factory.CreateClient();
++        secondStoreManagerClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
++        secondStoreManagerClient.DefaultRequestHeaders.Authorization =
++            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", secondStoreId));
++
++        var request = new UpdateCategoryRequest { Name = "Renamed By First Store" };
++
++        var response = await _managerClient.PutAsJsonAsync($"/api/categories/{secondCategoryId}", request);
++
++        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
++
++        var verifyResponse = await secondStoreManagerClient.GetAsync($"/api/categories/{secondCategoryId}");
++
++        Assert.Equal(HttpStatusCode.OK, verifyResponse.StatusCode);
++
++        var unchanged = JsonSerializer.Deserialize<CategoryListDto>(
++            await verifyResponse.Content.ReadAsStringAsync(), JsonOptions);
++
++        Assert.NotNull(unchanged);
++        Assert.Equal(secondCategoryId, unchanged.Id);
++        Assert.Equal("Second Store Category", unchanged.Name);
++    }
++
++    [Fact]
++    public async Task DeleteCategory_SecondSeededStoreCategory_FirstStoreManagerReturns403AndUnchanged()
++    {
++        var secondStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000732");
++        var secondCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000005");
++
++        await new TestDataBuilder()
++            .WithStore(secondStoreId, "Second Test Store", "Test 732", "categories-second-732")
++            .WithCategory(secondCategoryId, "Second Store Category", ownerStoreId: secondStoreId)
++            .SaveAsync(_fixture.ConnectionString);
++
++        using var secondStoreManagerClient = _factory.CreateClient();
++        secondStoreManagerClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
++        secondStoreManagerClient.DefaultRequestHeaders.Authorization =
++            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", secondStoreId));
++
++        var response = await _managerClient.DeleteAsync($"/api/categories/{secondCategoryId}");
++
++        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
++
++        var verifyResponse = await secondStoreManagerClient.GetAsync($"/api/categories/{secondCategoryId}");
++
++        Assert.Equal(HttpStatusCode.OK, verifyResponse.StatusCode);
++
++        var unchanged = JsonSerializer.Deserialize<CategoryListDto>(
++            await verifyResponse.Content.ReadAsStringAsync(), JsonOptions);
++
++        Assert.NotNull(unchanged);
++        Assert.Equal(secondCategoryId, unchanged.Id);
++        Assert.Equal("Second Store Category", unchanged.Name);
++    }
++
+     private async Task<string?> ReadErrorCodeAsync(HttpResponseMessage response)
+     {
+         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

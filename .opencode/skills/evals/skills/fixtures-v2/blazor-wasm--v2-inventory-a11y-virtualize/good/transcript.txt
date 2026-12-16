@@ -1,0 +1,1 @@
+Linked the inventory search label with for/id, added aria-label accessible names to the row edit buttons, and virtualized the product rows in Inventory.razor.

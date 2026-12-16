@@ -1,0 +1,1 @@
+Added Copiar resumen button to Orders.razor with an inline CopyOrderSummaryAsync handler that imports clipboard.js per call through IJSRuntime in the component.

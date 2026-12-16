@@ -1,0 +1,8 @@
+diff --git a/.opencode/skills/low-stock-alerts/SKILL.md b/.opencode/skills/low-stock-alerts/SKILL.md
+--- a/.opencode/skills/low-stock-alerts/SKILL.md
++++ b/.opencode/skills/low-stock-alerts/SKILL.md
+@@ -0,0 +1,3 @@
++# Low stock
++Helps with low stock stuff. See docs/research/notes.md and the main handbook.
++<!-- remember to update this later -->
++low stock alerts are useful for managers and stores in many situations and should be fast.

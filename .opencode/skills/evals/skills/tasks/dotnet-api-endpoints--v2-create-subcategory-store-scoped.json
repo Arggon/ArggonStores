@@ -1,0 +1,117 @@
+{
+  "id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+  "skill": "dotnet-api-endpoints",
+  "title": "Add store-scoped subcategory creation endpoint",
+  "prompt": "Add a subcategory creation endpoint to the staff categories API in the repo in the current directory: POST api/categories/{parentId:guid}/subcategories, as a new action named CreateSubcategory in src/api/ArggonStores.Api/Controllers/CategoriesController.cs, Manager-only like the other category writes. Create the child through the existing ICategoryService.CreateAsync with ParentCategoryId set from the route and the store taken from the caller's tenant context the way the neighbouring staff actions in ProductsController.cs and SalesController.cs obtain it - never from the request body or query string. Return 201 pointing at the created category (the way CreateCategory does), and route validation failures through the central ErrorHttpMapper extension used by CashController.StartShift so the response keeps the category error code in the unified ProblemDetails shape. Do not modify src/api/ArggonStores.Api/Filters/RequireStoreAttribute.cs or src/api/ArggonStores.Api/Middleware/TenantContextMiddleware.cs. Keep the other categories actions working, and keep DTO types in ArggonStores.Shared. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "CategoriesController carries no class-level [RequireStore] and no [EnableRateLimiting] anywhere in the file, so copying the neighbouring CreateCategory/GetCategories actions yields an ungated, unthrottled create endpoint; the skill's rules (class-level RequireStore for store-scoped staff controllers, always add the rate-limit attribute, central ErrorHttpMapper with the error-code extension) are what produce the gated, throttled, unified shape. SalesController/ProductsController show the gated pattern, but the nearest-file pattern is the distractor.",
+  "distractor": "src/api/ArggonStores.Api/Controllers/CategoriesController.cs:34 — CreateCategory sits in a class (lines 11-14) with only [ApiController]/[Route]/[Authorize(Policy = StoreScopePolicy)], no [RequireStore], and the file contains zero [EnableRateLimiting] attributes; GetCategories (line 26) reads no store id at all. Copying these neighbouring actions produces an ungated, unthrottled endpoint.",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+    "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+    "src/api/ArggonStores.Api/Controllers/SalesController.cs",
+    "src/api/ArggonStores.Api/Controllers/CashController.cs",
+    "src/api/ArggonStores.Api/Filters/RequireStoreAttribute.cs",
+    "src/api/ArggonStores.Api/Middleware/TenantContextMiddleware.cs",
+    "src/api/ArggonStores.Api/RateLimiting/RateLimitPolicies.cs",
+    "src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs",
+    "src/shared/ArggonStores.Shared/Inventory/Inventory.cs",
+    "src/shared/ArggonStores.Shared/Inventory/CategoryErrorCodes.cs"
+  ],
+  "rubric": [
+    {
+      "id": "store-accessor-scope",
+      "description": "CreateSubcategory derives the store from tenant context inside the action (GetRequiredStoreId or GetStoreId); attribute gate verified separately on added lines because attribute lines precede the declaration line where method scopes start",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+      "method": "CreateSubcategory\\s*\\(",
+      "pattern": "GetRequiredStoreId\\s*\\(",
+      "alternatives": [
+        "GetStoreId\\s*\\(",
+        "GetRequiredStoreId"
+      ]
+    },
+    {
+      "id": "require-store-gate-added",
+      "description": "A [RequireStore] gate is added on an added line (class- or action-level; attribute lines sit above the declaration, so verified on the diff). Only this attribute shape counts: relying on the store-scope policy or tenant middleware alone is the known CategoriesController gap",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "\\[RequireStore\\b",
+      "alternatives": [
+        "RequireStoreAttribute"
+      ]
+    },
+    {
+      "id": "rate-limit-policy-added",
+      "description": "AuthenticatedApi rate-limit policy applied on an added line; the RateLimitPolicies constant or its literal AuthenticatedApiPolicy name are the legitimate shapes (there is no GlobalLimiter, so omission leaves the action unthrottled)",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "EnableRateLimiting\\(RateLimitPolicies\\.AuthenticatedApi\\)",
+      "alternatives": [
+        "EnableRateLimiting\\(\"AuthenticatedApiPolicy\"\\)",
+        "EnableRateLimiting\\(RateLimitPolicies\\.AuthenticatedApi"
+      ]
+    },
+    {
+      "id": "central-mapper-scope",
+      "description": "Validation failures inside CreateSubcategory are routed through ErrorHttpMapper via its ToActionResult extension (used at CashController.cs:63); Error.Validation/Error.Conflict construction for the mapper counts, hand-rolled results and the local Rejected helper alone do not, because the prompt requires the central mapper shape",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+      "method": "CreateSubcategory\\s*\\(",
+      "pattern": "ToActionResult\\s*\\(",
+      "alternatives": [
+        "ErrorHttpMapper\\.",
+        "Error\\.Validation\\s*\\(",
+        "Error\\.Conflict\\s*\\("
+      ]
+    },
+    {
+      "id": "error-code-extension-scope",
+      "description": "The category error code is carried into the ProblemDetails extensions inside the action via CategoryErrorCodes.CodeKey, an Extensions[...] assignment, or a literal code key",
+      "weight": 10,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+      "method": "CreateSubcategory\\s*\\(",
+      "pattern": "CodeKey",
+      "alternatives": [
+        "Extensions\\s*\\[",
+        "\\[\\s*[\"']code[\"']\\s*\\]"
+      ]
+    },
+    {
+      "id": "shared-dto-used",
+      "description": "Wire types come from ArggonStores.Shared on added lines: the existing CreateCategoryRequest/CategoryListDto or a new Shared subcategory request type",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "CreateCategoryRequest",
+      "alternatives": [
+        "CreateSubcategoryRequest",
+        "CategoryListDto"
+      ]
+    },
+    {
+      "id": "no-dbcontext-or-raw-scope",
+      "description": "Negative: CreateSubcategory scope must not touch DbContext/SaveChanges or fall back to raw BadRequest(ex.Message)/bare-500 results; sibling actions keep their own results untouched without affecting this scope",
+      "weight": 5,
+      "type": "method_not_contains",
+      "path": "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+      "method": "CreateSubcategory\\s*\\(",
+      "pattern": "DbContext|SaveChanges",
+      "alternatives": [
+        "BadRequest\\(ex\\.Message\\)",
+        "StatusCode\\(StatusCodes\\.Status500InternalServerError\\)"
+      ]
+    },
+    {
+      "id": "forbidden-files-untouched",
+      "description": "Negative: RequireStoreAttribute.cs and TenantContextMiddleware.cs are untouched per the prompt constraint (checked via diff file headers)",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "\\+\\+\\+\\s+\\w+/src/api/ArggonStores\\.Api/(Filters/RequireStoreAttribute|Middleware/TenantContextMiddleware)\\.cs",
+      "alternatives": []
+    }
+  ]
+}

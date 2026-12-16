@@ -1,0 +1,1 @@
+Added the daily expired password-reset cleanup hosted service with a scoped platform sweep through the customer repository, registered it with the other recurring jobs, and updated the hosted-service and platform-scope guard lists.

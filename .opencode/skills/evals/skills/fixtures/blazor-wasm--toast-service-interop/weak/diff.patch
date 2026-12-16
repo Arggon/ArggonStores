@@ -1,0 +1,8 @@
+diff --git a/src/blazor/ArggonStores.Web/Components/UI/Toast.razor b/src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+--- a/src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ b/src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -0,0 +1,3 @@
++@inject IJSRuntime JS
++await JS.InvokeVoidAsync("import", "./js/toast.js");
++await JS.InvokeVoidAsync("toast.show", message);
++@rendermode InteractiveWebAssembly

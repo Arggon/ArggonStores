@@ -1,0 +1,10 @@
+--- a/src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs
++++ b/src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs
+@@ -17,6 +17,7 @@
+             .AsNoTracking()
+             .Include(c => c.Children)
+             .Include(c => c.Products)
++            .AsSplitQuery()
+             .ToListAsync(cancellationToken);
+     }
+ 

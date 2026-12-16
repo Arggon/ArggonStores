@@ -1,0 +1,1 @@
+Clamped the description to three lines keeping the full text in its title, added text-pretty to the name and aspect-video to the media frame; rebuilt the CSS bundle and bumped the stylesheet version query in index.html.

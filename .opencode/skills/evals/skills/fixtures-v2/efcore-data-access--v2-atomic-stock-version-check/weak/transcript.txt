@@ -1,0 +1,1 @@
+Added TryDeductStockIfVersionMatchesAsync to IStoreInventoryRepository.cs and StoreInventoryRepository.cs using a guarded atomic update.

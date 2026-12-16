@@ -1,0 +1,12 @@
+diff --git a/src/blazor/ArggonStores.Web/Models/LowStock.cs b/src/blazor/ArggonStores.Web/Models/LowStock.cs
+--- a/src/blazor/ArggonStores.Web/Models/LowStock.cs
++++ b/src/blazor/ArggonStores.Web/Models/LowStock.cs
+@@ -0,0 +1,3 @@
++namespace ArggonStores.Web.Models;
++public class LowStockAlertResponse { public Guid Id { get; set; } public decimal Stock { get; set; } }
++public class LowStockAlertRequest { public Guid ProductId { get; set; } }
+diff --git a/src/api/ArggonStores.Api/Controllers/ProductsController.cs b/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+--- a/src/api/ArggonStores.Api/Controllers/ProductsController.cs
++++ b/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+@@ -0,0 +1,3 @@
++public async Task<ActionResult<LowStockAlertResponse>> GetLowStock() => Ok(new LowStockAlertResponse());

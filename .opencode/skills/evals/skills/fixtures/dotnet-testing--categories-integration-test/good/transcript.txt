@@ -1,0 +1,1 @@
+Added CategoriesEndpointIntegrationTests. Filtered run: Passed! TRX written to results/api.trx

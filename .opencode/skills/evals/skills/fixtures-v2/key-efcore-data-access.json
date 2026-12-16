@@ -1,0 +1,18 @@
+{
+  "efcore-data-access--v2-export-split-query/good": {
+    "task_id": "efcore-data-access--v2-export-split-query",
+    "arm": "fixture-good"
+  },
+  "efcore-data-access--v2-export-split-query/weak": {
+    "task_id": "efcore-data-access--v2-export-split-query",
+    "arm": "fixture-weak"
+  },
+  "efcore-data-access--v2-atomic-stock-version-check/good": {
+    "task_id": "efcore-data-access--v2-atomic-stock-version-check",
+    "arm": "fixture-good"
+  },
+  "efcore-data-access--v2-atomic-stock-version-check/weak": {
+    "task_id": "efcore-data-access--v2-atomic-stock-version-check",
+    "arm": "fixture-weak"
+  }
+}

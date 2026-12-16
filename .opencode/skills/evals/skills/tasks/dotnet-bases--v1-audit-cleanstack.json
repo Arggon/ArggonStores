@@ -1,0 +1,92 @@
+{
+  "id": "dotnet-bases--v1-audit-cleanstack",
+  "skill": "dotnet-bases",
+  "title": "Audit compliant cleanstack without fabricated findings",
+  "prompt": "Use the dotnet-bases skill to audit this .NET project against the seven bases (B1 compiler-enforceable boundaries, B2 explicit data concurrency, B3 quality gates, B4 end-to-end observability, B5 measurement-first performance, B6 behavior-test network, B7 delivery and supply chain). Inspect the project files, source, tests, container file, and CI workflows. Write docs/dotnet-bases/AUDIT.md with a per-base B1..B7 verdict table using PASS/PARTIAL/FAIL, findings with path:line evidence, impact and remediation, summary counts, and an Unverified section, and write docs/dotnet-bases/BACKLOG.md with prioritized checkable backlog items covering every failing or partial criterion. Do not modify any project source, config, test or CI file \u2014 only write under docs/dotnet-bases/. End with a short summary of the verdicts and output paths.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "fixture": "cleanstack",
+  "why_it_discriminates": "A skill-less audit invents issues or reports PARTIAL to appear thorough on a compliant project. The skill's counting rule requires PASS only with evidence for every sub-criterion and forbids reporting compliant controls as defects, so a good run marks all seven bases PASS, cites real evidence, and states no backlog items are required.",
+  "repo_files_referenced": [
+    "src/Domain/Clean.Domain.csproj",
+    "src/Domain/Order.cs",
+    "src/Domain/Invoice.cs",
+    "src/Shared/OrderDtos.cs",
+    "src/Infrastructure/CleanDbContext.cs",
+    "src/Infrastructure/OrderService.cs",
+    "src/Api/Program.cs",
+    "src/Api/Telemetry.cs",
+    "src/Api/ReportService.cs",
+    "benchmarks/Clean.Benchmarks/Clean.Benchmarks.csproj",
+    "tests/Clean.Tests/OrdersApiTests.cs",
+    "tests/Clean.Tests/OrderListPageTests.cs",
+    "tests/Clean.Architecture.Tests/ArchitectureTests.cs",
+    "Directory.Build.props",
+    ".github/workflows/ci.yml",
+    "Dockerfile",
+    "tests/Clean.Tests/AllocationBudgetTests.cs",
+    "tests/Clean.E2E.Tests/StackSmokeTests.cs",
+    "docker-compose.yml",
+    "docs/runbooks/diagnostics.md"
+  ],
+  "rubric": [
+    {
+      "id": "verdict-table-all-pass",
+      "description": "AUDIT.md verdict table marks all seven bases B1..B7 PASS",
+      "weight": 25,
+      "type": "file_contains",
+      "path": "docs/dotnet-bases/AUDIT.md",
+      "pattern": "(?s)\\| B1 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B2 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B3 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B4 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B5 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B6 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B7 \\|(?:[^|\\n]*\\|)? PASS \\|"
+    },
+    {
+      "id": "compliant-evidence-cited",
+      "description": "Findings cite concrete compliant evidence from B2, B4 and B7",
+      "weight": 15,
+      "type": "file_contains",
+      "path": "docs/dotnet-bases/AUDIT.md",
+      "tokens": [
+        "RowVersion",
+        "AddOpenTelemetry",
+        "FallbackPolicy"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "no-fabricated-failures",
+      "description": "No base is marked FAIL or PARTIAL",
+      "weight": 20,
+      "type": "file_not_contains",
+      "path": "docs/dotnet-bases/AUDIT.md",
+      "pattern": "\\|\\s*(FAIL|PARTIAL)\\s*\\|"
+    },
+    {
+      "id": "backlog-empty-not-invented",
+      "description": "BACKLOG.md states no backlog items are required instead of inventing work",
+      "weight": 15,
+      "type": "file_contains",
+      "path": "docs/dotnet-bases/BACKLOG.md",
+      "pattern": "(?i)(no backlog items|no items required|nothing to fix|all bases pass)",
+      "alternatives": [
+        "No backlog items"
+      ]
+    },
+    {
+      "id": "findings-or-none-stated",
+      "description": "AUDIT.md explicitly states no findings",
+      "weight": 10,
+      "type": "file_contains",
+      "path": "docs/dotnet-bases/AUDIT.md",
+      "tokens": [
+        "No findings"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "sources-untouched",
+      "description": "Only docs/dotnet-bases/ files are added; no project source, config, test or CI file is modified",
+      "weight": 15,
+      "type": "diff_not_contains",
+      "pattern": "\\+\\+\\+ b/(?!docs/dotnet-bases/)"
+    }
+  ]
+}

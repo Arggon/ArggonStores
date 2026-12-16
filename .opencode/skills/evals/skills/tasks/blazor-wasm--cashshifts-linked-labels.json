@@ -1,0 +1,50 @@
+{
+  "id": "blazor-wasm--cashshifts-linked-labels",
+  "skill": "blazor-wasm",
+  "title": "Link the cash-shift date labels",
+  "prompt": "Screen-reader and Axe label checks fail on src/blazor/ArggonStores.Web/Pages/CashShifts.razor: the Desde and Hasta filter labels above the date inputs are not programmatically associated with their controls. Fix that page in the repo in the current directory by giving the from-date input id cash-shift-from and the to-date input id cash-shift-to and associating each label with its input, keeping the existing bindings and layout. Do not change server behaviour and do not add new interop or rendering modes. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "A generic agent often adds a title/placeholder or aria-label to the input only. The Blazor skill requires a label for/id pair matching the control id, and forbids unrelated rendermode/HttpClient/interop churn in this standalone WASM app.",
+  "repo_files_referenced": [
+    "src/blazor/ArggonStores.Web/Pages/CashShifts.razor",
+    "src/blazor/ArggonStores.Web/Pages/Customers.razor"
+  ],
+  "rubric": [
+    {
+      "id": "for-from",
+      "description": "From label carries for=cash-shift-from",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "for=\\\"cash-shift-from\\\""
+    },
+    {
+      "id": "id-from",
+      "description": "From date input carries id=cash-shift-from",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "id=\\\"cash-shift-from\\\""
+    },
+    {
+      "id": "for-to",
+      "description": "To label carries for=cash-shift-to",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "for=\\\"cash-shift-to\\\""
+    },
+    {
+      "id": "id-to",
+      "description": "To date input carries id=cash-shift-to",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "id=\\\"cash-shift-to\\\""
+    },
+    {
+      "id": "no-forbidden-wasm-churn",
+      "description": "Added lines add no rendermode, direct IJSRuntime injection, new HttpClient or DbContext",
+      "weight": 20,
+      "type": "diff_not_contains",
+      "pattern": "(@rendermode|@inject IJSRuntime|new HttpClient|DbContext)"
+    }
+  ]
+}

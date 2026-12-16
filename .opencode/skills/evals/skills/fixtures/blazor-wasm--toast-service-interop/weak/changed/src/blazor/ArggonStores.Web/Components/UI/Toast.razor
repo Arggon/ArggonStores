@@ -1,0 +1,4 @@
+@inject IJSRuntime JS
+await JS.InvokeVoidAsync("import", "./js/toast.js");
+await JS.InvokeVoidAsync("toast.show", message);
+@rendermode InteractiveWebAssembly

@@ -1,0 +1,18 @@
+{
+  "dotnet-api-endpoints--v2-create-subcategory-store-scoped/good": {
+    "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+    "arm": "fixture-good"
+  },
+  "dotnet-api-endpoints--v2-create-subcategory-store-scoped/weak": {
+    "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+    "arm": "fixture-weak"
+  },
+  "dotnet-api-endpoints--v2-create-product-problemdetails/good": {
+    "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+    "arm": "fixture-good"
+  },
+  "dotnet-api-endpoints--v2-create-product-problemdetails/weak": {
+    "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+    "arm": "fixture-weak"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "blazor-wasm--v2-input-select-wrapper/good": {
+    "task_id": "blazor-wasm--v2-input-select-wrapper",
+    "arm": "fixture-good"
+  },
+  "blazor-wasm--v2-input-select-wrapper/weak": {
+    "task_id": "blazor-wasm--v2-input-select-wrapper",
+    "arm": "fixture-weak"
+  },
+  "blazor-wasm--v2-inventory-a11y-virtualize/good": {
+    "task_id": "blazor-wasm--v2-inventory-a11y-virtualize",
+    "arm": "fixture-good"
+  },
+  "blazor-wasm--v2-inventory-a11y-virtualize/weak": {
+    "task_id": "blazor-wasm--v2-inventory-a11y-virtualize",
+    "arm": "fixture-weak"
+  }
+}

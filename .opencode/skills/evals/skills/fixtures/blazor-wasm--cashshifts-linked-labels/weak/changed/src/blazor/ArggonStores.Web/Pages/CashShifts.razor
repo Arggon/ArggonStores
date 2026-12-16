@@ -1,0 +1,5 @@
+@rendermode InteractiveWebAssembly
+<label class="text-sm">Desde:</label>
+<input type="date" title="Desde" @bind="fromDate" @bind:after="LoadShifts" />
+<label class="text-sm">Hasta:</label>
+<input type="date" title="Hasta" @bind="toDate" @bind:after="LoadShifts" />

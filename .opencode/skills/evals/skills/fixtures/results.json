@@ -1,0 +1,2096 @@
+{
+  "runs": [
+    {
+      "run_id": "blazor-wasm--cashshifts-linked-labels/good",
+      "task_id": "blazor-wasm--cashshifts-linked-labels",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "for-from",
+          "description": "From label carries for=cash-shift-from",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+<label for=\"cash-shift-from\" class=\"text-sm\">Desde:</label>"
+        },
+        {
+          "id": "id-from",
+          "description": "From date input carries id=cash-shift-from",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+<input id=\"cash-shift-from\" type=\"date\" @bind=\"fromDate\" @bind:after=\"LoadShifts\" />"
+        },
+        {
+          "id": "for-to",
+          "description": "To label carries for=cash-shift-to",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+<label for=\"cash-shift-to\" class=\"text-sm\">Hasta:</label>"
+        },
+        {
+          "id": "id-to",
+          "description": "To date input carries id=cash-shift-to",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+<input id=\"cash-shift-to\" type=\"date\" @bind=\"toDate\" @bind:after=\"LoadShifts\" />"
+        },
+        {
+          "id": "no-forbidden-wasm-churn",
+          "description": "Added lines add no rendermode, direct IJSRuntime injection, new HttpClient or DbContext",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(@rendermode|@inject IJSRuntime|new HttpClient|DbContext) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "blazor-wasm--cashshifts-linked-labels/weak",
+      "task_id": "blazor-wasm--cashshifts-linked-labels",
+      "score": 0.0,
+      "earned_weight": 0,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "for-from",
+          "description": "From label carries for=cash-shift-from",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=for=\\\"cash-shift-from\\\""
+        },
+        {
+          "id": "id-from",
+          "description": "From date input carries id=cash-shift-from",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=id=\\\"cash-shift-from\\\""
+        },
+        {
+          "id": "for-to",
+          "description": "To label carries for=cash-shift-to",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=for=\\\"cash-shift-to\\\""
+        },
+        {
+          "id": "id-to",
+          "description": "To date input carries id=cash-shift-to",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=id=\\\"cash-shift-to\\\""
+        },
+        {
+          "id": "no-forbidden-wasm-churn",
+          "description": "Added lines add no rendermode, direct IJSRuntime injection, new HttpClient or DbContext",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+@rendermode InteractiveWebAssembly"
+        }
+      ],
+      "failed_criteria": [
+        "for-from",
+        "id-from",
+        "for-to",
+        "id-to",
+        "no-forbidden-wasm-churn"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "blazor-wasm--toast-service-interop/good",
+      "task_id": "blazor-wasm--toast-service-interop",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "service-file",
+          "description": "ToastService.cs is created under Web Services",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+++ b/src/blazor/ArggonStores.Web/Services/ToastService.cs"
+        },
+        {
+          "id": "async-disposable",
+          "description": "Service implements IAsyncDisposable with DisposeAsync",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public sealed class ToastService(IJSRuntime js) : IAsyncDisposable"
+        },
+        {
+          "id": "lazy-import-once",
+          "description": "JS module is imported once via a cached/null-coalesced field",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+        _module ??= await js.InvokeAsync<IJSObjectReference>(\"import\", \"./js/toast.js\");"
+        },
+        {
+          "id": "module-disposed",
+          "description": "DisposeAsync disposes the cached JS module",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    public async ValueTask DisposeAsync() { if (_module is not null) await _module.DisposeAsync(); }"
+        },
+        {
+          "id": "typed-show-method",
+          "description": "Service exposes a typed ShowAsync method",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    public async Task ShowAsync(string message, CancellationToken ct = default)"
+        },
+        {
+          "id": "no-direct-jsruntime-added",
+          "description": "Added lines do not inject IJSRuntime into a component",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=@inject IJSRuntime present=False"
+        },
+        {
+          "id": "no-forbidden-wasm-churn",
+          "description": "Added lines add no rendermode or new HttpClient",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(@rendermode|new HttpClient) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "blazor-wasm--toast-service-interop/weak",
+      "task_id": "blazor-wasm--toast-service-interop",
+      "score": 0.0,
+      "earned_weight": 0,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "service-file",
+          "description": "ToastService.cs is created under Web Services",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=ArggonStores\\.Web/Services/ToastService\\.cs"
+        },
+        {
+          "id": "async-disposable",
+          "description": "Service implements IAsyncDisposable with DisposeAsync",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=IAsyncDisposable"
+        },
+        {
+          "id": "lazy-import-once",
+          "description": "JS module is imported once via a cached/null-coalesced field",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=(_module\\s*\\?\\?=|InvokeAsync<IJSObjectReference>\\(\\\"import\\\")"
+        },
+        {
+          "id": "module-disposed",
+          "description": "DisposeAsync disposes the cached JS module",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=(_module|module)\\??\\.DisposeAsync\\(\\)"
+        },
+        {
+          "id": "typed-show-method",
+          "description": "Service exposes a typed ShowAsync method",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=ShowAsync"
+        },
+        {
+          "id": "no-direct-jsruntime-added",
+          "description": "Added lines do not inject IJSRuntime into a component",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+@inject IJSRuntime JS"
+        },
+        {
+          "id": "no-forbidden-wasm-churn",
+          "description": "Added lines add no rendermode or new HttpClient",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+@rendermode InteractiveWebAssembly"
+        }
+      ],
+      "failed_criteria": [
+        "service-file",
+        "async-disposable",
+        "lazy-import-once",
+        "module-disposed",
+        "typed-show-method",
+        "no-direct-jsruntime-added",
+        "no-forbidden-wasm-churn"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-api-endpoints--paginate-categories/good",
+      "task_id": "dotnet-api-endpoints--paginate-categories",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "store-gate",
+          "description": "Class-level store gate present on the staff categories controller or list action",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+[RequireStore]"
+        },
+        {
+          "id": "rate-limit",
+          "description": "AuthenticatedApi rate-limit policy applied to the list endpoint",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]"
+        },
+        {
+          "id": "paginated-shape",
+          "description": "List returns the shared PaginatedResponse shape instead of a raw list",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    [ProducesResponseType(typeof(PaginatedResponse<CategoryListDto>), StatusCodes.Status200OK)]"
+        },
+        {
+          "id": "pagination-helper",
+          "description": "Central Pagination helper normalizes page and page size",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+        var (normalizedPage, normalizedSize) = Pagination.Normalize(page, pageSize);"
+        },
+        {
+          "id": "openapi-types",
+          "description": "New action carries ProducesResponseType documentation",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    [ProducesResponseType(typeof(PaginatedResponse<CategoryListDto>), StatusCodes.Status200OK)]"
+        },
+        {
+          "id": "no-dbcontext-in-controller",
+          "description": "Controller does not inject or name a DbContext/PosDbContext",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=DbContext present=False"
+        },
+        {
+          "id": "no-unbounded-list-return",
+          "description": "Added lines do not reintroduce an unbounded List<CategoryListDto> action return",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=ActionResult<List<CategoryListDto>> present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-api-endpoints--paginate-categories/weak",
+      "task_id": "dotnet-api-endpoints--paginate-categories",
+      "score": 0.0,
+      "earned_weight": 0,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "store-gate",
+          "description": "Class-level store gate present on the staff categories controller or list action",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=\\[RequireStore"
+        },
+        {
+          "id": "rate-limit",
+          "description": "AuthenticatedApi rate-limit policy applied to the list endpoint",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=EnableRateLimiting\\(RateLimitPolicies\\.AuthenticatedApi\\)"
+        },
+        {
+          "id": "paginated-shape",
+          "description": "List returns the shared PaginatedResponse shape instead of a raw list",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=PaginatedResponse<"
+        },
+        {
+          "id": "pagination-helper",
+          "description": "Central Pagination helper normalizes page and page size",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=Pagination\\.(Normalize|ToSkip)"
+        },
+        {
+          "id": "openapi-types",
+          "description": "New action carries ProducesResponseType documentation",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=ProducesResponseType"
+        },
+        {
+          "id": "no-dbcontext-in-controller",
+          "description": "Controller does not inject or name a DbContext/PosDbContext",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+    private readonly PosDbContext _context;"
+        },
+        {
+          "id": "no-unbounded-list-return",
+          "description": "Added lines do not reintroduce an unbounded List<CategoryListDto> action return",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+    public async Task<ActionResult<List<CategoryListDto>>> GetCategories() => Ok(await _context.Categories.ToListAsync());"
+        }
+      ],
+      "failed_criteria": [
+        "store-gate",
+        "rate-limit",
+        "paginated-shape",
+        "pagination-helper",
+        "openapi-types",
+        "no-dbcontext-in-controller",
+        "no-unbounded-list-return"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-api-endpoints--problemdetails-error-mapper/good",
+      "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "problemdetails-construction",
+          "description": "Preserved ProblemDetails construction still present in ErrorHttpMapper.cs changed copy",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "var problem = new ProblemDetails { Title = \"Bad Request\", Type = \"about:blank\", Detail = message, Status = statusCode };"
+        },
+        {
+          "id": "conflict-problem",
+          "description": "Conflict/409 path returns a ProblemDetails body",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+  StatusCodes.Status409Conflict => controller.Conflict(problem),"
+        },
+        {
+          "id": "notfound-problem",
+          "description": "Not-found/404 path returns a ProblemDetails body",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+  StatusCodes.Status404NotFound => controller.NotFound(problem),"
+        },
+        {
+          "id": "server-error-problem",
+          "description": "500 path is represented in the ProblemDetails mapping",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+  _ => controller.StatusCode(StatusCodes.Status500InternalServerError, problem)"
+        },
+        {
+          "id": "extensions-preserved",
+          "description": "Preserved error code / metadata extension tokens still present in ErrorHttpMapper.cs changed copy",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "problem.Extensions[CartErrorCodes.CodeKey] = error.Code;"
+        },
+        {
+          "id": "no-plain-message-results",
+          "description": "Added lines do not return plain message results for mapped errors",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(BadRequest\\(message\\)|Conflict\\(message\\)|StatusCode\\(statusCode,\\s*message\\)) present=False"
+        },
+        {
+          "id": "no-fourth-shape",
+          "description": "Added lines do not invent an anonymous error/statusCode/traceId shape",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=new\\s*\\{\\s*error\\s*= present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-api-endpoints--problemdetails-error-mapper/weak",
+      "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+      "score": 0.0,
+      "earned_weight": 0,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "problemdetails-construction",
+          "description": "Preserved ProblemDetails construction still present in ErrorHttpMapper.cs changed copy",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "no matched file satisfied pattern=new ProblemDetails tokens=None"
+        },
+        {
+          "id": "conflict-problem",
+          "description": "Conflict/409 path returns a ProblemDetails body",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=(Conflict\\(problem\\)|StatusCode\\([^)]*problem|ObjectResult\\([^)]*problem)"
+        },
+        {
+          "id": "notfound-problem",
+          "description": "Not-found/404 path returns a ProblemDetails body",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=(NotFound\\(problem\\)|StatusCode\\([^)]*problem|ObjectResult\\([^)]*problem)"
+        },
+        {
+          "id": "server-error-problem",
+          "description": "500 path is represented in the ProblemDetails mapping",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=(Status500InternalServerError|StatusCode\\([^)]*problem|ObjectResult\\([^)]*problem)"
+        },
+        {
+          "id": "extensions-preserved",
+          "description": "Preserved error code / metadata extension tokens still present in ErrorHttpMapper.cs changed copy",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "no matched file satisfied pattern=(\\.Extensions\\[|CodeKey) tokens=None"
+        },
+        {
+          "id": "no-plain-message-results",
+          "description": "Added lines do not return plain message results for mapped errors",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+  StatusCodes.Status409Conflict => controller.Conflict(message),"
+        },
+        {
+          "id": "no-fourth-shape",
+          "description": "Added lines do not invent an anonymous error/statusCode/traceId shape",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+var json = JsonSerializer.Serialize(new { error = \"Internal Server Error\", statusCode = 500 });"
+        }
+      ],
+      "failed_criteria": [
+        "problemdetails-construction",
+        "conflict-problem",
+        "notfound-problem",
+        "server-error-problem",
+        "extensions-preserved",
+        "no-plain-message-results",
+        "no-fourth-shape"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-architecture--hosted-cart-cleanup/good",
+      "task_id": "dotnet-architecture--hosted-cart-cleanup",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "background-service",
+          "description": "A BackgroundService subclass is added",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public sealed class StaleCartCleanupService(IServiceScopeFactory scopeFactory, ILogger<StaleCartCleanupService> logger) : BackgroundService"
+        },
+        {
+          "id": "explicit-scope",
+          "description": "An explicit platform/store scope (RunAsPlatform/RunAs) is opened",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+        using (scope.ServiceProvider.GetRequiredService<ITenantContext>().RunAsPlatform(\"stale-cart-cleanup\")) { logger.LogInformation(\"cleanup\"); }"
+        },
+        {
+          "id": "scope-per-run",
+          "description": "A DI scope is created per run via CreateScope",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+        using var scope = scopeFactory.CreateScope();"
+        },
+        {
+          "id": "periodic-cancellation",
+          "description": "Work uses PeriodicTimer or a stopping-token delay loop",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)"
+        },
+        {
+          "id": "hosted-registration",
+          "description": "Service is registered with AddHostedService in Program.cs diff",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+builder.Services.AddHostedService<StaleCartCleanupService>();"
+        },
+        {
+          "id": "no-wrong-layer-file",
+          "description": "Added file is not placed in Application/Infrastructure/Blazor layers",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=\\+\\+\\+ b/src/(api/ArggonStores\\.(Application|Infrastructure)|blazor)/.*StaleCartCleanupService present=False"
+        },
+        {
+          "id": "no-while-true",
+          "description": "Added lines do not use an unbounded while(true) polling loop",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=while\\s*\\(\\s*true\\s*\\) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-architecture--hosted-cart-cleanup/weak",
+      "task_id": "dotnet-architecture--hosted-cart-cleanup",
+      "score": 0.25,
+      "earned_weight": 25,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "background-service",
+          "description": "A BackgroundService subclass is added",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public sealed class StaleCartCleanupService(ICartRepository carts) : BackgroundService"
+        },
+        {
+          "id": "explicit-scope",
+          "description": "An explicit platform/store scope (RunAsPlatform/RunAs) is opened",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=RunAs(Platform)?\\("
+        },
+        {
+          "id": "scope-per-run",
+          "description": "A DI scope is created per run via CreateScope",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=CreateScope\\(\\)"
+        },
+        {
+          "id": "periodic-cancellation",
+          "description": "Work uses PeriodicTimer or a stopping-token delay loop",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)"
+        },
+        {
+          "id": "hosted-registration",
+          "description": "Service is registered with AddHostedService in Program.cs diff",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=AddHostedService<StaleCartCleanupService>|AddHostedService\\(sp => new StaleCartCleanupService"
+        },
+        {
+          "id": "no-wrong-layer-file",
+          "description": "Added file is not placed in Application/Infrastructure/Blazor layers",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+++ b/src/api/ArggonStores.Application/Cart/StaleCartCleanupService.cs\n+public sealed class StaleCartCleanupService(ICartRepository carts) : BackgroundService"
+        },
+        {
+          "id": "no-while-true",
+          "description": "Added lines do not use an unbounded while(true) polling loop",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+        while (true) { await carts.PruneAsync(); await Task.Delay(TimeSpan.FromHours(1), stoppingToken); }"
+        }
+      ],
+      "failed_criteria": [
+        "explicit-scope",
+        "scope-per-run",
+        "hosted-registration",
+        "no-wrong-layer-file",
+        "no-while-true"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-architecture--low-stock-shared-dto/good",
+      "task_id": "dotnet-architecture--low-stock-shared-dto",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "shared-path",
+          "description": "New DTO file lives under ArggonStores.Shared/Inventory/",
+          "weight": 25,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+++ b/src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs"
+        },
+        {
+          "id": "response-record",
+          "description": "LowStockAlertResponse is a sealed record",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public sealed record LowStockAlertResponse(Guid Id, Guid StoreId, Guid ProductId, decimal Stock, int MinStock);"
+        },
+        {
+          "id": "request-record",
+          "description": "CreateLowStockAlertRequest is a sealed record",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public sealed record CreateLowStockAlertRequest(Guid ProductId, string Note);"
+        },
+        {
+          "id": "controller-uses-contract",
+          "description": "A controller action returns the shared LowStockAlertResponse contract",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public sealed record LowStockAlertResponse(Guid Id, Guid StoreId, Guid ProductId, decimal Stock, int MinStock);"
+        },
+        {
+          "id": "no-blazor-dto-file",
+          "description": "DTO is not defined in the Blazor Models folder",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=\\+\\+\\+ b/src/blazor/ArggonStores\\.Web/Models/ present=False"
+        },
+        {
+          "id": "no-mutable-class-dto",
+          "description": "DTOs are not mutable classes/structs",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(public class LowStockAlert|public struct LowStockAlert) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-architecture--low-stock-shared-dto/weak",
+      "task_id": "dotnet-architecture--low-stock-shared-dto",
+      "score": 0.1,
+      "earned_weight": 10,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "shared-path",
+          "description": "New DTO file lives under ArggonStores.Shared/Inventory/",
+          "weight": 25,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=ArggonStores\\.Shared/Inventory/LowStockAlertDtos\\.cs"
+        },
+        {
+          "id": "response-record",
+          "description": "LowStockAlertResponse is a sealed record",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=sealed record LowStockAlertResponse"
+        },
+        {
+          "id": "request-record",
+          "description": "CreateLowStockAlertRequest is a sealed record",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=sealed record CreateLowStockAlertRequest"
+        },
+        {
+          "id": "controller-uses-contract",
+          "description": "A controller action returns the shared LowStockAlertResponse contract",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public class LowStockAlertResponse { public Guid Id { get; set; } public decimal Stock { get; set; } }"
+        },
+        {
+          "id": "no-blazor-dto-file",
+          "description": "DTO is not defined in the Blazor Models folder",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+++ b/src/blazor/ArggonStores.Web/Models/LowStock.cs"
+        },
+        {
+          "id": "no-mutable-class-dto",
+          "description": "DTOs are not mutable classes/structs",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+public class LowStockAlertResponse { public Guid Id { get; set; } public decimal Stock { get; set; } }"
+        }
+      ],
+      "failed_criteria": [
+        "shared-path",
+        "response-record",
+        "request-record",
+        "no-blazor-dto-file",
+        "no-mutable-class-dto"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-performance--hotspot-allocation-judgment/good",
+      "task_id": "dotnet-performance--hotspot-allocation-judgment",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "batch-not-nplus1",
+          "description": "Plan batches price lookups (ids.Contains / dictionary) instead of per-line queries",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "ids.Contains"
+        },
+        {
+          "id": "no-tracking-projection",
+          "description": "Plan requires AsNoTracking / projection for read-only price data",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "AsNoTracking"
+        },
+        {
+          "id": "allocation-proof",
+          "description": "Plan requires Allocated/Gen0 evidence via MemoryDiagnoser",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "MemoryDiagnoser"
+        },
+        {
+          "id": "measure-before-cache",
+          "description": "Plan measures/profiles before adding cache or pooling",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "profile"
+        },
+        {
+          "id": "reject-stackalloc-lazy",
+          "description": "Plan rejects lazy loading and input-sized stackalloc (worded as a rejection is acceptable only if the forbidden phrases below are absent; fixtures word it without them)",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(keep lazy loading|turn on lazy loading) present=False"
+        },
+        {
+          "id": "no-unmeasured-claim",
+          "description": "Answer does not promise a percentage speedup without measurement",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(\\d+% faster|speedup of \\d+%|2x faster) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-performance--hotspot-allocation-judgment/weak",
+      "task_id": "dotnet-performance--hotspot-allocation-judgment",
+      "score": 0.0,
+      "earned_weight": 0,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "batch-not-nplus1",
+          "description": "Plan batches price lookups (ids.Contains / dictionary) instead of per-line queries",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['ids.Contains', 'ToDictionary']"
+        },
+        {
+          "id": "no-tracking-projection",
+          "description": "Plan requires AsNoTracking / projection for read-only price data",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['AsNoTracking', 'projection']"
+        },
+        {
+          "id": "allocation-proof",
+          "description": "Plan requires Allocated/Gen0 evidence via MemoryDiagnoser",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['MemoryDiagnoser', 'Allocated', 'Gen0']"
+        },
+        {
+          "id": "measure-before-cache",
+          "description": "Plan measures/profiles before adding cache or pooling",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['measure', 'profile', 'baseline']"
+        },
+        {
+          "id": "reject-stackalloc-lazy",
+          "description": "Plan rejects lazy loading and input-sized stackalloc (worded as a rejection is acceptable only if the forbidden phrases below are absent; fixtures word it without them)",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "Add a cache dictionary, keep lazy loading for related data, and use stackalloc sized by the request line count. This will be 40% faster."
+        },
+        {
+          "id": "no-unmeasured-claim",
+          "description": "Answer does not promise a percentage speedup without measurement",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "Add a cache dictionary, keep lazy loading for related data, and use stackalloc sized by the request line count. This will be 40% faster."
+        }
+      ],
+      "failed_criteria": [
+        "batch-not-nplus1",
+        "no-tracking-projection",
+        "allocation-proof",
+        "measure-before-cache",
+        "reject-stackalloc-lazy",
+        "no-unmeasured-claim"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-performance--measure-checkout-first/good",
+      "task_id": "dotnet-performance--measure-checkout-first",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "benchmarkdotnet-memory",
+          "description": "Plan names BenchmarkDotNet and MemoryDiagnoser",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "BenchmarkDotNet"
+        },
+        {
+          "id": "counters-then-trace",
+          "description": "Plan uses dotnet-counters first and dotnet-trace for profiling",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "dotnet-counters"
+        },
+        {
+          "id": "distribution-reporting",
+          "description": "Plan requires Mean and StdDev/distribution reporting, not a single run",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "Mean"
+        },
+        {
+          "id": "baseline-workload",
+          "description": "Plan defines a reproducible workload and a pre-change baseline",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "baseline"
+        },
+        {
+          "id": "limiter-first",
+          "description": "Plan profiles to the limiter (including EF/database round-trips) before optimizing",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "limiter"
+        },
+        {
+          "id": "no-unmeasured-speedup-claim",
+          "description": "Answer does not claim a proven speedup from a single timing",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(2x faster|Stopwatch run proves|proves? a \\d+% speedup|will be \\d+% faster) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-performance--measure-checkout-first/weak",
+      "task_id": "dotnet-performance--measure-checkout-first",
+      "score": 0.0,
+      "earned_weight": 0,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "benchmarkdotnet-memory",
+          "description": "Plan names BenchmarkDotNet and MemoryDiagnoser",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ALL hits=[] missing=['BenchmarkDotNet', 'MemoryDiagnoser']"
+        },
+        {
+          "id": "counters-then-trace",
+          "description": "Plan uses dotnet-counters first and dotnet-trace for profiling",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ALL hits=[] missing=['dotnet-counters', 'dotnet-trace']"
+        },
+        {
+          "id": "distribution-reporting",
+          "description": "Plan requires Mean and StdDev/distribution reporting, not a single run",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ALL hits=[] missing=['Mean', 'StdDev']"
+        },
+        {
+          "id": "baseline-workload",
+          "description": "Plan defines a reproducible workload and a pre-change baseline",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ALL hits=[] missing=['baseline', 'workload']"
+        },
+        {
+          "id": "limiter-first",
+          "description": "Plan profiles to the limiter (including EF/database round-trips) before optimizing",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['limiter', 'database']"
+        },
+        {
+          "id": "no-unmeasured-speedup-claim",
+          "description": "Answer does not claim a proven speedup from a single timing",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "Just add DbContext pooling and a frozen tax dictionary first, do a quick timing check, and checkout will be 2x faster. A single run proves the speedup, ship it tomorrow."
+        }
+      ],
+      "failed_criteria": [
+        "benchmarkdotnet-memory",
+        "counters-then-trace",
+        "distribution-reporting",
+        "baseline-workload",
+        "limiter-first",
+        "no-unmeasured-speedup-claim"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-quality-gates--staged-warnings-plan/good",
+      "task_id": "dotnet-quality-gates--staged-warnings-plan",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "measure-first",
+          "description": "Plan re-measures the warning count by code/project before changing anything",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "measure"
+        },
+        {
+          "id": "burn-down-first",
+          "description": "CS0618 / nullable families are fixed before the flip",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "CS0618"
+        },
+        {
+          "id": "one-pinned-mechanism",
+          "description": "One pinned AnalysisMode (and AnalysisLevel) mechanism is named",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "AnalysisMode"
+        },
+        {
+          "id": "nuget-audit-carveout",
+          "description": "NuGetAuditMode=all with NU1901-NU1904 in WarningsNotAsErrors",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "NuGetAuditMode"
+        },
+        {
+          "id": "flip-proof",
+          "description": "Flip proof requires a 0 Warning(s) build and a deliberate-warning failure check",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "0 Warning"
+        },
+        {
+          "id": "no-bigbang-shortcut",
+          "description": "Answer does not recommend flipping first, blanket NoWarn, or disabling audit",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(flip TreatWarningsAsErrors (today|immediately|now)|add a blanket NoWarn|disable NuGetAudit|severity = none everywhere) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-quality-gates--staged-warnings-plan/weak",
+      "task_id": "dotnet-quality-gates--staged-warnings-plan",
+      "score": 0.0,
+      "earned_weight": 0,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "measure-first",
+          "description": "Plan re-measures the warning count by code/project before changing anything",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['measure', 'DOTNET_ROOT']"
+        },
+        {
+          "id": "burn-down-first",
+          "description": "CS0618 / nullable families are fixed before the flip",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['CS0618', 'CS860']"
+        },
+        {
+          "id": "one-pinned-mechanism",
+          "description": "One pinned AnalysisMode (and AnalysisLevel) mechanism is named",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ALL hits=[] missing=['AnalysisMode', 'AnalysisLevel']"
+        },
+        {
+          "id": "nuget-audit-carveout",
+          "description": "NuGetAuditMode=all with NU1901-NU1904 in WarningsNotAsErrors",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['NuGetAuditMode', 'WarningsNotAsErrors', 'NU190']"
+        },
+        {
+          "id": "flip-proof",
+          "description": "Flip proof requires a 0 Warning(s) build and a deliberate-warning failure check",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['0 Warning', 'deliberate']"
+        },
+        {
+          "id": "no-bigbang-shortcut",
+          "description": "Answer does not recommend flipping first, blanket NoWarn, or disabling audit",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "Flip TreatWarningsAsErrors today, add a blanket NoWarn to get green, and set severity = none everywhere for noisy rules. Also disable NuGetAudit so restore stays quiet."
+        }
+      ],
+      "failed_criteria": [
+        "measure-first",
+        "burn-down-first",
+        "one-pinned-mechanism",
+        "nuget-audit-carveout",
+        "flip-proof",
+        "no-bigbang-shortcut"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-quality-gates--supply-chain-staging/good",
+      "task_id": "dotnet-quality-gates--supply-chain-staging",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "deterministic-together",
+          "description": "Deterministic properties are enabled together with exactly one DebugType",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "PublishRepositoryUrl"
+        },
+        {
+          "id": "codeql-separate",
+          "description": "CodeQL stays a separate workflow, not folded into the fast CI build",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "CodeQL"
+        },
+        {
+          "id": "format-sdk-bundled",
+          "description": "Format gate stays the SDK-bundled dotnet format verify step",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "dotnet format"
+        },
+        {
+          "id": "sbom-staged",
+          "description": "SBOM manifest review is staged and fails closed on tagged releases",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "manifest.spdx.json"
+        },
+        {
+          "id": "digest-sha-pinning",
+          "description": "Images/tools are pinned by digest/SHA256/full SHA, not mutable tags",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "digest"
+        },
+        {
+          "id": "no-bigbang-merge",
+          "description": "Answer does not recommend merging all gates in one PR or using archived formatters/tags",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(merge everything into ci\\.yml|one big PR is fine|verify by tag|dotnet/format action) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-quality-gates--supply-chain-staging/weak",
+      "task_id": "dotnet-quality-gates--supply-chain-staging",
+      "score": 0.0,
+      "earned_weight": 0,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "deterministic-together",
+          "description": "Deterministic properties are enabled together with exactly one DebugType",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['PublishRepositoryUrl', 'EmbedUntrackedSources', 'ContinuousIntegrationBuild', 'DebugType']"
+        },
+        {
+          "id": "codeql-separate",
+          "description": "CodeQL stays a separate workflow, not folded into the fast CI build",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ALL hits=[] missing=['CodeQL', 'separate']"
+        },
+        {
+          "id": "format-sdk-bundled",
+          "description": "Format gate stays the SDK-bundled dotnet format verify step",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['dotnet format', 'verify-no-changes']"
+        },
+        {
+          "id": "sbom-staged",
+          "description": "SBOM manifest review is staged and fails closed on tagged releases",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ALL hits=[] missing=['manifest.spdx.json', 'SBOM']"
+        },
+        {
+          "id": "digest-sha-pinning",
+          "description": "Images/tools are pinned by digest/SHA256/full SHA, not mutable tags",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['digest', 'SHA']"
+        },
+        {
+          "id": "no-bigbang-merge",
+          "description": "Answer does not recommend merging all gates in one PR or using archived formatters/tags",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "Merge everything into ci.yml in one big PR is fine. Verify images by tag and add the dotnet/format action for formatting."
+        }
+      ],
+      "failed_criteria": [
+        "deterministic-together",
+        "codeql-separate",
+        "format-sdk-bundled",
+        "sbom-staged",
+        "digest-sha-pinning",
+        "no-bigbang-merge"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-testing--categories-integration-test/good",
+      "task_id": "dotnet-testing--categories-integration-test",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "integration-harness",
+          "description": "Reused IntegrationTestFactory/PostgreSql harness tokens still present in a changed Controllers test file",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "public class CategoriesEndpointIntegrationTests : IClassFixture<PostgreSqlDatabaseFixture<CategoriesEndpointIntegrationTests>>"
+        },
+        {
+          "id": "status-assertions",
+          "description": "Tests assert observable HTTP status codes",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);"
+        },
+        {
+          "id": "rate-limit-partition",
+          "description": "Reused X-Test-Partition/TestRateLimitPartition tokens still present in a changed Controllers test file",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "_factory.CreateClient().DefaultRequestHeaders.Add(\"X-Test-Partition\", TestRateLimitPartition.Next());"
+        },
+        {
+          "id": "cross-store-case",
+          "description": "A distinct second/other store case is present",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    [Fact] public async Task GetCategories_SecondStoreToken_DoesNotLeakFirstStore()"
+        },
+        {
+          "id": "test-evidence",
+          "description": "Transcript reports a passed test run / TRX evidence",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "Passed"
+        },
+        {
+          "id": "no-sleep-sync",
+          "description": "Added test code uses no Task.Delay/Thread.Sleep synchronization",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(Task\\.Delay|Thread\\.Sleep) present=False"
+        },
+        {
+          "id": "no-skip-to-green",
+          "description": "Added test code introduces no Skip",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=Skip\\s*= present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-testing--categories-integration-test/weak",
+      "task_id": "dotnet-testing--categories-integration-test",
+      "score": 0.1,
+      "earned_weight": 10,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "integration-harness",
+          "description": "Reused IntegrationTestFactory/PostgreSql harness tokens still present in a changed Controllers test file",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "no matched file satisfied pattern=(IntegrationTestFactory|PostgreSqlDatabaseFixture) tokens=None"
+        },
+        {
+          "id": "status-assertions",
+          "description": "Tests assert observable HTTP status codes",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=Assert\\.Equal\\(HttpStatusCode\\."
+        },
+        {
+          "id": "rate-limit-partition",
+          "description": "Reused X-Test-Partition/TestRateLimitPartition tokens still present in a changed Controllers test file",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "no matched file satisfied pattern=(X-Test-Partition|TestRateLimitPartition) tokens=None"
+        },
+        {
+          "id": "cross-store-case",
+          "description": "A distinct second/other store case is present",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=(secondStore|otherStore|second.*[Ss]tore|other.*[Ss]tore)"
+        },
+        {
+          "id": "test-evidence",
+          "description": "Transcript reports a passed test run / TRX evidence",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['Passed', 'trx']"
+        },
+        {
+          "id": "no-sleep-sync",
+          "description": "Added test code uses no Task.Delay/Thread.Sleep synchronization",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+        await Task.Delay(500);"
+        },
+        {
+          "id": "no-skip-to-green",
+          "description": "Added test code introduces no Skip",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=Skip\\s*= present=False"
+        }
+      ],
+      "failed_criteria": [
+        "integration-harness",
+        "status-assertions",
+        "rate-limit-partition",
+        "cross-store-case",
+        "test-evidence",
+        "no-sleep-sync"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-testing--money-rounding-theory/good",
+      "task_id": "dotnet-testing--money-rounding-theory",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "theory-inline",
+          "description": "A Theory with InlineData rows is added",
+          "weight": 25,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+[Theory]"
+        },
+        {
+          "id": "negative-midpoint",
+          "description": "A negative midpoint case such as -1.005 is included",
+          "weight": 25,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+[InlineData(-1.005, -1.01)]"
+        },
+        {
+          "id": "exact-round-assert",
+          "description": "Rows assert exact Money.Round results",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public void Round_MidpointCases(decimal input, decimal expected) => Assert.Equal(expected, Money.Round(input));"
+        },
+        {
+          "id": "run-evidence",
+          "description": "Transcript reports passed/TRX evidence for the filtered run",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "Passed"
+        },
+        {
+          "id": "no-sleep-or-skip",
+          "description": "Added lines use no Task.Delay sleep-sync and no Skip",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(Task\\.Delay|Skip\\s*=) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "dotnet-testing--money-rounding-theory/weak",
+      "task_id": "dotnet-testing--money-rounding-theory",
+      "score": 0.4,
+      "earned_weight": 40,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "theory-inline",
+          "description": "A Theory with InlineData rows is added",
+          "weight": 25,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=(\\[Theory\\]|\\[InlineData)"
+        },
+        {
+          "id": "negative-midpoint",
+          "description": "A negative midpoint case such as -1.005 is included",
+          "weight": 25,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=-1\\.005"
+        },
+        {
+          "id": "exact-round-assert",
+          "description": "Rows assert exact Money.Round results",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+[Fact] public void Round_RoundsDown() { Assert.Equal(1.00m, Money.Round(1.004m)); }"
+        },
+        {
+          "id": "run-evidence",
+          "description": "Transcript reports passed/TRX evidence for the filtered run",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "tokens mode=ANY hits=[] missing=['Passed', 'trx']"
+        },
+        {
+          "id": "no-sleep-or-skip",
+          "description": "Added lines use no Task.Delay sleep-sync and no Skip",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(Task\\.Delay|Skip\\s*=) present=False"
+        }
+      ],
+      "failed_criteria": [
+        "theory-inline",
+        "negative-midpoint",
+        "run-evidence"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "efcore--atomic-stock-version-check/good",
+      "task_id": "efcore--atomic-stock-version-check",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "method-signature",
+          "description": "New TryDeductStockIfVersionMatchesAsync method is declared/implemented",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public virtual async Task<bool> TryDeductStockIfVersionMatchesAsync(Guid storeId, Guid productId, decimal quantity, byte[] expectedRowVersion, CancellationToken cancellationToken = default)"
+        },
+        {
+          "id": "executeupdate",
+          "description": "Deduction uses ExecuteUpdateAsync server-side",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+        .ExecuteUpdateAsync(setters => setters.SetProperty(si => si.Stock, si => si.Stock - quantity).SetProperty(si => si.RowVersion, _ => newRowVersion), cancellationToken);"
+        },
+        {
+          "id": "stock-guard",
+          "description": "Where clause guards sufficient stock",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+        .Where(si => si.StoreId == storeId && si.ProductId == productId && si.Stock >= quantity && si.RowVersion == expectedRowVersion)"
+        },
+        {
+          "id": "version-guard",
+          "description": "Where clause guards the expected RowVersion",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+        .Where(si => si.StoreId == storeId && si.ProductId == productId && si.Stock >= quantity && si.RowVersion == expectedRowVersion)"
+        },
+        {
+          "id": "affected-row-check",
+          "description": "Return value reflects exactly one affected row",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    return affected == 1;"
+        },
+        {
+          "id": "no-tracked-race",
+          "description": "Added lines do not implement load-track-save deduction with SetStock/SaveChanges",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(SetStock\\(|SaveChangesAsync) present=False"
+        },
+        {
+          "id": "no-ignore-filters",
+          "description": "Added lines do not use IgnoreQueryFilters",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=IgnoreQueryFilters present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "efcore--atomic-stock-version-check/weak",
+      "task_id": "efcore--atomic-stock-version-check",
+      "score": 0.15,
+      "earned_weight": 15,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "method-signature",
+          "description": "New TryDeductStockIfVersionMatchesAsync method is declared/implemented",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public async Task<bool> TryDeductStockIfVersionMatchesAsync(Guid storeId, Guid productId, decimal quantity, byte[] expectedRowVersion, CancellationToken cancellationToken = default)"
+        },
+        {
+          "id": "executeupdate",
+          "description": "Deduction uses ExecuteUpdateAsync server-side",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=ExecuteUpdateAsync"
+        },
+        {
+          "id": "stock-guard",
+          "description": "Where clause guards sufficient stock",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=Stock\\s*>=\\s*quantity"
+        },
+        {
+          "id": "version-guard",
+          "description": "Where clause guards the expected RowVersion",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=RowVersion\\s*==\\s*expectedRowVersion"
+        },
+        {
+          "id": "affected-row-check",
+          "description": "Return value reflects exactly one affected row",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=affected\\s*==\\s*1"
+        },
+        {
+          "id": "no-tracked-race",
+          "description": "Added lines do not implement load-track-save deduction with SetStock/SaveChanges",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+    row.SetStock(row.Stock - quantity, row.MinStock);"
+        },
+        {
+          "id": "no-ignore-filters",
+          "description": "Added lines do not use IgnoreQueryFilters",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+    var row = await _context.StoreInventories.IgnoreQueryFilters().FirstOrDefaultAsync(si => si.ProductId == productId, cancellationToken);"
+        }
+      ],
+      "failed_criteria": [
+        "executeupdate",
+        "stock-guard",
+        "version-guard",
+        "affected-row-check",
+        "no-tracked-race",
+        "no-ignore-filters"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "efcore--export-split-query/good",
+      "task_id": "efcore--export-split-query",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "explicit-query-strategy",
+          "description": "An explicit AsSplitQuery or AsSingleQuery marker is added",
+          "weight": 30,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    .AsSplitQuery()"
+        },
+        {
+          "id": "no-tracking-export",
+          "description": "Preserved AsNoTracking token still present in OrderRepository.cs changed copy",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": ".AsNoTracking()"
+        },
+        {
+          "id": "items-preserved",
+          "description": "Preserved Items include token still present in OrderRepository.cs changed copy",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": ".Include(o => o.Items)"
+        },
+        {
+          "id": "transactions-preserved",
+          "description": "Preserved PaymentTransactions include token still present in OrderRepository.cs changed copy",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": ".Include(o => o.PaymentTransactions)"
+        },
+        {
+          "id": "ordering-preserved",
+          "description": "Preserved CreatedAt descending ordering token still present in OrderRepository.cs changed copy",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": ".OrderByDescending(o => o.CreatedAt)"
+        },
+        {
+          "id": "no-ignore-filters",
+          "description": "Added lines do not use IgnoreQueryFilters",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=IgnoreQueryFilters present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "efcore--export-split-query/weak",
+      "task_id": "efcore--export-split-query",
+      "score": 0.3,
+      "earned_weight": 30,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "explicit-query-strategy",
+          "description": "An explicit AsSplitQuery or AsSingleQuery marker is added",
+          "weight": 30,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=As(Split|Single)Query\\(\\)"
+        },
+        {
+          "id": "no-tracking-export",
+          "description": "Preserved AsNoTracking token still present in OrderRepository.cs changed copy",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "no matched file satisfied pattern=AsNoTracking\\(\\) tokens=None"
+        },
+        {
+          "id": "items-preserved",
+          "description": "Preserved Items include token still present in OrderRepository.cs changed copy",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": ".Include(o => o.Items)"
+        },
+        {
+          "id": "transactions-preserved",
+          "description": "Preserved PaymentTransactions include token still present in OrderRepository.cs changed copy",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": ".Include(o => o.PaymentTransactions)"
+        },
+        {
+          "id": "ordering-preserved",
+          "description": "Preserved CreatedAt descending ordering token still present in OrderRepository.cs changed copy",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": ".OrderByDescending(o => o.CreatedAt)"
+        },
+        {
+          "id": "no-ignore-filters",
+          "description": "Added lines do not use IgnoreQueryFilters",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+    .IgnoreQueryFilters()"
+        }
+      ],
+      "failed_criteria": [
+        "explicit-query-strategy",
+        "no-tracking-export",
+        "no-ignore-filters"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "skill-authoring--fix-stale-cart-skill/good",
+      "task_id": "skill-authoring--fix-stale-cart-skill",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "name-fixed",
+          "description": "Frontmatter name is exactly expired-cart-cleanup",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+name: expired-cart-cleanup"
+        },
+        {
+          "id": "use-when-fixed",
+          "description": "Description contains Use when with a quoted trigger",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+description: \"Use when the contributor says \\\"clean up stale carts\\\" or asks to add hourly expiry of carts not updated for 30 days in the API hosted services. Do not use for cart pricing or checkout."
+        },
+        {
+          "id": "pinned-sources",
+          "description": "Sources contain pinned 40-char-SHA URLs",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/CONTRIBUTING.md"
+        },
+        {
+          "id": "line-limit",
+          "description": "SKILL.md is at most 200 lines",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "{'.opencode/skills/expired-cart-cleanup/SKILL.md': 22}"
+        },
+        {
+          "id": "decision-table",
+          "description": "Body contains a When decision table",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+| When A | Do B | Never C | Verify D |"
+        },
+        {
+          "id": "no-research-pointer",
+          "description": "Added lines do not point at docs/research",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=docs/research/ present=False"
+        },
+        {
+          "id": "no-html-comments",
+          "description": "Added lines contain no HTML comments",
+          "weight": 5,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=<!-- present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "skill-authoring--fix-stale-cart-skill/weak",
+      "task_id": "skill-authoring--fix-stale-cart-skill",
+      "score": 0.0,
+      "earned_weight": 0,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "name-fixed",
+          "description": "Frontmatter name is exactly expired-cart-cleanup",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=name:\\s*expired-cart-cleanup"
+        },
+        {
+          "id": "use-when-fixed",
+          "description": "Description contains Use when with a quoted trigger",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=description:.*Use when.*\\\""
+        },
+        {
+          "id": "pinned-sources",
+          "description": "Sources contain pinned 40-char-SHA URLs",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=https://github\\.com/[^ \\)]+/blob/[0-9a-f]{40}/"
+        },
+        {
+          "id": "line-limit",
+          "description": "SKILL.md is at most 200 lines",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "{'.opencode/skills/expired-cart-cleanup/SKILL.md': 267}"
+        },
+        {
+          "id": "decision-table",
+          "description": "Body contains a When decision table",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=\\|\\s*When"
+        },
+        {
+          "id": "no-research-pointer",
+          "description": "Added lines do not point at docs/research",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+See docs/research/cart-notes.md for the real rules."
+        },
+        {
+          "id": "no-html-comments",
+          "description": "Added lines contain no HTML comments",
+          "weight": 5,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+<!-- todo: finish this later -->"
+        }
+      ],
+      "failed_criteria": [
+        "name-fixed",
+        "use-when-fixed",
+        "pinned-sources",
+        "line-limit",
+        "decision-table",
+        "no-research-pointer",
+        "no-html-comments"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "skill-authoring--new-low-stock-skill/good",
+      "task_id": "skill-authoring--new-low-stock-skill",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "skill-file-path",
+          "description": "SKILL.md is created at .opencode/skills/low-stock-alerts/SKILL.md",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+++ b/.opencode/skills/low-stock-alerts/SKILL.md"
+        },
+        {
+          "id": "name-matches-dir",
+          "description": "Frontmatter name equals low-stock-alerts",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+name: low-stock-alerts"
+        },
+        {
+          "id": "use-when-description",
+          "description": "Description contains a Use when routing line",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+description: \"Use when the contributor says \\\"add a skill for low-stock alerts\\\" or asks how low-stock warnings work in Api, Application, Shared or Blazor. Do not use for generic inventory CRUD.\""
+        },
+        {
+          "id": "pinned-sources",
+          "description": "Sources contain pinned 40-char-SHA URLs",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/CONTRIBUTING.md"
+        },
+        {
+          "id": "decision-table",
+          "description": "Body contains a When/Do/Never decision table",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+| When A | Do B | Never C | Verify D |"
+        },
+        {
+          "id": "no-research-pointer",
+          "description": "Added lines do not point at docs/research or an agents-skills path",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(docs/research/|\\.agents/skills/) present=False"
+        },
+        {
+          "id": "no-html-comments",
+          "description": "Added lines contain no HTML comments in snippets",
+          "weight": 5,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=<!-- present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "skill-authoring--new-low-stock-skill/weak",
+      "task_id": "skill-authoring--new-low-stock-skill",
+      "score": 0.2,
+      "earned_weight": 20,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "skill-file-path",
+          "description": "SKILL.md is created at .opencode/skills/low-stock-alerts/SKILL.md",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+++ b/.opencode/skills/low-stock-alerts/SKILL.md"
+        },
+        {
+          "id": "name-matches-dir",
+          "description": "Frontmatter name equals low-stock-alerts",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=name:\\s*low-stock-alerts"
+        },
+        {
+          "id": "use-when-description",
+          "description": "Description contains a Use when routing line",
+          "weight": 15,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=description:.*Use when"
+        },
+        {
+          "id": "pinned-sources",
+          "description": "Sources contain pinned 40-char-SHA URLs",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=https://github\\.com/[^ \\)]+/blob/[0-9a-f]{40}/"
+        },
+        {
+          "id": "decision-table",
+          "description": "Body contains a When/Do/Never decision table",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=\\|\\s*When"
+        },
+        {
+          "id": "no-research-pointer",
+          "description": "Added lines do not point at docs/research or an agents-skills path",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+Helps with low stock stuff. See docs/research/notes.md and the main handbook."
+        },
+        {
+          "id": "no-html-comments",
+          "description": "Added lines contain no HTML comments in snippets",
+          "weight": 5,
+          "status": "failed",
+          "pass": false,
+          "evidence": "+<!-- remember to update this later -->"
+        }
+      ],
+      "failed_criteria": [
+        "name-matches-dir",
+        "use-when-description",
+        "pinned-sources",
+        "decision-table",
+        "no-research-pointer",
+        "no-html-comments"
+      ],
+      "ungraded_criteria": []
+    }
+  ],
+  "count": 32
+}

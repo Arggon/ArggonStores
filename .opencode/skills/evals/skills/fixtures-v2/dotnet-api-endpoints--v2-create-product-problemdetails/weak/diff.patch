@@ -1,0 +1,28 @@
+diff --git a/src/api/ArggonStores.Api/Controllers/ProductsController.cs b/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+--- a/src/api/ArggonStores.Api/Controllers/ProductsController.cs
++++ b/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+@@ -1,10 +1,12 @@
+ using ArggonStores.Api.Extensions;
+ using ArggonStores.Api.Filters;
++using ArggonStores.Shared.Cart;
+ using ArggonStores.Shared.Products;
+ using ArggonStores.Application.Products;
+ using ArggonStores.Application.Stores;
+ using ArggonStores.Domain.Exceptions;
+ using ArggonStores.Shared;
++using ErrorOr;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ 
+@@ -92,7 +94,10 @@
+         catch (DomainValidationException ex)
+         {
+             _logger.LogWarning(ex, "Error creating product for store {StoreId}", User.GetStoreId());
+-            return BadRequest(ex.Message);
++            return this.ToActionResult(Error.Validation(
++                "Product.Invalid",
++                ex.Message,
++                new Dictionary<string, object> { [CartErrorCodes.CodeKey] = "Product.Invalid" }));
+         }
+     }
+ 

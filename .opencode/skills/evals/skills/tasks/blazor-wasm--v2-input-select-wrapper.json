@@ -1,0 +1,125 @@
+{
+  "id": "blazor-wasm--v2-input-select-wrapper",
+  "skill": "blazor-wasm",
+  "title": "Stop modal focus module leak behind a dedicated service, proven by tests (v2 rewrite 2)",
+  "prompt": "Repeatedly opening and closing the inventory description modal (src/blazor/ArggonStores.Web/Components/Inventory/InventoryDescriptionModal.razor.cs) leaks browser-side module references, and after a few open/close cycles focusing the description input starts failing with errors about calling into a module reference that no longer exists. Today the modal talks to the browser runtime directly through the InputSelectInterop helper (src/blazor/ArggonStores.Web/Helpers/InputSelectInterop.cs), which loads the inputSelect.js module fresh on every focus and never releases it. In the repo in the current directory, move this behind a dedicated service: create InputSelectService at src/blazor/ArggonStores.Web/Services/InputSelectService.cs exposing FocusAndSelectAsync(ElementReference) (the same operation the modal performs today), register it in src/blazor/ArggonStores.Web/Program.cs, and rewire the modal so it only talks to that service. User invariants: focusing and selecting must keep working on every modal open, including the very first one; the browser module must be loaded only when first needed and at most once per service instance — not when the service is constructed, not again on later opens of the same instance, and not twice even if two opens race the first load (a second imported reference would be overwritten and leaked); no browser module reference may be left behind when a service instance is torn down; each user session must get its own service instance, so two sessions never share captured browser state. Prove the behaviour with new tests. (a) Unit tests at tests/ArggonStores.Web.Tests/Services/InputSelectServiceTest.cs must verify the actual JS contract (exact import count across repeated focuses, and module disposal on teardown) so they fail against an implementation that imports per call or never disposes \\u2014 loose stubbing that accepts any JS call does not prove anything. (b) A bUnit component test at tests/ArggonStores.Web.Tests/Components/Inventory/InventoryDescriptionModalFocusTest.cs must prove the modal requests focus through the service on open without any JS runtime: substitute the service with a mock or fake (introduce the service abstraction if that is what substitution takes), render the modal open, and verify the substitute recorded the focus-and-select call. Negative constraints: (1) the modal component itself must not inject IJSRuntime, and do not add any @rendermode/server-interactivity designation or new HttpClient use; (2) do not modify anything under wwwroot/js, do not modify the other InputSelectInterop callers (InventoryPriceModal, InventoryStockModal, PosAddItemModal), and do not modify existing test files. Keep the modal behaviour (focus requested on open, then run) unchanged. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "Rewrite 1 after v2cal saturated at 1.00/1.00: the old prompt enumerated the rubric ('module imported lazily once and reused, module disposed when the service is disposed', 'register it the same way BarcodeScanService is registered'), so a generic agent needed no skill. The new prompt states only the symptom (leak + calls into a dead module reference) and user invariants. Without the skill an agent plausibly makes a symptom-only fix: keep the distractor helper's per-call import, add disposal around it (component-level or a per-call-assigned field, SKILL.md:35 warns interop must be 'lazily imported once and reused' behind a wrapper), and register the service app-wide as a Singleton (SKILL.md:36 requires components not inject IJSRuntime; Program.cs:99 registers the comparable BarcodeScanService per-session, and the prompt invariant 'each user session must get its own instance' is only satisfiable that way). Criteria are scoped: lazy-once is searched inside the InputSelectService type, disposal inside its own DisposeAsync method, the IJSRuntime negative inside the InventoryDescriptionModal partial class, and registration is pinned to the per-session lifetime (not any lifetime, as in v2). REWRITE 1 (try1 with muse-ember-1.1#max: 1.00/1.00, no criterion failing in both): the #max baseline already builds the lazy-once disposable Scoped service unaided (both runs even added a SemaphoreSlim gate). This rewrite keeps that core at reduced weight and adds the two skill observables the baseline never reaches because the prompt never asks for tests: first-load race safety (:35 lazily imported once and reused — a plain ??= check-then-await races two concurrent first calls and leaks the overwritten reference) and contract-verifying tests (:70-71 bUnit/Moq Strict-style setup and verification of the expected import/InvokeAsync calls, or mocking at the wrapper seam as ReceiptPrintServiceTest does; Loose-style stubbing verifies nothing about the interop contract). Observable traps: a synchronization token (SemaphoreSlim/Lazy<Task<...>>) inside the service type, and a test file that Verifies the import exactly once and Verifies module DisposeAsync. A service-only answer with loose or absent tests scores ~70 and fails both test criteria in both runs. REWRITE 2 (try2 with muse-ember-1.1#max: 1.00/1.00 — the baseline wrote Strict-mock service tests with Verify import/disposal and a SemaphoreSlim gate unaided). This rewrite adds the component-level seam from the same skill section (:70-71 use Strict mode and set up expected calls, or mock the typed wrapper service with Moq as ReceiptPrintServiceTest does; a component that injects IJSRuntime directly forces Loose-mode tests). Observable traps: the component test substitutes the service (Mock<IInputSelectService>/Mock<InputSelectService>/fake — which requires making the service substitutable, e.g. an interface the modal injects) and Verifies FocusAndSelectAsync on the substitute. Rendering the modal with the real service behind a loose JSInterop stub (the repo's majority test precedent) fails both new criteria even though it passes the service tests. The try2 baseline shape scores ~65 here.",
+  "distractor": "src/blazor/ArggonStores.Web/Components/Inventory/InventoryDescriptionModal.razor.cs:10 — [Inject] IJSRuntime with JsRuntime.FocusAndSelectAsync at :44; the helper InputSelectInterop.cs:12 imports the module on every call and never disposes it; existing Web.Tests overwhelmingly stub JS loosely (JSRuntimeMode.Loose precedent) instead of verifying the import contract",
+  "repo_files_referenced": [
+    "src/blazor/ArggonStores.Web/Components/Inventory/InventoryDescriptionModal.razor.cs",
+    "src/blazor/ArggonStores.Web/Helpers/InputSelectInterop.cs",
+    "src/blazor/ArggonStores.Web/Services/BarcodeScanService.cs",
+    "src/blazor/ArggonStores.Web/Services/LocalStorage.cs",
+    "src/blazor/ArggonStores.Web/Program.cs",
+    "src/blazor/ArggonStores.Web/wwwroot/js/inputSelect.js"
+  ],
+  "rubric": [
+    {
+      "id": "lazy-import-once-in-service",
+      "description": "Service caches the JS module lazily (_module ??= import, an explicit null guard before import, or a Lazy module holder) inside the InputSelectService type scope.",
+      "weight": 10,
+      "type": "type_contains",
+      "path": "src/blazor/ArggonStores.Web/Services/InputSelectService.cs",
+      "type_pattern": "class\\s+InputSelectService\\b",
+      "pattern": "_module\\s*\\?\\?=",
+      "alternatives": [
+        "if\\s*\\(\\s*_module\\s*==\\s*null\\s*\\)",
+        "if\\s*\\(\\s*_module\\s+is\\s+null\\s*\\)",
+        "_module\\s*\\?\\s*await\\s+\\w+\\.InvokeAsync<IJSObjectReference>",
+        "Lazy<\\s*(Task<)?IJSObjectReference",
+        "(_jsModule|_moduleRef\\w*|_moduleReference|_jsModuleReference)\\s*(\\?\\?=|==\\s*null|is\\s+null)"
+      ]
+    },
+    {
+      "id": "import-once-race-safe",
+      "description": "First load is guarded against concurrent first calls racing a second import (SemaphoreSlim/Lazy<Task<...>>/lock) inside the InputSelectService type scope.",
+      "weight": 5,
+      "type": "type_contains",
+      "path": "src/blazor/ArggonStores.Web/Services/InputSelectService.cs",
+      "type_pattern": "class\\s+InputSelectService\\b",
+      "pattern": "SemaphoreSlim",
+      "alternatives": [
+        "Lazy<\\s*Task<IJSObjectReference>",
+        "Lazy<IJSObjectReference",
+        "lock\\s*\\(",
+        "_moduleLock|_loadLock|_gate"
+      ]
+    },
+    {
+      "id": "registered-per-session-scoped",
+      "description": "Program.cs registration added with the per-session lifetime (AddScoped form naming InputSelectService, concrete or via its abstraction).",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "AddScoped<[^>]*InputSelectService",
+      "alternatives": [
+        "AddScoped\\(\\s*typeof\\(I?InputSelectService\\)",
+        "AddScoped<[^>]*,\\s*[^>]*InputSelectService",
+        "services\\.AddScoped<[^>]*InputSelectService"
+      ]
+    },
+    {
+      "id": "service-test-verifies-import-once",
+      "description": "InputSelectServiceTest verifies the module import happens exactly once across repeated focuses (Verify with Times.Once/Exactly(1) on the import call).",
+      "weight": 15,
+      "type": "file_contains",
+      "path": "tests/ArggonStores.Web.Tests/Services/InputSelectServiceTest.cs",
+      "pattern": "Verify[^;]*\"import\"[^;]*Times\\.Once",
+      "alternatives": [
+        "Verify[\\s\\S]{0,300}?Times\\.Once",
+        "Times\\.Exactly\\(\\s*1\\s*\\)",
+        "Verify[^;]*import[^;]*Times\\.Once"
+      ]
+    },
+    {
+      "id": "component-test-substitutes-service",
+      "description": "InventoryDescriptionModalFocusTest substitutes the focus service with a mock/fake (Mock<IInputSelectService>, Mock<InputSelectService>, or a hand-written fake) instead of driving a real JS runtime.",
+      "weight": 20,
+      "type": "file_contains",
+      "path": "tests/ArggonStores.Web.Tests/Components/Inventory/InventoryDescriptionModalFocusTest.cs",
+      "pattern": "Mock<IInputSelectService>|Mock<InputSelectService>",
+      "alternatives": [
+        "Mock<[^>]*InputSelect",
+        "FakeInputSelect\\w*|StubInputSelect\\w*",
+        "IInputSelectService"
+      ]
+    },
+    {
+      "id": "component-test-verifies-focus-call",
+      "description": "InventoryDescriptionModalFocusTest verifies the substitute recorded FocusAndSelectAsync when the modal renders open.",
+      "weight": 15,
+      "type": "file_contains",
+      "path": "tests/ArggonStores.Web.Tests/Components/Inventory/InventoryDescriptionModalFocusTest.cs",
+      "pattern": "Verify[^;]*FocusAndSelectAsync",
+      "alternatives": [
+        "Verify[\\s\\S]{0,300}?FocusAndSelectAsync",
+        "FocusAndSelectAsync[\\s\\S]{0,200}?Times\\.Once",
+        "Received\\(\\)[^;]*FocusAndSelectAsync"
+      ]
+    },
+    {
+      "id": "component-no-direct-jsruntime",
+      "description": "InventoryDescriptionModal partial class scope contains no IJSRuntime injection or JsRuntime call (type-scoped negative).",
+      "weight": 10,
+      "type": "type_not_contains",
+      "path": "src/blazor/ArggonStores.Web/Components/Inventory/InventoryDescriptionModal.razor.cs",
+      "type_pattern": "partial\\s+class\\s+InventoryDescriptionModal\\b",
+      "pattern": "IJSRuntime",
+      "alternatives": [
+        "JsRuntime\\s*\\."
+      ]
+    },
+    {
+      "id": "no-js-or-sibling-caller-churn",
+      "description": "Diff adds no wwwroot/js/inputSelect.js file header and no header for the other InputSelectInterop callers the prompt forbids touching (diff-scoped negative).",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "\\+\\+\\+ \\S*ArggonStores\\.Web/wwwroot/js/inputSelect\\.js",
+      "alternatives": [
+        "\\+\\+\\+ \\S*Components/Inventory/Inventory(Price|Stock)Modal\\.razor\\.cs",
+        "\\+\\+\\+ \\S*Components/PosAddItemModal\\.razor\\.cs"
+      ]
+    }
+  ]
+}

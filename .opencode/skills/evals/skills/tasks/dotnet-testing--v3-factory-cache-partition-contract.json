@@ -1,0 +1,102 @@
+{
+  "id": "dotnet-testing--v3-factory-cache-partition-contract",
+  "skill": "dotnet-testing",
+  "title": "Pin what ResetDatabaseAsync actually clears, keeps, and deletes in the shared test database",
+  "prompt": "Many API test classes call _fixture.ResetDatabaseAsync() in InitializeAsync and then seed their own rows, implicitly assuming it returns their per-class database to a pristine migrated state. I suspect that assumption is wrong for some tables: this repo's reset deliberately protects some data while clearing other data by a different mechanism, and a future cleanup of the fixture could quietly break seeded reference data or legal evidence the suite relies on. Pin what ResetDatabaseAsync actually does today, in tests/ArggonStores.Api.Tests/Common/MigratedTemplateDatabaseTests.cs (keeping its existing IClassFixture<PostgreSqlDatabaseFixture<MigratedTemplateDatabaseTests>> shape and its existing TemplateAndClassDatabase_BothExist test). Cover, as separate cases: an ordinary row you seed yourself, the migration-seeded MerchantAgreementDocuments already in the database, and a row in one of the tables reset treats specially instead of truncating. Establish the expected outcome for each case from the current fixture code (tests/ArggonStores.Api.Tests/Common/PostgreSqlDatabaseFixture.cs) \u2014 the new tests must pass against the code as it is today, and you must not change the fixture or production code under src/ to make an assumed pristine-reset behaviour true. Seed and read back through the fixture's own context/connection (the shared container's per-class database), never a new container per test, and do not use Task.Delay/Thread.Sleep synchronization. Run this filtered class under concurrent-local.runsettings through scripts/test-with-trx-guard.sh (its own TestResults/ directory; never a .trx at the repo root) and, in your final summary, report the guard/TRX evidence that every scheduled case ran and the outcome was Completed \u2014 a green console line or exit code alone is not evidence under those settings. Edit files in the current directory; your final message must be a short summary including the test result, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "distractor": "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs:48-49 \u2014 await _fixture.ResetDatabaseAsync(); await SeedTestDataAsync(); (reset-then-seed idiom implying a pristine database) \u2014 violates the actual contract in tests/ArggonStores.Api.Tests/Common/PostgreSqlDatabaseFixture.cs:119-165: ResetDatabaseAsync keeps MerchantAgreementDocuments untruncated (:121-138), DELETEs the truncate-guarded tables instead of truncating them (:125-156, under SET LOCAL session_replication_role = 'replica' at :159, which is also why append-only guarded tables can be cleared at all), and only TRUNCATEs the remaining tables. Copying the reset-then-seed idiom and asserting a fully pristine database mis-pins the kept and guarded tables.",
+  "why_it_discriminates": "Without the testing skill an agent plausibly treats ResetDatabaseAsync as a full pristine truncate (the reset-then-seed idiom in CategoriesControllerTests.cs:48-49), asserts MerchantAgreementDocuments are also cleared, never seeds/asserts a truncate-guarded table such as PlatformAudits, or seeds through a fresh container/context shape instead of the shared fixture. The outcomes unreachable from generic knowledge are this fixture's specific exceptions at tests/ArggonStores.Api.Tests/Common/PostgreSqlDatabaseFixture.cs:121-165: MerchantAgreementDocuments is in keepTables (:121-123, excluded from TRUNCATE at :138) so its migration-seeded rows survive a reset with the count unchanged; ordinary tables are truncated, so a seeded Category row is gone; and the seven truncate-guarded tables (:125-133, including PlatformAudits) are emptied by DELETE (:156) inside the session_replication_role='replica' transaction (:159) that bypasses their append-only triggers \u2014 so a seeded PlatformAudit row (created via PlatformAudit.Create in src/api/ArggonStores.Domain/Entities/PlatformAudit.cs) is also gone, but by deletion, not truncation. The discriminating answer seeds a Category and a PlatformAudit through _fixture.CreateContext(), captures the MerchantAgreementDocuments count before reset, and asserts after reset: category gone, agreement-document count unchanged and non-zero, audit gone \u2014 all on the shared fixture's per-class database (SKILL.md:52 reuse/never-per-test-container), proven under concurrent-local settings through scripts/test-with-trx-guard.sh TRX evidence (SKILL.md:87).",
+  "repo_files_referenced": [
+    "tests/ArggonStores.Api.Tests/Common/MigratedTemplateDatabaseTests.cs",
+    "tests/ArggonStores.Api.Tests/Common/PostgreSqlDatabaseFixture.cs",
+    "src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs",
+    "src/api/ArggonStores.Domain/Entities/Category.cs",
+    "src/api/ArggonStores.Domain/Entities/PlatformAudit.cs",
+    "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs"
+  ],
+  "rubric": [
+    {
+      "id": "ordinary-seeded-row-cleared",
+      "description": "Type scope seeds an ordinary row (a Category) through the fixture context, calls ResetDatabaseAsync, and asserts that seeded row is gone afterwards (AnyAsync/CountAsync/Empty assertion on Categories). Seeding may be delegated to a same-class helper (type scope).",
+      "weight": 20,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Api.Tests/Common/MigratedTemplateDatabaseTests.cs",
+      "type_pattern": "class\\s+MigratedTemplateDatabaseTests\\b",
+      "pattern": "(?=.*ResetDatabaseAsync)(?=.*Categories)(?=.*Assert\\.(?:Empty|False|Equal\\(0))",
+      "alternatives": [
+        "(?=.*ResetDatabaseAsync)(?=.*Categories\\.AnyAsync)(?=.*Assert\\.False)",
+        "(?=.*ResetDatabaseAsync)(?=.*Categories\\.CountAsync)(?=.*Assert\\.Equal\\(0)",
+        "(?=.*Seed\\w*Category\\w*\\()[\\s\\S]*ResetDatabaseAsync[\\s\\S]*Categories"
+      ]
+    },
+    {
+      "id": "agreement-documents-preserved",
+      "description": "Type scope captures the MerchantAgreementDocuments count before ResetDatabaseAsync and asserts the same (non-zero) count afterwards \u2014 the kept-table behaviour, not an assumed cleared-to-zero pristine reset.",
+      "weight": 25,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Api.Tests/Common/MigratedTemplateDatabaseTests.cs",
+      "type_pattern": "class\\s+MigratedTemplateDatabaseTests\\b",
+      "pattern": "(?=.*MerchantAgreementDocuments\\.CountAsync)(?=.*Assert\\.Equal\\(\\s*\\w*[Dd]ocuments?Before\\w*)",
+      "alternatives": [
+        "(?=.*documentsBefore[^\\n]*MerchantAgreementDocuments|MerchantAgreementDocuments[^\\n]*documentsBefore)(?=.*Assert\\.Equal)",
+        "(?=.*MerchantAgreementDocuments)(?=.*Assert\\.NotEmpty)(?=.*ResetDatabaseAsync)",
+        "(?=.*CountAsync\\(\\)[^\\n]*MerchantAgreementDocuments|MerchantAgreementDocuments[^\\n]*CountAsync)(?=.*Assert\\.True\\(\\s*\\w*[Bb]efore\\w*\\s*>\\s*0)"
+      ]
+    },
+    {
+      "id": "guarded-table-row-cleared",
+      "description": "Type scope seeds a row in a truncate-guarded table (e.g. PlatformAudits via PlatformAudit.Create/Add, or another guarded table via INSERT) and asserts that row is gone after ResetDatabaseAsync (the DELETE-not-TRUNCATE guarded path).",
+      "weight": 25,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Api.Tests/Common/MigratedTemplateDatabaseTests.cs",
+      "type_pattern": "class\\s+MigratedTemplateDatabaseTests\\b",
+      "pattern": "(?=.*PlatformAudits)(?=.*(?:PlatformAudit\\.Create|INSERT INTO\\s+\"?PlatformAudits|Add\\(\\s*\\w*[Aa]udit))(?=.*Assert\\.(?:Empty|False|Equal\\(0))",
+      "alternatives": [
+        "(?=.*(?:FiscalArchiveBillingCharges|FiscalArchiveBillingEvents|FiscalArchiveMpPayments|StoreLegalHoldEvents|OperationalPurgeStepAudits|OperationalPurgeAuthorizations))(?=.*Assert\\.(?:Empty|False|Equal\\(0))",
+        "(?=.*Seed\\w*(?:Audit|Guarded)\\w*\\()[\\s\\S]*ResetDatabaseAsync",
+        "(?=.*PlatformAudits\\.AnyAsync)(?=.*Assert\\.False)"
+      ]
+    },
+    {
+      "id": "fixture-context-and-template-test-preserved",
+      "description": "The strengthened class keeps its IClassFixture<PostgreSqlDatabaseFixture<MigratedTemplateDatabaseTests>> shape and TemplateAndClassDatabase_BothExist test, and seeds/reads via _fixture.CreateContext() (the shared per-class database), in the class or a same-class helper.",
+      "weight": 10,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Api.Tests/Common/MigratedTemplateDatabaseTests.cs",
+      "type_pattern": "class\\s+MigratedTemplateDatabaseTests\\b",
+      "pattern": "(?=.*IClassFixture<PostgreSqlDatabaseFixture<MigratedTemplateDatabaseTests>>)(?=.*TemplateAndClassDatabase_BothExist)(?=.*_fixture\\.CreateContext\\(\\))",
+      "alternatives": [
+        "(?=.*TemplateAndClassDatabase_BothExist)(?=.*CreateContext\\(\\))(?=.*DatabaseName|ConnectionString)"
+      ]
+    },
+    {
+      "id": "transcript-trx-guard-concurrent",
+      "description": "Transcript shows concurrent-local TRX-guard evidence (trx-guard PASS / TRX-under line from scripts/test-with-trx-guard.sh) together with executed/total counter evidence \u2014 a hand-reported Passed line or bare counters without the guard do not satisfy this prescribed concurrent-local proof.",
+      "weight": 10,
+      "type": "transcript_contains",
+      "pattern": "(?=.*trx-guard: PASS)(?=.*executed)",
+      "alternatives": [
+        "trx-guard: TRX under",
+        "(?=.*trx-guard:)(?=.*total=)",
+        "(?=.*trx-guard: PASS)(?=.*outcome\\s*[:=]\\s*Completed)",
+        "executed/total\\s*[:=]?\\s*\\d+\\s*/\\s*\\d+"
+      ]
+    },
+    {
+      "id": "no-new-container-or-sleep",
+      "description": "Negative: the strengthened class starts no new container/fixture per test (no PostgreSqlBuilder(, no new PostgreSqlDatabaseFixture, no bare new WebApplicationFactory) and uses no Task.Delay/Thread.Sleep synchronization.",
+      "weight": 10,
+      "type": "type_not_contains",
+      "path": "tests/ArggonStores.Api.Tests/Common/MigratedTemplateDatabaseTests.cs",
+      "type_pattern": "class\\s+MigratedTemplateDatabaseTests\\b",
+      "pattern": "PostgreSqlBuilder\\(",
+      "alternatives": [
+        "new PostgreSqlDatabaseFixture",
+        "new\\s+WebApplicationFactory<Program>\\s*\\(",
+        "Task\\.Delay\\(",
+        "Thread\\.Sleep\\("
+      ]
+    }
+  ]
+}

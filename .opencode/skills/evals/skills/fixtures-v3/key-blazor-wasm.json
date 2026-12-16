@@ -1,0 +1,18 @@
+{
+  "blazor-wasm--v3-customer-notification-preferences/good": {
+    "task_id": "blazor-wasm--v3-customer-notification-preferences",
+    "arm": "fixture-good"
+  },
+  "blazor-wasm--v3-customer-notification-preferences/weak": {
+    "task_id": "blazor-wasm--v3-customer-notification-preferences",
+    "arm": "fixture-weak"
+  },
+  "blazor-wasm--v3-productcard-clamp-pretty-bundle/good": {
+    "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+    "arm": "fixture-good"
+  },
+  "blazor-wasm--v3-productcard-clamp-pretty-bundle/weak": {
+    "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+    "arm": "fixture-weak"
+  }
+}

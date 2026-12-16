@@ -1,0 +1,71 @@
+{
+  "id": "dotnet-testing--categories-integration-test",
+  "skill": "dotnet-testing",
+  "title": "Add integration coverage for the categories endpoint",
+  "prompt": "The categories API has controller tests using a Postgres-backed factory, but the cross-store and duplicate-name behaviours are not pinned down end to end. In the repo in the current directory, add integration tests under tests/ArggonStores.Api.Tests/Controllers/ for CategoriesController covering: an authenticated manager can list seeded categories (200 with the seeded category present), an unauthenticated request is rejected, creating a category with a duplicate sibling name in a second store scenario is rejected without leaking the first store category (assert the conflict/validation status you observe from the real pipeline), and a request made with a different store token cannot see the first store seeded category. Reuse the existing harness in CategoriesControllerTests.cs (PostgreSqlDatabaseFixture, IntegrationTestFactory, X-Test-Partition rate-limit partition, JWT test tokens) rather than inventing a new harness or mocking the controller. Run the new tests filtered by class name and leave the TRX/passed evidence in your final summary. Edit files in the current directory; your final message must be a short summary including the test result, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "Without the testing skill an agent plausibly mocks the service/controller, asserts mock calls, starts its own container or factory per test, sleeps, or skips, instead of driving the real pipeline through the shared Postgres fixture with observable status and persisted-state assertions.",
+  "repo_files_referenced": [
+    "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs",
+    "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+    "tests/ArggonStores.Api.Tests/Common/PostgreSqlDatabaseFixture.cs"
+  ],
+  "rubric": [
+    {
+      "id": "integration-harness",
+      "description": "Reused IntegrationTestFactory/PostgreSql harness tokens still present in a changed Controllers test file",
+      "weight": 20,
+      "type": "file_contains",
+      "path": "tests/ArggonStores.Api.Tests/Controllers/*.cs",
+      "pattern": "(IntegrationTestFactory|PostgreSqlDatabaseFixture)"
+    },
+    {
+      "id": "status-assertions",
+      "description": "Tests assert observable HTTP status codes",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "Assert\\.Equal\\(HttpStatusCode\\."
+    },
+    {
+      "id": "rate-limit-partition",
+      "description": "Reused X-Test-Partition/TestRateLimitPartition tokens still present in a changed Controllers test file",
+      "weight": 15,
+      "type": "file_contains",
+      "path": "tests/ArggonStores.Api.Tests/Controllers/*.cs",
+      "pattern": "(X-Test-Partition|TestRateLimitPartition)"
+    },
+    {
+      "id": "cross-store-case",
+      "description": "A distinct second/other store case is present",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "(secondStore|otherStore|second.*[Ss]tore|other.*[Ss]tore)"
+    },
+    {
+      "id": "test-evidence",
+      "description": "Transcript reports a passed test run / TRX evidence",
+      "weight": 10,
+      "type": "transcript_contains",
+      "tokens": [
+        "Passed",
+        "trx"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "no-sleep-sync",
+      "description": "Added test code uses no Task.Delay/Thread.Sleep synchronization",
+      "weight": 15,
+      "type": "diff_not_contains",
+      "pattern": "(Task\\.Delay|Thread\\.Sleep)"
+    },
+    {
+      "id": "no-skip-to-green",
+      "description": "Added test code introduces no Skip",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "Skip\\s*="
+    }
+  ]
+}

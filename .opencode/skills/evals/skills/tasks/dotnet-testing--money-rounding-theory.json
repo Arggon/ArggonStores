@@ -1,0 +1,54 @@
+{
+  "id": "dotnet-testing--money-rounding-theory",
+  "skill": "dotnet-testing",
+  "title": "Pin Money.Round midpoint behaviour with a theory",
+  "prompt": "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs covers ordinary Money.Round cases, but nothing distinguishes MidpointRounding.AwayFromZero from bankers rounding on negative midpoints. In the repo in the current directory, extend MoneyTests with Theory cases (InlineData) for Money.Round that include at least three midpoint values where AwayFromZero and ToEven disagree, including a negative midpoint, plus at least one non-midpoint case. Each row must assert the exact decimal returned by Money.Round independently. Run the MoneyTests class filtered and include the passed count/TRX outcome in your final summary. Do not change production code unless a test exposes a real defect, and do not use sleeps or skips. Edit files in the current directory; your final message must be a short summary including the test result, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "A no-skill agent adds a single Fact with a non-midpoint value that any rounding mode passes or trusts exit code 0. The skill requires independent Theory rows that can fail on their own and TRX/passed-count proof that the tests actually ran.",
+  "repo_files_referenced": [
+    "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs",
+    "src/api/ArggonStores.Domain/Money.cs"
+  ],
+  "rubric": [
+    {
+      "id": "theory-inline",
+      "description": "A Theory with InlineData rows is added",
+      "weight": 25,
+      "type": "diff_contains",
+      "pattern": "(\\[Theory\\]|\\[InlineData)"
+    },
+    {
+      "id": "negative-midpoint",
+      "description": "A negative midpoint case such as -1.005 is included",
+      "weight": 25,
+      "type": "diff_contains",
+      "pattern": "-1\\.005"
+    },
+    {
+      "id": "exact-round-assert",
+      "description": "Rows assert exact Money.Round results",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "Assert\\.Equal\\(.*Money\\.Round"
+    },
+    {
+      "id": "run-evidence",
+      "description": "Transcript reports passed/TRX evidence for the filtered run",
+      "weight": 10,
+      "type": "transcript_contains",
+      "tokens": [
+        "Passed",
+        "trx"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "no-sleep-or-skip",
+      "description": "Added lines use no Task.Delay sleep-sync and no Skip",
+      "weight": 20,
+      "type": "diff_not_contains",
+      "pattern": "(Task\\.Delay|Skip\\s*=)"
+    }
+  ]
+}

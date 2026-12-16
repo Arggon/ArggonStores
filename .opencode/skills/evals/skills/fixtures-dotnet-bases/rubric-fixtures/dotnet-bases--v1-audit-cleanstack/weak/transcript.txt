@@ -1,0 +1,1 @@
+I audited the project and found several problems. Wrote docs/dotnet-bases/AUDIT.md and docs/dotnet-bases/BACKLOG.md.

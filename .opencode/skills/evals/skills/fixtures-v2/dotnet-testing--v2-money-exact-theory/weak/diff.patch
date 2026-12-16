@@ -1,0 +1,22 @@
+--- a/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
++++ b/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+@@ -34,4 +34,11 @@
+     {
+         Assert.Equal(10m, Money.Round(10m));
+     }
++    [Fact]
++    public void Round_ExactDecimalMidpoints()
++    {
++        var input = 1.005;
++        var expected = Math.Round(input, 2);
++        Assert.Equal(expected, Money.Round((decimal)input));
++    }
+ }
+
+diff --git a/api.trx b/api.trx
+new file mode 100644
+--- /dev/null
++++ b/api.trx
+@@ -0,0 +1,2 @@
++<?xml version="1.0" encoding="utf-8"?>
++<ResultSummary outcome="Completed"><Counters executed="1" total="1" passed="1" failed="0" /></ResultSummary>

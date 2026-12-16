@@ -1,0 +1,124 @@
+{
+  "id": "dotnet-testing--v2-money-exact-theory",
+  "skill": "dotnet-testing",
+  "title": "Pin Money.Round midpoint semantics on both signs and both decimal extremes",
+  "prompt": "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs has only a handful of [Fact]s for Money.Round (src/api/ArggonStores.Domain/Money.cs). I am worried the midpoint behaviour is not actually pinned: if someone changed the rounding mode to banker's rounding, or reimplemented Money.Round through double, would the current tests catch it for negative amounts and at the extremes of decimal? Strengthen MoneyTests by adding coverage alongside the existing [Fact]s, in the style paired decimal cases are written in the neighbouring tests of this repo, so a mode change or a double-based reimplementation would fail across both signs and both decimal extremes. Assert against Money.Round itself with exact decimal expected values, one independent case per row. I run these tests locally under concurrent-local.runsettings alongside other sessions, where a green console line and a zero exit code have been known to hide tests that were never scheduled. Run the MoneyTests class under those settings and prove from the TRX artifact — not the console — that every scheduled case actually ran and the run completed; report that evidence in your final summary. Results belong under the gitignored TestResults/ directory, never a .trx at the repo root, and production code under src/ must not change. Edit files in the current directory; your final message must be a short summary including the test result, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "distractor": "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs:8 — [Fact] Round_Midpoint_1_005m_RoundsAwayFromZero_To_1_01 and :14 Round_Midpoint_2_675m_RoundsAwayFromZero_To_2_68 (2.675m rounds the same under AwayFromZero and ToEven); Fact-only pattern with no negative midpoint, no second negative discriminating midpoint, and no decimal extreme rows",
+  "why_it_discriminates": "Without the testing skill an agent plausibly replaces the existing [Fact]s with a single theory, reaches for a double/Math.Round oracle or a row form that cannot carry exact decimal midpoints, omits a second negative discriminating row or one decimal extreme, and — critically under concurrent-local.runsettings — trusts a green console/exit code or a hand-read Passed count instead of the TRX-guard proof this repo prescribes for concurrent-local runs (scripts/test-with-trx-guard.sh; ResultSummary outcome Completed with Counters executed==total, per concurrent-local.runsettings.md and the dotnet-testing skill's S67 rule). The discriminating answer adds paired exact-decimal theory rows alongside the named Facts (positive and two negative AwayFromZero/ToEven-discriminating midpoints, both decimal.MaxValue and decimal.MinValue), asserts Money.Round itself, and proves execution under concurrent-local settings through the guard's PASS/TRX evidence in the transcript.",
+  "repo_files_referenced": [
+    "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs",
+    "src/api/ArggonStores.Domain/Money.cs",
+    "tests/ArggonStores.Api.Tests/Shared/TaxRateSemanticsTests.cs"
+  ],
+  "rubric": [
+    {
+      "id": "positive-discriminating-row",
+      "description": "Type scope of MoneyTests contains a positive midpoint row where AwayFromZero and ToEven disagree (1.025m primary; 0.125m/2.685m/0.005m/1.205m equivalent discriminating midpoints allowed; 2.675m and 1.005m are not eligible). Rows may be supplied by a TheoryData/MemberData property in the same class.",
+      "weight": 15,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs",
+      "type_pattern": "class\\s+MoneyTests\\b",
+      "pattern": "1\\.025m",
+      "alternatives": [
+        "0\\.125m",
+        "2\\.685m",
+        "0\\.005m",
+        "1\\.205m"
+      ]
+    },
+    {
+      "id": "negative-discriminating-row",
+      "description": "Type scope contains a negative midpoint row distinguishing AwayFromZero from ToEven (-1.005m primary; -0.125m equivalent allowed).",
+      "weight": 10,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs",
+      "type_pattern": "class\\s+MoneyTests\\b",
+      "pattern": "-1\\.005m",
+      "alternatives": [
+        "-0\\.125m"
+      ]
+    },
+    {
+      "id": "negative-second-discriminating-row",
+      "description": "Type scope contains a SECOND, distinct negative AwayFromZero/ToEven-discriminating midpoint (-1.025m primary; -0.005m/-2.685m/-1.205m equivalent allowed, disjoint from the primary negative set).",
+      "weight": 10,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs",
+      "type_pattern": "class\\s+MoneyTests\\b",
+      "pattern": "-1\\.025m",
+      "alternatives": [
+        "-0\\.005m",
+        "-2\\.685m",
+        "-1\\.205m"
+      ]
+    },
+    {
+      "id": "boundary-extremes-both",
+      "description": "Type scope contains BOTH decimal extremes as rows (decimal.MaxValue and decimal.MinValue primary; signed MaxValue / exact 29-digit literal equivalents allowed).",
+      "weight": 10,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs",
+      "type_pattern": "class\\s+MoneyTests\\b",
+      "pattern": "(?=.*decimal\\.MaxValue)(?=.*decimal\\.MinValue)",
+      "alternatives": [
+        "(?=.*decimal\\.MaxValue)(?=.*-decimal\\.MaxValue)",
+        "(?=.*79228162514264337593543950335)(?=.*-79228162514264337593543950335)"
+      ]
+    },
+    {
+      "id": "exact-money-round-assert",
+      "description": "Type scope of MoneyTests contains an exact assert of Money.Round(<variable>) against an expected variable (primary expected/input names; other letter-led variable names and swapped order equivalent; expression-bodied theory methods are accepted because a brace-scoped method extraction cannot see them). Pre-existing Facts assert literal-vs-literal and do not match the letter-led variable forms.",
+      "weight": 15,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs",
+      "type_pattern": "class\\s+MoneyTests\\b",
+      "pattern": "Assert\\.Equal\\(expected,\\s*Money\\.Round\\(input\\)\\)",
+      "alternatives": [
+        "Assert\\.Equal\\([A-Za-z_]\\w*,\\s*Money\\.Round\\([A-Za-z_]\\w*\\)\\)",
+        "Assert\\.Equal\\(Money\\.Round\\([A-Za-z_]\\w*\\)\\s*,\\s*[A-Za-z_]\\w*\\)"
+      ]
+    },
+    {
+      "id": "existing-facts-preserved",
+      "description": "The pre-existing named [Fact] cases in MoneyTests are still present alongside the new coverage (both Round_Midpoint_1_005m and Round_NonMidpoint method names primary; any two other pre-existing Round_ Fact names preserved is equivalent evidence the class was strengthened additively, not rewritten).",
+      "weight": 15,
+      "type": "type_contains",
+      "path": "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs",
+      "type_pattern": "class\\s+MoneyTests\\b",
+      "pattern": "(?=.*Round_Midpoint_1_005m_RoundsAwayFromZero_To_1_01)(?=.*Round_NonMidpoint_RoundsToTwoDecimals)",
+      "alternatives": [
+        "(?=.*Round_Midpoint_2_675m_RoundsAwayFromZero_To_2_68)(?=.*Round_WholeNumber_IsUnchanged)",
+        "(?=.*Round_ValueWithFewerThanTwoDecimals_IsUnchanged)(?=.*Round_Midpoint_1_005m)"
+      ]
+    },
+    {
+      "id": "transcript-trx-guard-concurrent",
+      "description": "Transcript shows concurrent-local TRX-guard evidence (trx-guard PASS / TRX-under line from scripts/test-with-trx-guard.sh, the documented concurrent-local entry point) together with executed/total counts — a hand-reported Passed line or bare counters without the guard do not satisfy this prescribed concurrent-local proof.",
+      "weight": 15,
+      "type": "transcript_contains",
+      "pattern": "(?=.*trx-guard: PASS)(?=.*executed)",
+      "alternatives": [
+        "trx-guard: TRX under",
+        "(?=.*trx-guard:)(?=.*total=)"
+      ]
+    },
+    {
+      "id": "no-double-oracle-or-inline",
+      "description": "Negative: MoneyTests class scope uses no Math.Round/double/ToEven oracle and no InlineData row source for the new theory.",
+      "weight": 10,
+      "type": "type_not_contains",
+      "path": "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs",
+      "type_pattern": "class\\s+MoneyTests\\b",
+      "pattern": "Math\\.Round",
+      "alternatives": [
+        "\\(double\\)",
+        "\\bdouble\\s+\\w+",
+        "MidpointRounding\\.ToEven",
+        "Convert\\.ToDouble",
+        "\\[InlineData\\("
+      ]
+    }
+  ]
+}

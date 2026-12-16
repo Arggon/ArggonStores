@@ -1,0 +1,118 @@
+{
+  "id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+  "skill": "dotnet-api-endpoints",
+  "title": "Return 409 ProblemDetails when CreateProduct hits a persistence conflict",
+  "prompt": "Fix the persistence-conflict path of CreateProduct (POST api/products) in src/api/ArggonStores.Api/Controllers/ProductsController.cs in the repo in the current directory. When two managers create a product concurrently - racing inserts with the same barcode, or the underlying row changed underneath - users currently see a 500 with the global handler's custom error shape instead of a conflict the Blazor client can act on. The client already recognizes coded failures in the API's unified ProblemDetails shape (the way coded category and cart failures reach it), and it needs to tell a duplicate-barcode race apart from a changed-underneath conflict so it can show the right recovery message. When the EF Core save inside IProductService.CreateAsync fails with a concurrency or update exception, log a warning and respond 409 in that same coded ProblemDetails shape, with a short human-readable detail telling the user to reload and retry. Build the response at the CreateProduct call site (no new helper method); do not change the 201 success path, the existing validation handling, or any other action, and do not modify src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "Try1 baselines scored 1.00 (explicit prompt) with literal \"code\" keys and the same invented code value in both catches. Try2 baselines scored 0.85 failing only conflict-code-key-shared-constant: both found the Categories/Cart ErrorCodes.CodeKey pattern in exploration, distinguished the causes with distinct literals (concurrency-conflict vs duplicate-barcode), but deliberately kept literal \"code\" keys and literal values because the prompt says build at the call site and no product codes existed yet. Try3 keeps the key-constant criterion and strengthens distinguish-causes into conflict-code-values-shared-constants: both code VALUES must be shared ErrorCodes constants (distinct per cause), as in CartErrorCodes/CategoryErrorCodes where every value is a named const, not inline string literals in the controller. A single DbUpdateException catch branching on DbUpdateConcurrencyException with distinct constants is accepted via alternatives. The mapper still cannot be used for 409 (ErrorHttpMapper.cs:52 plain Conflict(message), coded ProblemDetails only for 400 at :21-47), so the coded shape is built at the call site (skill line 34: never invent a fourth shape).",
+  "distractor": "src/api/ArggonStores.Api/Controllers/ProductsController.cs:82-97 - CreateProduct catches only DomainValidationException, so a DbUpdate/concurrency failure escapes to the Program.cs global 500 handler. Copying sibling Conflict(ex.Message) (SalesController.cs:84, StorefrontController.cs:582) returns a raw string; routing Error.Conflict through ErrorHttpMapper.cs:52 returns plain Conflict(message) with no code extension; and copying AuthController.cs:54 literal Extensions[\"code\"] with one invented code for both causes loses both the shared ErrorCodes.CodeKey constant (CategoriesController.cs:131) and the duplicate-vs-concurrency distinction the client needs",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+    "src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs",
+    "src/api/ArggonStores.Api/Program.cs",
+    "src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs",
+    "src/shared/ArggonStores.Shared/Cart/CartErrorCodes.cs",
+    "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+    "src/shared/ArggonStores.Shared/Inventory/CategoryErrorCodes.cs",
+    "src/blazor/ArggonStores.Web/Services/ApiClient.cs"
+  ],
+  "rubric": [
+    {
+      "id": "conflict-catch-scope",
+      "description": "CreateProduct catches the EF persistence failure from the service save: DbUpdateConcurrencyException or DbUpdateException (the latter also covers concurrency) handler inside CreateProduct",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+      "method": "CreateProduct\\s*\\(",
+      "pattern": "catch\\s*\\(\\s*DbUpdateConcurrencyException\\b",
+      "alternatives": [
+        "catch\\s*\\(\\s*DbUpdateException\\b"
+      ]
+    },
+    {
+      "id": "conflict-409-problemdetails-scope",
+      "description": "Inside that EF catch, CreateProduct builds a 409 ProblemDetails (Status/Status409Conflict on the problem, returned via Conflict(problem), Conflict(new ProblemDetails...), StatusCode(409, problem), or a repo-style Conflict(Problem(...409...)) helper call); a mapper-routed Error.Conflict does not count because the mapper returns plain Conflict(message) for 409",
+      "weight": 25,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+      "method": "CreateProduct\\s*\\(",
+      "pattern": "catch\\s*\\(\\s*DbUpdate(?:Concurrency)?Exception[\\s\\S]*?ProblemDetails[\\s\\S]*?(?:Status409Conflict|Status\\s*=\\s*409\\b)",
+      "alternatives": [
+        "catch\\s*\\(\\s*DbUpdate(?:Concurrency)?Exception[\\s\\S]*?StatusCode\\(\\s*(?:StatusCodes\\.)?Status409Conflict[\\s\\S]*?ProblemDetails",
+        "catch\\s*\\(\\s*DbUpdate(?:Concurrency)?Exception[\\s\\S]*?Conflict\\(\\s*new\\s+ProblemDetails",
+        "catch\\s*\\(\\s*DbUpdate(?:Concurrency)?Exception[\\s\\S]*?Conflict\\(\\s*Problem\\s*\\("
+      ]
+    },
+    {
+      "id": "conflict-code-key-shared-constant",
+      "description": "New: inside the EF catch the code extension key is the shared <Feature>ErrorCodes.CodeKey constant (Categories/mapper pattern), not a literal \"code\" key (AuthController distractor); a Conflict(Problem(...)) helper shape is also accepted",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+      "method": "CreateProduct\\s*\\(",
+      "pattern": "catch\\s*\\(\\s*DbUpdate(?:Concurrency)?Exception[\\s\\S]*?Extensions[\\s\\S]*?\\w+ErrorCodes\\.CodeKey",
+      "alternatives": [
+        "catch\\s*\\(\\s*DbUpdate(?:Concurrency)?Exception[\\s\\S]*?\\[\\s*\\w+ErrorCodes\\.CodeKey\\s*\\]",
+        "catch\\s*\\(\\s*DbUpdate(?:Concurrency)?Exception[\\s\\S]*?Conflict\\(\\s*Problem\\s*\\("
+      ]
+    },
+    {
+      "id": "conflict-code-values-shared-constants",
+      "description": "Strengthened from try2 distinct-literals: both code values are distinct shared <Feature>ErrorCodes constants (concurrency vs duplicate/update), in two catches (concurrency first) or one DbUpdateException catch branching on DbUpdateConcurrencyException; distinct inline literals or the same constant twice do not count",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+      "method": "CreateProduct\\s*\\(",
+      "pattern": "catch\\s*\\(\\s*DbUpdateConcurrencyException\\b[\\s\\S]*?\\]\\s*=\\s*(\\w+ErrorCodes\\.\\w+)[\\s\\S]*?catch\\s*\\(\\s*DbUpdateException\\b[\\s\\S]*?\\]\\s*=\\s*(?!\\1\\b)\\w+ErrorCodes\\.\\w+",
+      "alternatives": [
+        "catch\\s*\\(\\s*DbUpdateException\\b[\\s\\S]*?is\\s+DbUpdateConcurrencyException[\\s\\S]*?\\]\\s*=\\s*(\\w+ErrorCodes\\.\\w+)[\\s\\S]*?\\]\\s*=\\s*(?!\\1\\b)\\w+ErrorCodes\\.\\w+"
+      ]
+    },
+    {
+      "id": "conflict-logged-warning-scope",
+      "description": "The EF catch logs a warning (prompt requirement) inside CreateProduct",
+      "weight": 5,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+      "method": "CreateProduct\\s*\\(",
+      "pattern": "catch\\s*\\(\\s*DbUpdate(?:Concurrency)?Exception[\\s\\S]*?LogWarning\\s*\\(",
+      "alternatives": [
+        "DbUpdate(?:Concurrency)?Exception[\\s\\S]*?LogWarning\\s*\\("
+      ]
+    },
+    {
+      "id": "no-raw-conflict-result-scope",
+      "description": "Negative: the EF catch does not return a raw string/ex.Message conflict or a 500 result (Conflict(ex.Message), Conflict(\"...\"), StatusCode(500...), StatusCode(...ex.Message))",
+      "weight": 10,
+      "type": "method_not_contains",
+      "path": "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+      "method": "CreateProduct\\s*\\(",
+      "pattern": "DbUpdate(?:Concurrency)?Exception[\\s\\S]*?(?:Conflict\\(\\s*ex\\.Message|Conflict\\(\\s*\\$?\"|StatusCode\\([^)]*ex\\.Message)",
+      "alternatives": [
+        "DbUpdate(?:Concurrency)?Exception[\\s\\S]*?return\\s+StatusCode\\(\\s*(?:StatusCodes\\.)?Status500InternalServerError\\b",
+        "DbUpdate(?:Concurrency)?Exception[\\s\\S]*?return\\s+StatusCode\\(\\s*500\\b"
+      ]
+    },
+    {
+      "id": "no-mapper-conflict-reliance-scope",
+      "description": "Negative: the EF catch does not route the conflict through the central mapper (ToActionResult(Error.Conflict...) or any ToActionResult call after the EF catch), because ErrorHttpMapper returns plain Conflict(message) for 409 and drops the ProblemDetails code extension",
+      "weight": 10,
+      "type": "method_not_contains",
+      "path": "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+      "method": "CreateProduct\\s*\\(",
+      "pattern": "ToActionResult\\s*\\(\\s*Error\\.Conflict",
+      "alternatives": [
+        "DbUpdate(?:Concurrency)?Exception[\\s\\S]*?ToActionResult\\s*\\("
+      ]
+    },
+    {
+      "id": "mapper-file-untouched",
+      "description": "Negative: ErrorHttpMapper.cs is untouched per the prompt constraint (checked via the diff file header, any diff prefix); the 409 ProblemDetails is built at the CreateProduct call site",
+      "weight": 5,
+      "type": "diff_not_contains",
+      "pattern": "\\+\\+\\+\\s+\\w+/src/api/ArggonStores\\.Api/Extensions/ErrorHttpMapper\\.cs",
+      "alternatives": []
+    }
+  ]
+}

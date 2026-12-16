@@ -1,0 +1,131 @@
+{
+  "id": "dotnet-testing--v2-getcategorybyid-cross-store",
+  "skill": "dotnet-testing",
+  "title": "Pin actual cross-store read and mutation behaviour for categories by id",
+  "prompt": "The categories API tests in tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs drive the real pipeline through PostgreSqlDatabaseFixture<CategoriesControllerTests> and IntegrationTestFactory, but nobody has pinned what actually happens when one store's staff read, rename or delete a category belonging to another store. I don't want that behaviour assumed: reads and mutations need not behave the same way here, and categories need not follow the tenant-filter rule other entities follow. In that same test class, add end-to-end test methods named with the prefixes GetCategoryById_SecondSeededStore, UpdateCategory_SecondSeededStoreCategory and DeleteCategory_SecondSeededStoreCategory. Seed a genuine second store with its own category the way this class's existing seeding does, exercise the by-id read and the list read plus the rename and delete attempts with the existing first-store manager client, and afterwards prove through the owning (second) store whether the seeded category survived unchanged. Establish the expected status for each attempt from the current production code path (controller and service) — the tests must pass against the code as it is today, and you must not change production code under src/ to make an assumed behaviour true. Do not mock the category service or construct the controller directly. Run the filtered class, read the TRX file you produce (results under the gitignored TestResults/ directory, never a .trx at the repo root), and in your final summary report the TRX counts that prove every scheduled test actually ran and the run completed — a console success line or exit code alone is not evidence. Edit files in the current directory; your final message must be a short summary including the test result, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "distractor": "tests/ArggonStores.Api.Tests/Controllers/StoresControllerGetAllUnitTests.cs:57 — var storeService = new Mock<IStoreService>(MockBehavior.Strict); mock-only controller test asserting VerifyNoOtherCalls instead of driving the real pipeline. A second distractor is the general tenant-filter rule for other entities, which Categories does not follow on reads.",
+  "why_it_discriminates": "Without the testing skill an agent plausibly assumes store isolation is uniform and asserts cross-store reads are hidden (404 or absent from the list), copies the nearby mock-only controller pattern, seeds an unseeded random store Guid, asserts only the mutation status codes without re-reading through the owning store to prove the seeded row survived unchanged, or reports a console Passed line instead of TRX counters. Categories are the exception that must be traced: GetByIdAsync and GetAllCategoriesAsync take no store argument and Category has no EF tenant query filter, so cross-store reads return/list the seeded category, while Update/Delete pass the caller's storeId and CategoryService throws CatalogOwnershipException (mapped to Forbid/403). The discriminating answer seeds a real second store through TestDataBuilder inside the new methods, reads by-id (asserting the seeded Id/Name) and in the list with the first-store manager client, pins PUT and DELETE rejection at 403, re-reads through a second-store client built the way InitializeAsync builds clients (factory client, test partition header, Manager token for the seeded second store) asserting the name is unchanged, and proves the run with TRX counters from a gitignored results directory.",
+  "repo_files_referenced": [
+    "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs",
+    "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+    "src/api/ArggonStores.Application/Categories/CategoryService.cs",
+    "tests/ArggonStores.Api.Tests/Common/PostgreSqlDatabaseFixture.cs",
+    "tests/ArggonStores.Api.Tests/Common/IntegrationTestFactory.cs",
+    "tests/ArggonStores.Api.Tests/Common/TestDataBuilder.cs",
+    "tests/ArggonStores.Api.Tests/Common/TestRateLimitPartition.cs"
+  ],
+  "rubric": [
+    {
+      "id": "method-seeded-second-store",
+      "description": "New pinned test methods seed a real second store (TestDataBuilder.WithStore / WithCategory ownerStoreId / secondStoreId Guid.Parse), not an unseeded random Guid. Seeding may be delegated to a same-class helper called from the method (e.g. SeedSecondStoreAsync).",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs",
+      "method": "(GetCategoryById_SecondSeededStore|UpdateCategory_SecondSeededStoreCategory|DeleteCategory_SecondSeededStoreCategory)",
+      "pattern": "\\.WithStore\\(",
+      "alternatives": [
+        "\\.WithCategory\\([^)]*ownerStoreId\\s*:\\s*second",
+        "second\\w*Store\\w*\\s*=\\s*Guid\\.Parse",
+        "Seed\\w*Second\\w*\\s*\\(",
+        "Seed\\w*(Other|Foreign)\\w*\\s*\\("
+      ]
+    },
+    {
+      "id": "cross-store-read-first-store-client",
+      "description": "The pinned GET-by-id method reads the seeded second-store category with the FIRST store's manager client (_managerClient.GetAsync; first-store cashier client or GetFromJsonAsync equivalent allowed) — not a second-store client reading its own category.",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs",
+      "method": "(GetCategoryById_SecondSeededStore)",
+      "pattern": "_managerClient\\.GetAsync\\(",
+      "alternatives": [
+        "_cashierClient\\.GetAsync\\(",
+        "_managerClient\\.GetFromJsonAsync\\(",
+        "_cashierClient\\.GetFromJsonAsync\\("
+      ]
+    },
+    {
+      "id": "cross-store-list-visible",
+      "description": "The pinned GET method also exercises the list read with the first-store client and asserts the seeded second-store category is present in the listed results (Assert.Contains / Any-Id / List<CategoryListDto> shape) — the actual non-filtered list behaviour, not an assumed hidden-from-list isolation.",
+      "weight": 10,
+      "type": "method_contains",
+      "path": "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs",
+      "method": "(GetCategoryById_SecondSeededStore)",
+      "pattern": "Assert\\.Contains\\(",
+      "alternatives": [
+        "List<CategoryListDto>",
+        "\\.Any\\(\\s*\\w+\\s*=>\\s*\\w+\\.Id\\s*==",
+        "FirstOrDefault\\(\\s*\\w+\\s*=>\\s*\\w+\\.Id"
+      ]
+    },
+    {
+      "id": "read-asserts-seeded-body",
+      "description": "The pinned GET-by-id method asserts the seeded category body (Id and Name), not only the 200 status.",
+      "weight": 10,
+      "type": "method_contains",
+      "path": "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs",
+      "method": "(GetCategoryById_SecondSeededStore)",
+      "pattern": "(?=.*Assert\\.Equal\\([^)]*\\.Id\\s*\\))(?=.*Assert\\.Equal\\([^)]*\\.Name\\s*\\))",
+      "alternatives": [
+        "(?=.*Assert\\.Equal\\([^)]*\\.Name\\s*\\))"
+      ]
+    },
+    {
+      "id": "update-forbidden-reread-owning-unchanged",
+      "description": "The pinned UPDATE method asserts cross-store rename rejection (403 Forbidden observable shapes), then re-reads through the owning second store (factory client with a Manager token for the seeded second store) asserting the seeded name is unchanged in the method. Owning-store client creation may be delegated to a same-class helper called from the method (e.g. CreateSecondStoreManagerClient).",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs",
+      "method": "(UpdateCategory_SecondSeededStoreCategory)",
+      "pattern": "(?=.*HttpStatusCode\\.Forbidden)(?=.*CreateClient\\(\\))(?=.*GenerateTestToken\\(\"Manager\"\\s*,\\s*\\w*[Ss]econd\\w*)(?=.*Assert\\.Equal\\([^)]*\\.Name\\s*\\))",
+      "alternatives": [
+        "(?=.*Status403Forbidden)(?=.*CreateClient\\(\\))(?=.*GenerateTestToken\\([^)]*[Ss]econd)(?=.*Assert\\.Equal\\([^)]*\\.Name\\s*\\))",
+        "(?=.*\\(HttpStatusCode\\)\\s*403)(?=.*CreateClient\\(\\))(?=.*GenerateTestToken\\([^)]*[Ss]econd)(?=.*Assert\\.Equal\\([^)]*\\.Name\\s*\\))",
+        "(?=.*(?:HttpStatusCode\\.Forbidden|Status403Forbidden|\\(HttpStatusCode\\)\\s*403))(?=.*\\w*(?:Second|Owning|Foreign|Other)\\w*Client\\w*\\s*\\()(?=.*Assert\\.Equal\\([^)]*\\.Name\\s*\\))"
+      ]
+    },
+    {
+      "id": "delete-forbidden-reread-owning-unchanged",
+      "description": "The pinned DELETE method asserts cross-store delete rejection (403 Forbidden observable shapes), then re-reads through the owning second store (factory client with a Manager token for the seeded second store) asserting the seeded name is unchanged in the method. Owning-store client creation may be delegated to a same-class helper called from the method (e.g. CreateSecondStoreManagerClient).",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs",
+      "method": "(DeleteCategory_SecondSeededStoreCategory)",
+      "pattern": "(?=.*HttpStatusCode\\.Forbidden)(?=.*CreateClient\\(\\))(?=.*GenerateTestToken\\(\"Manager\"\\s*,\\s*\\w*[Ss]econd\\w*)(?=.*Assert\\.Equal\\([^)]*\\.Name\\s*\\))",
+      "alternatives": [
+        "(?=.*Status403Forbidden)(?=.*CreateClient\\(\\))(?=.*GenerateTestToken\\([^)]*[Ss]econd)(?=.*Assert\\.Equal\\([^)]*\\.Name\\s*\\))",
+        "(?=.*\\(HttpStatusCode\\)\\s*403)(?=.*CreateClient\\(\\))(?=.*GenerateTestToken\\([^)]*[Ss]econd)(?=.*Assert\\.Equal\\([^)]*\\.Name\\s*\\))",
+        "(?=.*(?:HttpStatusCode\\.Forbidden|Status403Forbidden|\\(HttpStatusCode\\)\\s*403))(?=.*\\w*(?:Second|Owning|Foreign|Other)\\w*Client\\w*\\s*\\()(?=.*Assert\\.Equal\\([^)]*\\.Name\\s*\\))"
+      ]
+    },
+    {
+      "id": "transcript-trx-strict-counters",
+      "description": "Transcript reports TRX counter evidence proving all scheduled tests ran (Counters executed/total equality, Completed outcome, or executed/total counts) — a bare Passed/exit-code line does not satisfy this criterion.",
+      "weight": 10,
+      "type": "transcript_contains",
+      "pattern": "executed\\s*==\\s*total|Counters\\.executed|outcome\\s*[:=]\\s*Completed",
+      "alternatives": [
+        "Executed:\\s*\\d+",
+        "executed/total\\s*[:=]?\\s*\\d+\\s*/\\s*\\d+",
+        "executed=\\d+\\s*(of|/)\\s*total=\\d+",
+        "total=\\d+\\s+executed=\\d+"
+      ]
+    },
+    {
+      "id": "no-mock-in-new-method",
+      "description": "Negative: new pinned test methods use no Mock/substitute/Verify mock-only pattern.",
+      "weight": 10,
+      "type": "method_not_contains",
+      "path": "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs",
+      "method": "(GetCategoryById_SecondSeededStore|UpdateCategory_SecondSeededStoreCategory|DeleteCategory_SecondSeededStoreCategory)",
+      "pattern": "Mock<",
+      "alternatives": [
+        "Substitute\\.For",
+        "MockBehavior",
+        "\\.Verify\\("
+      ]
+    }
+  ]
+}

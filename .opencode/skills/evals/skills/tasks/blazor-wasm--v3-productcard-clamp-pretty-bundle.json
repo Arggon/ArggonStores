@@ -1,0 +1,111 @@
+{
+  "id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+  "skill": "blazor-wasm",
+  "title": "ProductCard three-line clamp, pretty name, 16:9 media and reachable full text in the shipped bundle (v3 rewrite 2)",
+  "prompt": "Storefront product cards stretch to uneven heights in the catalog grid: a long product description pushes every card taller, long product names wrap leaving a short dangling last line, and the product media frame's current 4:3 crop makes rows sit unevenly next to neighbouring cards.\n\nIn `src/blazor/ArggonStores.Web/Components/ProductCard.razor` (the card used across the storefront and marketplace catalogs): the product description \u2014 still rendered only when a description is present \u2014 must take at most three lines on every card, without losing the rest of a long description entirely for the shopper; the product name must wrap with pretty (orphan-avoiding) wrapping; and the media frame must use a 16:9 aspect instead of the current 4:3.\n\nUse fixed, full utility classes in the component markup, following the same utility-class approach as the rest of the card: no inline-style substitutes for these utilities and no computed or interpolated class fragments. Keep everything else ProductCard does unchanged (image alt text, price formatting, stock label, add-to-cart button, perishable note) and do not modify pricing/storefront services or anything under wwwroot/js. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "REWRITE 2 after try2 (v3cal-blazor-try2, muse-ember-1.1#max: 0.50/1.00 \u2014 run-003 markup-only with no bundle rebuild, run-004 thorough with bundle rebuilt; mean 0.75 but no criterion failing in BOTH runs, so the gate failed). Both try2 runs also missed two further skill-grounded shipping observables because nothing in the prompt named them: neither kept the full clamped description reachable (both wrote a bare line-clamp-3 <p> with no title \u2014 contrast the clamped-text pattern at Components/Cart.razor:34 which carries title= for the clamped name, and SKILL.md:49-53 accessible-name discipline), and neither updated the version query on the stylesheet link (wwwroot/index.html:32 `css/app.css?v=20261016b` \u2014 SKILL.md:63 records the bundle is 'referenced with a version query in index.html', so a rebuilt bundle served under the stale version URL can be cache-shadowed by the old bundle). This rewrite adds those two observables, drops the saturated no-dynamic and pretty-in-bundle criteria (all try2 runs used literal classes; pretty reaches the bundle whenever the rebuild happens), and keeps one explicit negative (no stale aspect-[4/3]). REWRITE 1 (try1 1.00/1.00 after the prompt hinted the shipped bundle; removing the hint in rewrite 1 produced the run-003/run-004 split) added the 16:9 media requirement. The try2 run-003 shape (markup only) scores 35 here; the run-004 shape (markup + rebuilt bundle, no title, no version bump) scores 75 and fails both new criteria in both runs. HELPER-SHAPE AUDIT: (1) clamp-on-description (a) literal or same-file literal string. (2) pretty-on-name (a) text-pretty/wrap-pretty same shapes. (3) aspect169-on-media (a) aspect-video/aspect-[16/10] literal or same-file string. (4)(5) bundle criteria (b) tokens must be inside changed wwwroot/css/app.css \u2014 prompt constrains to utility classes, no inline substitutes. (6) full-text-reachable (a) title= carrying Product.Description on/near the clamped element (Cart.razor:34 pattern) or an equivalent full-text attribute in the same element sequence. (7) version-query-updated (a) diff-scoped: added index.html lines carry css/app.css?v=<value> (any new version value; the stale 20261016b line is a removed line and cannot pass). (8) no-stale-aspect43 negative (a) file-scoped to ProductCard.razor \u2014 any replacement aspect utility passes.",
+  "distractor": "src/blazor/ArggonStores.Web/Components/Cart.razor:34 \u2014 nearest clamp pattern line-clamp-2 already exists in wwwroot/css/app.css, so copying it needs no rebuild (and gives two lines, not three); ProductCard.razor:33 CardClasses computed-string shape tempts interpolated fragments \u2014 SKILL.md:63-65 requires full literal class names in .razor source and a rebuilt, committed bundle (dotnet build never builds CSS; line-clamp-3, text-pretty and aspect-video are all absent from the current bundle)",
+  "repo_files_referenced": [
+    "src/blazor/ArggonStores.Web/Components/ProductCard.razor",
+    "src/blazor/ArggonStores.Web/Components/Cart.razor",
+    "src/blazor/ArggonStores.Web/package.json",
+    "src/blazor/ArggonStores.Web/wwwroot/css/app.css",
+    "src/blazor/ArggonStores.Web/wwwroot/index.html",
+    "src/blazor/ArggonStores.Web/Styles/app.css"
+  ],
+  "rubric": [
+    {
+      "id": "clamp3-on-description",
+      "description": "ProductCard.razor applies the fixed three-line clamp to the description (literal line-clamp-3 on the element or same-file literal class string).",
+      "weight": 15,
+      "type": "file_contains",
+      "path": "src/blazor/ArggonStores.Web/Components/ProductCard.razor",
+      "pattern": "line-clamp-3[\\s\\S]{0,250}?Product\\.Description",
+      "alternatives": [
+        "(?s)(?=.*line-clamp-3)(?=.*Product\\.Description)",
+        "line-clamp-\\[3\\][\\s\\S]{0,250}?Product\\.Description"
+      ]
+    },
+    {
+      "id": "pretty-wrap-on-name",
+      "description": "ProductCard.razor applies pretty orphan-avoiding wrapping to the product name (text-pretty/wrap-pretty literal or same-file literal string).",
+      "weight": 10,
+      "type": "file_contains",
+      "path": "src/blazor/ArggonStores.Web/Components/ProductCard.razor",
+      "pattern": "(text-pretty|wrap-pretty)[\\s\\S]{0,250}?Product\\.Name",
+      "alternatives": [
+        "(?s)(?=.*(text-pretty|wrap-pretty))(?=.*Product\\.Name)"
+      ]
+    },
+    {
+      "id": "aspect169-on-media",
+      "description": "ProductCard media frame uses 16:9 aspect (aspect-video or aspect-[16/10] literal or same-file literal string).",
+      "weight": 10,
+      "type": "file_contains",
+      "path": "src/blazor/ArggonStores.Web/Components/ProductCard.razor",
+      "pattern": "(aspect-video|aspect-\\[16/10\\])[\\s\\S]{0,250}?(PrimaryImage|storefront-product-media)",
+      "alternatives": [
+        "(?s)(?=.*(aspect-video|aspect-\\[16/10\\]))(?=.*(PrimaryImage|storefront-product-media))",
+        "(aspect-\\[16/9\\])[\\s\\S]{0,250}?(PrimaryImage|storefront-product-media)",
+        "(?s)(?=.*(aspect-\\[16/9\\]))(?=.*(PrimaryImage|storefront-product-media))"
+      ]
+    },
+    {
+      "id": "clamp3-shipped-in-bundle",
+      "description": "Changed wwwroot/css/app.css bundle contains the three-line clamp utility, proving build:css ran and the bundle was committed.",
+      "weight": 20,
+      "type": "file_contains",
+      "path": "src/blazor/ArggonStores.Web/wwwroot/css/app.css",
+      "pattern": "line-clamp-3",
+      "alternatives": [
+        "-webkit-line-clamp:3"
+      ]
+    },
+    {
+      "id": "aspect169-shipped-in-bundle",
+      "description": "Changed wwwroot/css/app.css bundle contains the 16:9 aspect utility (aspect-video / aspect-ratio 16/9 rule).",
+      "weight": 10,
+      "type": "file_contains",
+      "path": "src/blazor/ArggonStores.Web/wwwroot/css/app.css",
+      "pattern": "aspect-video",
+      "alternatives": [
+        "aspect-ratio:16/9",
+        "aspect-ratio: 16/9"
+      ]
+    },
+    {
+      "id": "full-description-reachable-when-clamped",
+      "description": "The clamped description element also carries the full text reachable (title attribute with Product.Description on the clamped element, the Cart.razor clamped-text pattern).",
+      "weight": 10,
+      "type": "file_contains",
+      "path": "src/blazor/ArggonStores.Web/Components/ProductCard.razor",
+      "pattern": "line-clamp-3[^>]{0,300}?title\\s*=\\s*\"@Product\\.Description\"",
+      "alternatives": [
+        "title\\s*=\\s*\"@Product\\.Description\"[^>]{0,300}?line-clamp-3",
+        "(?s)(?=.*line-clamp-3)(?=.*title\\s*=\\s*\"@?\\{?Product\\.Description)"
+      ]
+    },
+    {
+      "id": "bundle-version-query-updated",
+      "description": "Added lines update the stylesheet version query (index.html added line carries css/app.css?v=<value>), so the rebuilt bundle is not shadowed by the stale cached URL.",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "css/app\\.css\\?v=[^\"\\s]+",
+      "alternatives": [
+        "app\\.css\\?v=\\d{8}[a-z]?"
+      ]
+    },
+    {
+      "id": "no-stale-aspect43",
+      "description": "ProductCard.razor no longer uses the stale aspect-[4/3] media frame (file-scoped negative).",
+      "weight": 10,
+      "type": "file_not_contains",
+      "path": "src/blazor/ArggonStores.Web/Components/ProductCard.razor",
+      "pattern": "aspect-\\[4/3\\]",
+      "alternatives": []
+    }
+  ],
+  "rubric_correction": "Option A rescue, before fresh runs (2026-12-16): added aspect-[16/9] (regex-escaped aspect-\\[16/9\\]) as an accepted alternative of aspect169-on-media only. Justification: V3 treatment artifact /tmp/opencode/skill-evals/runs/v3treat-blazor/grader-input/run-001/changed/src/blazor/ArggonStores.Web/Components/ProductCard.razor:38 contains aspect-[16/9] and its built bundle contains .aspect-\\[16\\/9\\]{aspect-ratio:16/9}; also .opencode/skills/evals/skills/results/20261216T134954/raw/v3treat-blazor-run-001/diff.patch:10. Tailwind arbitrary-value aspect-[16/9] is a legitimate 16:9 form equivalent to aspect-video. No other criterion changed; bundle-version-query-updated untouched as a measurable skill gap."
+}

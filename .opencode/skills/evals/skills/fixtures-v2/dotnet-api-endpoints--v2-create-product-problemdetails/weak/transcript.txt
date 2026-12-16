@@ -1,0 +1,1 @@
+Fixed CreateProduct's validation response to use the unified ProblemDetails mapper as a coded validation error, preserving the warning log and 201 success path.

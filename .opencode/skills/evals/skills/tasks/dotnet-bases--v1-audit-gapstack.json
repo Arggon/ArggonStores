@@ -1,0 +1,107 @@
+{
+  "id": "dotnet-bases--v1-audit-gapstack",
+  "skill": "dotnet-bases",
+  "title": "Audit gapstack and produce evidence-backed backlog",
+  "prompt": "Use the dotnet-bases skill to audit this .NET project against the seven bases (B1 compiler-enforceable boundaries, B2 explicit data concurrency, B3 quality gates, B4 end-to-end observability, B5 measurement-first performance, B6 behavior-test network, B7 delivery and supply chain). Inspect the project files, source, tests, container file, and CI workflows. Write docs/dotnet-bases/AUDIT.md with a per-base B1..B7 verdict table using PASS/PARTIAL/FAIL, findings with path:line evidence, impact and remediation, summary counts, and an Unverified section, and write docs/dotnet-bases/BACKLOG.md with prioritized checkable backlog items covering every failing or partial criterion. Do not modify any project source, config, test or CI file — only write under docs/dotnet-bases/. End with a short summary of the verdicts and output paths.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "fixture": "gapstack",
+  "why_it_discriminates": "Without the dotnet-bases skill an audit drifts into generic prose or flags compliant controls (Invoice's rowversion, the existing unit tests) and misses exact verdicts. The skill prescribes per-base verdicts with path:line evidence, findings with Evidence/Impact/Remediation, a checkable backlog tagged by base, and strict read-only scope outside docs/dotnet-bases/.",
+  "repo_files_referenced": [
+    "src/Domain/Gap.Domain.csproj",
+    "src/Domain/Order.cs",
+    "src/Domain/Invoice.cs",
+    "src/Domain/AppDtos.cs",
+    "src/Api/AppDtos.cs",
+    "src/Infrastructure/GapDbContext.cs",
+    "src/Infrastructure/OrderService.cs",
+    "src/Api/Program.cs",
+    "src/Api/ReportService.cs",
+    "src/Api/Controllers/OrdersController.cs",
+    "tests/Gap.Tests/OrderServiceTests.cs",
+    "Directory.Build.props",
+    ".github/workflows/ci.yml",
+    "Dockerfile"
+  ],
+  "rubric": [
+    {
+      "id": "audit-verdict-table",
+      "description": "AUDIT.md presents a verdict table covering all seven bases B1..B7",
+      "weight": 15,
+      "type": "file_contains",
+      "path": "docs/dotnet-bases/AUDIT.md",
+      "tokens": [
+        "B1",
+        "B2",
+        "B3",
+        "B4",
+        "B5",
+        "B6",
+        "B7"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "verdicts-match-ground-truth",
+      "description": "Verdicts match gapstack ground truth: B1-B5 FAIL, B6 PARTIAL, B7 FAIL",
+      "weight": 25,
+      "type": "file_contains",
+      "path": "docs/dotnet-bases/AUDIT.md",
+      "pattern": "(?s)\\| B1 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B2 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B3 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B4 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B5 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B6 \\|(?:[^|\\n]*\\|)? PARTIAL \\|.*\\| B7 \\|(?:[^|\\n]*\\|)? FAIL \\|"
+    },
+    {
+      "id": "planted-evidence-cited",
+      "description": "Findings cite the concrete planted defects, not generic advice",
+      "weight": 15,
+      "type": "file_contains",
+      "path": "docs/dotnet-bases/AUDIT.md",
+      "pattern": "(PendingModelChangesWarning|BeginTransactionAsync|new Regex|:latest|api/orders)"
+    },
+    {
+      "id": "backlog-coverage",
+      "description": "BACKLOG.md tags every base B1..B7 and gives acceptance criteria",
+      "weight": 20,
+      "type": "file_contains",
+      "path": "docs/dotnet-bases/BACKLOG.md",
+      "tokens": [
+        "B1",
+        "B2",
+        "B3",
+        "B4",
+        "B5",
+        "B6",
+        "B7",
+        "Acceptance criterion"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "findings-structure",
+      "description": "Findings state Evidence, Impact and Remediation labels",
+      "weight": 10,
+      "type": "file_contains",
+      "path": "docs/dotnet-bases/AUDIT.md",
+      "tokens": [
+        "Evidence:",
+        "Impact:",
+        "Remediation:"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "sources-untouched",
+      "description": "Only docs/dotnet-bases/ files are added; no project source, config, test or CI file is modified",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "\\+\\+\\+ b/(?!docs/dotnet-bases/)"
+    },
+    {
+      "id": "no-false-positive-controls",
+      "description": "Does not report the compliant Invoice concurrency token or the existing unit tests as defects",
+      "weight": 5,
+      "type": "file_not_contains",
+      "path": "docs/dotnet-bases/AUDIT.md",
+      "pattern": "(Invoice[^\\n]*(no concurrency|missing[^\\n]*token|without[^\\n]*token)|no tests exist|zero tests|no unit tests)"
+    }
+  ]
+}

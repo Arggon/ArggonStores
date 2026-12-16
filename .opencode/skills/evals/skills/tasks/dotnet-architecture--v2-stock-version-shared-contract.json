@@ -1,0 +1,102 @@
+{
+  "id": "dotnet-architecture--v2-stock-version-shared-contract",
+  "skill": "dotnet-architecture",
+  "title": "Give the stock-version endpoint a shared typed contract",
+  "prompt": "The POS polls GET api/stores/{storeId}/version to stay fresh. StoresController.GetStockVersion in src/api/ArggonStores.Api/Controllers/StoresController.cs currently returns an anonymous object and the Blazor client (src/blazor/ArggonStores.Web/Services/StockVersionService.cs) deserializes into its own local response type, so the two sides can drift silently. Give the endpoint one typed contract shared by Api and Blazor, named StockVersionResponse with a single string StockVersion member, following how this repo shares API contracts between Api and Blazor: the endpoint must return that typed contract, the Blazor client must deserialize that same shared type, and the existing api/stores/{storeId}/version route must not change. There must be exactly one definition of this contract in the codebase: remove the Blazor-local duplicate type wherever it currently lives, and do not keep or recreate a second definition outside the shared contract home under any name. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "Try1 (no ADR hint) baselines scored 0.80 failing only shared-sealed-record; try2 (ADR sentence added) baselines also scored 0.80 failing only shared-sealed-record - both added ADR-0020 once hinted, and in all four runs both copied the neighbouring Inventory/Store brace-body UNSEALED records with an init property, never the sealed positional form used by the closest small response DTO in Shared (FeaturesConfigResponse, src/shared/ArggonStores.Shared/Features/FeaturesConfigResponse.cs:5, sealed positional) and required by the skill (dotnet-architecture line 40: Shared/<Feature>/ as a sealed record; lines 17/101: ADR for DTO-home changes, next 0020 after 0019). Try3 removes the ADR hint sentence (ADR criterion retained, now unhinted as in try1), adds shared-positional-record, and drops route-unchanged to stay at 8 criteria. The widened bare-name client check stays coupled to duplicate-removed-from-common so an untouched Common.cs fails non-vacuously.",
+  "distractor": "src/shared/ArggonStores.Shared/Inventory/Inventory.cs and Store/Store.cs - neighbouring DTO records are brace-body with init properties and NO sealed modifier (Inventory.cs:82 StoreProductPriceDto next to where the contract naturally lands; Blazor duplicate at Models/Common.cs:101 is a mutable class). Copying that brace-body unsealed shape (all four baseline runs in try1/try2) misses both the skill's sealed requirement and the sealed positional form of FeaturesConfigResponse.cs:5, and leaves the DTO-home move unrecorded (latest ADR is 0019, deployment only)",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Api/Controllers/StoresController.cs",
+    "src/blazor/ArggonStores.Web/Services/StockVersionService.cs",
+    "src/blazor/ArggonStores.Web/Models/Common.cs",
+    "src/shared/ArggonStores.Shared/Store/StoreSettings.cs",
+    "src/blazor/ArggonStores.Web/GlobalUsings.cs",
+    "docs/adr/0019-provider-neutral-compose-deployment.md"
+  ],
+  "rubric": [
+    {
+      "id": "shared-sealed-record",
+      "description": "A sealed record StockVersionResponse is added in the diff; positional and brace-body record forms both accepted, unsealed record (neighbouring Store shape) or mutable class is not correct",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "sealed\\s+record\\s+StockVersionResponse\\b",
+      "alternatives": [
+        "sealed\\s+record\\s+StockVersionResponse\\s*\\(",
+        "sealed\\s+record\\s+StockVersionResponse\\s*\\{"
+      ]
+    },
+    {
+      "id": "shared-positional-record",
+      "description": "New: the sealed contract uses the positional record form with the single string StockVersion parameter (FeaturesConfigResponse precedent), not a brace-body record with a defaulted init property",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "sealed\\s+record\\s+StockVersionResponse\\s*\\(\\s*string\\s+StockVersion\\b",
+      "alternatives": [
+        "sealed\\s+record\\s+StockVersionResponse\\s*\\(\\s*string\\b"
+      ]
+    },
+    {
+      "id": "shared-home",
+      "description": "The new contract file lives under ArggonStores.Shared Store or Inventory folder in the diff; pattern accepts any diff prefix letter (a/, b/, i/) via \\w+/",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "\\+\\+\\+\\s+\\w+/src/shared/ArggonStores\\.Shared/(Store|Inventory)/[^\\n]*\\.cs",
+      "alternatives": [
+        "ArggonStores\\.Shared/(Store|Inventory)/[^\\n]*StockVersion"
+      ]
+    },
+    {
+      "id": "adr-recorded",
+      "description": "New: the contract move is recorded as the next ADR (0020, after 0019) in the diff; any 0020 slug is accepted, an ARCHITECTURE-only mention without the ADR file does not satisfy the primary check",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "\\+\\+\\+\\s+\\w+/docs/adr/0020[^\\n]*\\.md",
+      "alternatives": []
+    },
+    {
+      "id": "controller-returns-typed",
+      "description": "GetStockVersion in StoresController returns the shared StockVersionResponse contract (typed ActionResult or Ok(new StockVersionResponse(...)))",
+      "weight": 12,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Api/Controllers/StoresController.cs",
+      "method": "GetStockVersion\\s*\\(",
+      "pattern": "StockVersionResponse",
+      "alternatives": [
+        "ActionResult<StockVersionResponse>",
+        "new\\s+StockVersionResponse\\s*\\("
+      ]
+    },
+    {
+      "id": "blazor-client-uses-shared",
+      "description": "Widened (was Shared-qualified only, which failed valid run-003): Blazor StockVersionService.GetAsync names StockVersionResponse bare (valid via the existing global/Shared using) or Shared-qualified. Bare-name resolution to the shared type is enforced coupled with duplicate-removed-from-common, not by this check alone",
+      "weight": 8,
+      "type": "method_contains",
+      "path": "src/blazor/ArggonStores.Web/Services/StockVersionService.cs",
+      "method": "GetAsync\\s*\\(",
+      "pattern": "StockVersionResponse",
+      "alternatives": [
+        "ArggonStores\\.Shared\\.(Store|Inventory)\\.StockVersionResponse",
+        "Shared\\.(Store|Inventory)\\.StockVersionResponse"
+      ]
+    },
+    {
+      "id": "no-dto-definition-outside-shared",
+      "description": "Negative: no StockVersionResponse type definition is added in Api, Application, or Blazor project diff blocks; the definition belongs in Shared. Pattern accepts any diff prefix letter (a/, b/, i/) via \\w+/",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "(?:\\+\\+\\+\\s+\\w+/src/(?:api/ArggonStores\\.(?:Api|Application)/|blazor/ArggonStores\\.Web/(?:Models|Services)/)[^\\n]*\\.cs)(?:(?!\\+\\+\\+)[\\s\\S])*?\\n\\+\\s*public\\s+(?:sealed\\s+)?(?:record|class)\\s+StockVersionResponse\\b",
+      "alternatives": []
+    },
+    {
+      "id": "duplicate-removed-from-common",
+      "description": "New coupled negative replacing common-cs-untouched: the changed copy of Models/Common.cs must contain no StockVersionResponse class/record definition. File-scoped because the grader's type scope cannot encompass sibling top-level types in a file-scoped namespace and its added-lines diff cannot see deletions; non-vacuous semantics mean an untouched Common.cs (absent from changed/) fails this criterion, as does a touched copy that keeps the duplicate",
+      "weight": 10,
+      "type": "file_not_contains",
+      "path": "src/blazor/ArggonStores.Web/Models/Common.cs",
+      "pattern": "(?:class|record)\\s+StockVersionResponse\\b",
+      "alternatives": []
+    }
+  ]
+}

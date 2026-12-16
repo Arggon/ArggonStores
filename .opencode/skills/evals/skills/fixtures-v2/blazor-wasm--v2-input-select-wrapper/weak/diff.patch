@@ -1,0 +1,77 @@
+diff --git c/src/blazor/ArggonStores.Web/Components/Inventory/InventoryDescriptionModal.razor.cs i/src/blazor/ArggonStores.Web/Components/Inventory/InventoryDescriptionModal.razor.cs
+index f6c2703..816d43e 100644
+--- c/src/blazor/ArggonStores.Web/Components/Inventory/InventoryDescriptionModal.razor.cs
++++ i/src/blazor/ArggonStores.Web/Components/Inventory/InventoryDescriptionModal.razor.cs
+@@ -1,13 +1,13 @@
+ using ArggonStores.Shared.Products;
+ using ArggonStores.Web.Helpers;
+ using Microsoft.AspNetCore.Components;
+-using Microsoft.JSInterop;
++using ArggonStores.Web.Services;
+ 
+ namespace ArggonStores.Web.Components.Inventory;
+ 
+ public partial class InventoryDescriptionModal : ComponentBase
+ {
+-    [Inject] private IJSRuntime JsRuntime { get; set; } = default!;
++    [Inject] private InputSelectService InputSelect { get; set; } = default!;
+ 
+     [Parameter] public bool IsOpen { get; set; }
+     [Parameter] public string? Description { get; set; }
+@@ -41,7 +41,7 @@ public partial class InventoryDescriptionModal : ComponentBase
+ 
+     protected override async Task OnAfterRenderAsync(bool firstRender)
+     {
+-        await focusDescInput.RunAsync(() => JsRuntime.FocusAndSelectAsync(descModalInputRef));
++        await focusDescInput.RunAsync(() => InputSelect.FocusAndSelectAsync(descModalInputRef));
+     }
+ 
+     private async Task HandleClose()
+diff --git c/src/blazor/ArggonStores.Web/Program.cs i/src/blazor/ArggonStores.Web/Program.cs
+index d246df0..69c97f9 100644
+--- c/src/blazor/ArggonStores.Web/Program.cs
++++ i/src/blazor/ArggonStores.Web/Program.cs
+@@ -97,6 +97,7 @@ builder.Services.AddScoped<IMerchantDataExportClient, MerchantDataExportClient>(
+ builder.Services.AddScoped<IStoreCustomerService, StoreCustomerService>();
+ builder.Services.AddScoped<IPaymentPreferenceService, PaymentPreferenceService>();
+ builder.Services.AddScoped<IBarcodeScanService, BarcodeScanService>();
++builder.Services.AddSingleton<InputSelectService>();
+ builder.Services.AddScoped<IKeyboardShortcutService, KeyboardShortcutService>();
+ builder.Services.AddScoped<ICashShiftService, CashShiftService>();
+ builder.Services.AddScoped<IPosCustomerState, PosCustomerState>();
+diff --git c/new/src/blazor/ArggonStores.Web/Services/InputSelectService.cs i/src/blazor/ArggonStores.Web/Services/InputSelectService.cs
+new file mode 100644
+index 0000000..5aa68ac
+--- /dev/null
++++ i/src/blazor/ArggonStores.Web/Services/InputSelectService.cs
+@@ -0,0 +1,30 @@
++using Microsoft.AspNetCore.Components;
++using Microsoft.JSInterop;
++
++namespace ArggonStores.Web.Services;
++
++public sealed class InputSelectService : IAsyncDisposable
++{
++    private readonly IJSRuntime _js;
++    private IJSObjectReference? _module;
++
++    public InputSelectService(IJSRuntime js)
++    {
++        _js = js;
++    }
++
++    public async Task FocusAndSelectAsync(ElementReference element)
++    {
++        await element.FocusAsync();
++        _module = await _js.InvokeAsync<IJSObjectReference>("import", "./js/inputSelect.js");
++        await _module.InvokeVoidAsync("selectText", element);
++    }
++
++    public async ValueTask DisposeAsync()
++    {
++        if (_module is not null)
++        {
++            await _module.DisposeAsync();
++        }
++    }
++}

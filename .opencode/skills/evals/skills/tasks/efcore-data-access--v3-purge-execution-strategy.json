@@ -1,0 +1,125 @@
+{
+  "id": "efcore-data-access--v3-purge-execution-strategy",
+  "skill": "efcore-data-access",
+  "title": "RefreshStoreCredentialsAsync: strategy-wrapped transaction with exactly-once MercadoPago exchange (v3 rewrite 2)",
+  "prompt": "MercadoPago credential refresh crashes before it starts on the production DbContext: RefreshStoreCredentialsAsync in src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs opens a manual transaction directly on PosDbContext, which is registered with Npgsql retry-on-failure (see src/api/ArggonStores.Infrastructure/Extensions/ServiceCollectionExtensions.cs), under which a manually begun transaction outside EF's execution-strategy machinery is rejected at runtime. Rework that method so its database unit of work (the FOR UPDATE lock read of StoreSettings, the credential update, save and commit) runs replayably through the execution-strategy machinery the codebase already uses for transactional work (see UnitOfWork in src/api/ArggonStores.Infrastructure/Repositories/UnitOfWork.cs), while preserving three behaviours the current code has today. First, the row lock: the SELECT ... FOR UPDATE read stays inside the transaction on every attempt, so concurrent refreshes for the same store still serialise and never exchange the same refresh token twice across processes. Second, exactly one exchange: the MercadoPago refresh-token exchange is a one-time operation \u2014 the presented refresh token is consumed by the call \u2014 so if the database save/commit fails transiently and the strategy replays the unit, the exchange must not be repeated with the already-consumed token (a second call would fail as invalid grant and wrongly force the seller to re-authorize); obtain the new credential at most once per RefreshStoreCredentialsAsync invocation and reuse it across replays. Third, the tenant scope: the RunAs(storeId, ...) scope must cover every database attempt. Preserve the current outcome mapping exactly: store not linked / no refresh token returns Refreshed:false with RequiresReAuthorization:false; an undecryptable stored token returns RequiresReAuthorization:true with the existing Spanish error; a MercadoPago 400/invalid-grant failure returns RequiresReAuthorization:true, other exchange failures keep their current mapping; an empty credential returns RequiresReAuthorization:true with the existing message; success saves the rotated (possibly unchanged) refresh token and returns Refreshed:true. Keep the method signature and the private RefreshAsync/protector calls unchanged in shape, and do not use IgnoreQueryFilters. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "REWRITE 2 (final attempt). Try1 (purge strategy): baseline 1.00/1.00, wrapping all six methods including Mint's missing transaction. Rewrite 1 (migration+suppression removal): baseline 1.00/1.00, scaffolding AddStoreSettingsReceiptFooter unaided. This rewrite returns to the execution-strategy territory with the one method where the textbook whole-unit replay is behaviourally wrong: RefreshStoreCredentialsAsync exchanges a one-time refresh token with MercadoPago inside its transaction today (MercadoPagoOAuthService.cs:264 manual BeginTransactionAsync; RefreshAsync call at :294). Skill anchors: :48 manual transactions outside CreateExecutionStrategy throw under EnableRetryOnFailure (:69 registration); the :113-119 before/after pattern wraps SaveSaleAsync \u2014 pure database work \u2014 inside the strategy, so a skill-less whole-unit wrap replays the external exchange on transient commit failure and converts a successful rotation into a spurious invalid_grant/re-authorization. The repo convention unreachable from the nearest pattern is the UnitOfWork.cs:23 shape plus captured-result reuse: the credential is obtained once (guarded by a captured null check declared outside the strategy delegate) while the lock read, update, save and commit replay per attempt. Helper audit: (a) strategy-variable and inline-chain shapes both match (token-based, order-based patterns only); the two-phase shape (exchange fully before the strategy, no lock during exchange) is excluded behaviourally by the prompt's lock outcome and the lock-sequence criterion \u2014 choice (b): the prompt constrains the lock to span every attempt as today, so exchange-before-transaction cannot satisfy it. Baseline failure mode measured in try1 purge runs: wrap-whole-body unguarded (6/6 sites) \u2014 here that shape fails both exactly-once criteria while passing the wrap/lock/mapping guards.",
+  "distractor": "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs:264 \u2014 RefreshStoreCredentialsAsync begins a manual transaction on the retry-configured context and calls the MercadoPago RefreshAsync exchange (:294) inside it; wrapping that body verbatim in CreateExecutionStrategy (the UnitOfWork.cs:23 pattern applied mechanically) replays the one-time token exchange on every retry, violating the exactly-once outcome the current lock-protected flow provides",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
+    "src/api/ArggonStores.Infrastructure/Extensions/ServiceCollectionExtensions.cs",
+    "src/api/ArggonStores.Infrastructure/Repositories/UnitOfWork.cs",
+    "src/api/ArggonStores.Domain/Entities/StoreSettings.cs"
+  ],
+  "rubric": [
+    {
+      "id": "strategy-tx-wrap",
+      "description": "RefreshStoreCredentialsAsync runs its database work through CreateExecutionStrategy with a BeginTransactionAsync inside the strategy (variable or inline chain both match).",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
+      "method": "^\\s*public\\s+.*RefreshStoreCredentialsAsync\\s*\\(",
+      "pattern": "(?s)(?=.*CreateExecutionStrategy)(?=.*BeginTransactionAsync\\s*\\()",
+      "alternatives": [
+        "(?s)CreateExecutionStrategy[\\s\\S]{0,800}?BeginTransactionAsync",
+        "(?s)(?=.*ExecuteInTransactionAsync)(?=.*BeginTransactionAsync)",
+        "(?s)ExecuteInTransactionAsync\\s*\\([\\s\\S]{0,4000}?FOR UPDATE"
+      ]
+    },
+    {
+      "id": "exchange-once-guard",
+      "description": "The MercadoPago exchange is guarded by a captured-credential null check before the RefreshAsync call (replays reuse the obtained credential instead of exchanging again).",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
+      "method": "^\\s*public\\s+.*RefreshStoreCredentialsAsync\\s*\\(",
+      "pattern": "(?s)(?:credential|exchanged|tokenResult|oauthResult)\\s+is\\s+null[\\s\\S]{0,1500}?RefreshAsync\\s*\\(",
+      "alternatives": [
+        "(?s)(?:credential|exchanged|tokenResult)\\s*==\\s*null[\\s\\S]{0,1500}?RefreshAsync\\s*\\(",
+        "(?s)if\\s*\\([^)]*credential[^)]*\\)[\\s\\S]{0,1500}?RefreshAsync\\s*\\("
+      ]
+    },
+    {
+      "id": "credential-captured-before-strategy",
+      "description": "The captured credential variable is declared before the execution strategy is created/executed (so replays share it); declaring it inside the delegate does not match.",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
+      "method": "^\\s*public\\s+.*RefreshStoreCredentialsAsync\\s*\\(",
+      "pattern": "(?s)(?:OAuthTokenResult\\?|var credential|credential\\s*=\\s*null)[\\s\\S]{0,2000}?CreateExecutionStrategy",
+      "alternatives": [
+        "(?s)credential[\\s\\S]{0,800}?CreateExecutionStrategy[\\s\\S]{0,4000}?RefreshAsync",
+        "(?s)(?:OAuthTokenResult|credential)[^\\n]{0,200}\\n[^\\n]{0,200}CreateExecutionStrategy",
+        "(?s)(?:OAuthTokenResult\\?|var credential|credential\\s*=\\s*null)[\\s\\S]{0,2000}?ExecuteInTransactionAsync",
+        "(?s)credential[\\s\\S]{0,800}?ExecuteInTransactionAsync[\\s\\S]{0,6000}?RefreshAsync"
+      ]
+    },
+    {
+      "id": "forupdate-lock-per-attempt",
+      "description": "The FOR UPDATE lock read stays inside the strategy-wrapped transaction (strategy, then BeginTransactionAsync, then FOR UPDATE in sequence).",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
+      "method": "^\\s*public\\s+.*RefreshStoreCredentialsAsync\\s*\\(",
+      "pattern": "(?s)CreateExecutionStrategy[\\s\\S]{0,800}?BeginTransactionAsync[\\s\\S]{0,1500}?FOR UPDATE",
+      "alternatives": [
+        "(?s)(?=.*CreateExecutionStrategy)(?=.*BeginTransactionAsync\\s*\\()(?=.*FOR UPDATE)",
+        "(?s)ExecuteInTransactionAsync[\\s\\S]{0,2500}?FOR UPDATE"
+      ]
+    },
+    {
+      "id": "tenant-scope-covers-strategy",
+      "description": "RunAs(storeId, ...) opens before the execution strategy so every replay attempt runs inside the tenant scope.",
+      "weight": 10,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
+      "method": "^\\s*public\\s+.*RefreshStoreCredentialsAsync\\s*\\(",
+      "pattern": "(?s)RunAs\\(\\s*storeId[\\s\\S]{0,800}?CreateExecutionStrategy",
+      "alternatives": [
+        "(?s)RunAs\\(\\s*storeId[\\s\\S]{0,2000}?ExecuteAsync",
+        "(?s)RunAs\\(\\s*storeId[\\s\\S]{0,2000}?ExecuteInTransactionAsync",
+        "(?s)ExecuteInTransactionAsync[\\s\\S]{0,2000}?RunAs\\(\\s*storeId"
+      ]
+    },
+    {
+      "id": "outcome-mapping-preserved",
+      "description": "The RequiresReAuthorization outcome mapping survives, including the InvalidGrant branch (method-scoped guard).",
+      "weight": 15,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
+      "method": "^\\s*public\\s+.*RefreshStoreCredentialsAsync\\s*\\(",
+      "pattern": "(?s)(?=.*RequiresReAuthorization\\s*:\\s*true)(?=.*InvalidGrant)",
+      "alternatives": [
+        "(?s)(?=.*RequiresReAuthorization)(?=.*No se pudo descifrar)"
+      ]
+    },
+    {
+      "id": "persist-sequence-kept",
+      "description": "Decrypt, exchange, save and commit remain in that order in the method (sequence-scoped guard).",
+      "weight": 10,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
+      "method": "^\\s*public\\s+.*RefreshStoreCredentialsAsync\\s*\\(",
+      "pattern": "(?s)DecryptAsync[\\s\\S]{0,2500}?RefreshAsync[\\s\\S]{0,4000}?SaveChangesAsync[\\s\\S]{0,800}?CommitAsync",
+      "alternatives": [
+        "(?s)(?=.*DecryptAsync)(?=.*RefreshAsync)(?=.*SaveChangesAsync)(?=.*CommitAsync)",
+        "(?s)ExecuteInTransactionAsync[\\s\\S]{0,6000}?DecryptAsync[\\s\\S]{0,2500}?RefreshAsync[\\s\\S]{0,6000}?SaveChangesAsync"
+      ]
+    },
+    {
+      "id": "no-ignore-query-filters",
+      "description": "MercadoPagoOAuthService type contains no IgnoreQueryFilters (negative).",
+      "weight": 5,
+      "type": "type_not_contains",
+      "path": "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
+      "type_pattern": "class\\s+MercadoPagoOAuthService\\b",
+      "pattern": "IgnoreQueryFilters\\s*\\(",
+      "alternatives": [
+        "IgnoreQueryFilters\\s*<"
+      ]
+    }
+  ],
+  "rubric_correction": "Option A rescue, before fresh runs (2026-12-16): verified src/api/ArggonStores.Infrastructure/Repositories/UnitOfWork.cs:21-30 ExecuteInTransactionAsync wraps _context.Database.CreateExecutionStrategy() (line 23) via strategy.ExecuteAsync (line 24) with BeginTransactionAsync inside (line 26) and CommitAsync after operation (line 28), so it is equivalent to an inline CreateExecutionStrategy wrap for the MercadoPago refresh shape. Amended only strategy-tx-wrap, credential-captured-before-strategy, forupdate-lock-per-attempt, tenant-scope-covers-strategy, persist-sequence-kept to also accept ExecuteInTransactionAsync with credential captured+guarded before the wrap, FOR UPDATE and RunAs inside the wrap, and Decrypt->Refresh->SaveChanges sequence kept (commit in helper). Weights, count, negative criteria and prompt unchanged. V3 run-003/run-004 are provenance only, not gate evidence under this corrected rubric."
+}

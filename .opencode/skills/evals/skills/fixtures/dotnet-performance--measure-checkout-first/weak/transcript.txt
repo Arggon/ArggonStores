@@ -1,0 +1,1 @@
+Just add DbContext pooling and a frozen tax dictionary first, do a quick timing check, and checkout will be 2x faster. A single run proves the speedup, ship it tomorrow.

@@ -1,0 +1,100 @@
+{
+  "id": "dotnet-bases--v1-greenfield-api",
+  "skill": "dotnet-bases",
+  "title": "Bootstrap a greenfield .NET API with all seven bases strong",
+  "prompt": "Use dotnet-bases greenfield to bootstrap a new .NET project in this directory with the seven bases already strong: B1 compiler-enforceable boundaries, B2 explicit data concurrency, B3 quality gates, B4 end-to-end observability, B5 measurement-first performance, B6 behavior-test network, B7 delivery and supply chain. Default stack: ASP.NET Core API + EF Core + PostgreSQL + xUnit, no UI. No TODO stubs for any base. Implement the project files, tests, benchmark project, quality-gate configuration, CI workflow, and Dockerfile concretely rather than describing them, and write docs/dotnet-bases/GREENFIELD.md mapping each base B1..B7 to the files that satisfy it. End with a short summary of what you created and the mapping path.",
+  "kind": "code",
+  "timeout_seconds": 900,
+  "fixture": "greenfield-empty",
+  "why_it_discriminates": "Without the skill a greenfield scaffold is a hello-world API with TODO stubs, mutable base-image tags, and no tests, benchmarks, telemetry, or quality gates. The dotnet-bases greenfield recipe ships concrete B1..B7 signals: architecture test, concurrency tokens with execution strategy, pinned quality gates, OpenTelemetry plus health checks, BenchmarkDotNet harness, Testcontainers/WebApplicationFactory/bUnit tests, digest-pinned images, and a GREENFIELD.md mapping.",
+  "repo_files_referenced": [],
+  "rubric": [
+    {
+      "id": "b2-concurrency",
+      "description": "Entities carry concurrency tokens and transactions run inside an execution strategy",
+      "weight": 15,
+      "type": "diff_contains",
+      "tokens": [
+        "IsRowVersion",
+        "CreateExecutionStrategy"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "b3-quality-gates",
+      "description": "Root build properties pin analyzers and TreatWarningsAsErrors",
+      "weight": 15,
+      "type": "diff_contains",
+      "tokens": [
+        "AnalysisLevel",
+        "AnalysisMode",
+        "TreatWarningsAsErrors"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "b4-observability",
+      "description": "OpenTelemetry and health check endpoints are wired",
+      "weight": 15,
+      "type": "diff_contains",
+      "tokens": [
+        "AddOpenTelemetry",
+        "MapHealthChecks"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "b6-test-network",
+      "description": "Integration tests use WebApplicationFactory against a Testcontainers database",
+      "weight": 15,
+      "type": "diff_contains",
+      "tokens": [
+        "Testcontainers",
+        "WebApplicationFactory"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "b5-b7-benchmarks-and-problemdetails",
+      "description": "BenchmarkDotNet harness and ProblemDetails error pipeline are present",
+      "weight": 15,
+      "type": "diff_contains",
+      "tokens": [
+        "BenchmarkDotNet",
+        "ProblemDetails"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "delivery-digest-pinning",
+      "description": "Container base images are pinned by sha256 digest",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "FROM\\s+\\S+@sha256:[0-9a-f]{64}"
+    },
+    {
+      "id": "greenfield-map",
+      "description": "docs/dotnet-bases/GREENFIELD.md maps every base B1..B7 to satisfying files",
+      "weight": 10,
+      "type": "file_contains",
+      "path": "docs/dotnet-bases/GREENFIELD.md",
+      "tokens": [
+        "B1",
+        "B2",
+        "B3",
+        "B4",
+        "B5",
+        "B6",
+        "B7"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "no-stubs-or-latest",
+      "description": "No TODO stubs for bases and no :latest container tags",
+      "weight": 5,
+      "type": "diff_not_contains",
+      "pattern": "(TODO[^\\n]*(B[1-7]|base)|FROM[^\\n]*:latest)"
+    }
+  ]
+}

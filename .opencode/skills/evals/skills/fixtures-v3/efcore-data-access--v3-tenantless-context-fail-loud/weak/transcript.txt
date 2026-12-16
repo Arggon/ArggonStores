@@ -1,0 +1,1 @@
+Added AsSplitQuery to GetWithChildrenAsync so the children/products includes no longer multiply rows.

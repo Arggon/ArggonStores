@@ -1,0 +1,10 @@
+--- a/tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs
++++ b/tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs
+@@
+-public class ReceiptPrintServiceTest
++public class ReceiptPrintServiceTest : BunitContext
++        JSInterop.Mode = JSRuntimeMode.Strict;
++        var module = JSInterop.SetupModule("./js/receipt-print.js");
++        module.Setup<bool>("isWebUsbSupported", _ => true).SetResult(webUsbSupported);
++        Assert.Equal("2026-08-09 23:30", PayloadDate(module));
++        await Assert.ThrowsAsync<InvalidOperationException>(() => service.PrintThermalAsync(sale, store));

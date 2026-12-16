@@ -1,0 +1,31 @@
+diff --git a/src/api/ArggonStores.Api/Controllers/CategoriesController.cs b/src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+index cb4e110..ed684f5 100644
+--- a/src/api/ArggonStores.Api/Controllers/CategoriesController.cs
++++ b/src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+@@ -50,6 +50,26 @@ public class CategoriesController : ControllerBase
+         }
+     }
+ 
++    [HttpPost("{parentId:guid}/subcategories")]
++    [Authorize(Roles = "Manager")]
++    public async Task<ActionResult<CategoryListDto>> CreateSubcategory(Guid parentId, [FromBody] CreateCategoryRequest request, [FromQuery] Guid storeId)
++    {
++        try
++        {
++            var created = await _categoryService.CreateAsync(new CreateCategoryRequest { Name = request.Name, ParentCategoryId = parentId }, storeId, HttpContext.RequestAborted);
++            return Ok(created);
++        }
++        catch (CategoryOperationException ex)
++        {
++            return BadRequest(ex.Message);
++        }
++        catch (Exception ex)
++        {
++            _logger.LogError(ex, "Error creating subcategory");
++            return StatusCode(StatusCodes.Status500InternalServerError);
++        }
++    }
++
+     [HttpGet("{id:guid}")]
+     public async Task<ActionResult<CategoryListDto>> GetCategoryById(Guid id)
+     {

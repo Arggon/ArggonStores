@@ -1,0 +1,18 @@
+{
+  "dotnet-testing--v3-receipt-print-strict-jsinterop/good": {
+    "task_id": "dotnet-testing--v3-receipt-print-strict-jsinterop",
+    "arm": "fixture-good"
+  },
+  "dotnet-testing--v3-receipt-print-strict-jsinterop/weak": {
+    "task_id": "dotnet-testing--v3-receipt-print-strict-jsinterop",
+    "arm": "fixture-weak"
+  },
+  "dotnet-testing--v3-factory-cache-partition-contract/good": {
+    "task_id": "dotnet-testing--v3-factory-cache-partition-contract",
+    "arm": "fixture-good"
+  },
+  "dotnet-testing--v3-factory-cache-partition-contract/weak": {
+    "task_id": "dotnet-testing--v3-factory-cache-partition-contract",
+    "arm": "fixture-weak"
+  }
+}

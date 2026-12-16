@@ -1,0 +1,1 @@
+Added a rounding test to MoneyTests. Test run exited 0.

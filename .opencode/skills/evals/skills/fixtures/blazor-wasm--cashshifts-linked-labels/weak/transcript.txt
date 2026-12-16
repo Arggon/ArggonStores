@@ -1,0 +1,1 @@
+Improved the CashShifts filter inputs with titles and a rendermode.

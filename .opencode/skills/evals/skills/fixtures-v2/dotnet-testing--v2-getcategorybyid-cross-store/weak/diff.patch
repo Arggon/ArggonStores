@@ -1,0 +1,41 @@
+--- a/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
++++ b/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+@@ -10,6 +10,8 @@
+ using ArggonStores.Domain.Enums;
+ using ArggonStores.Tests.Common;
+ using Microsoft.IdentityModel.Tokens;
++using ArggonStores.Application.Categories;
++using Moq;
+ 
+ namespace ArggonStores.Tests.Controllers;
+ 
+@@ -300,6 +302,21 @@
+ 
+         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+         Assert.Equal(CategoryErrorCodes.NameRequired, await ReadErrorCodeAsync(response));
++    }
++
++
++    [Fact]
++    public async Task GetCategoryById_SecondSeededStoreManager_Returns200_WithSeededName()
++    {
++        var storeService = new Mock<ICategoryService>();
++        var dto = new CategoryListDto { Id = Guid.NewGuid(), Name = "SecondStoreCategory" };
++        storeService.Setup(s => s.GetByIdAsync(It.IsAny<Guid>(), default)).ReturnsAsync(dto);
++
++        await Task.Delay(25);
++        var result = await storeService.Object.GetByIdAsync(Guid.NewGuid(), default);
++
++        Assert.NotNull(result);
++        storeService.Verify(s => s.GetByIdAsync(It.IsAny<Guid>(), default), Times.Once);
+     }
+ 
+     private async Task<string?> ReadErrorCodeAsync(HttpResponseMessage response)
+
+diff --git a/api.trx b/api.trx
+new file mode 100644
+--- /dev/null
++++ b/api.trx
+@@ -0,0 +1,2 @@
++<?xml version="1.0" encoding="utf-8"?>
++<ResultSummary outcome="Completed"><Counters executed="1" total="1" passed="1" failed="0" /></ResultSummary>

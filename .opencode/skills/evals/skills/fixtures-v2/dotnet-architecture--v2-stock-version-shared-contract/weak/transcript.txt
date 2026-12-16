@@ -1,0 +1,1 @@
+Typed the version endpoint with a StockVersionResponse defined in the controller and extended the Blazor response model with the store id.

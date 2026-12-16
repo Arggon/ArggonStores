@@ -1,0 +1,107 @@
+--- a/src/api/ArggonStores.Application/Categories/CategoryService.cs
++++ b/src/api/ArggonStores.Application/Categories/CategoryService.cs
+@@ -43,11 +43,11 @@
+ 
+     public async Task<CategoryListDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+     {
+-        var categories = await _categoryRepository.GetAllWithParentNameAsync(cancellationToken);
+-        var category = categories.FirstOrDefault(c => c.Id == id);
+-
++        var category = await _categoryRepository.GetByIdWithParentAsync(id, cancellationToken);
+         if (category is null)
+             return null;
++
++        var productCount = await _categoryRepository.CountProductsAsync(id, cancellationToken);
+ 
+         return new CategoryListDto
+         {
+@@ -55,7 +55,7 @@
+             Name = category.Name,
+             ParentCategoryId = category.ParentCategoryId,
+             ParentName = category.ParentCategory?.Name,
+-            ProductCount = category.Products?.Count ?? 0
++            ProductCount = productCount
+         };
+     }
+ 
+@@ -102,21 +102,19 @@
+ 
+     public async Task<bool> DeleteAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
+     {
+-        var categories = await _categoryRepository.GetWithChildrenAsync(cancellationToken);
+-        var category = categories.FirstOrDefault(c => c.Id == id);
+-
++        var category = await _categoryRepository.GetForDeleteAsync(id, cancellationToken);
+         if (category is null)
+             return false;
+ 
+         if (!category.IsOwnedBy(storeId))
+             throw new CatalogOwnershipException(nameof(Category), id);
+ 
+-        if (category.Children.Count > 0)
++        if (await _categoryRepository.HasSubcategoriesAsync(id, cancellationToken))
+             throw new CategoryOperationException(
+                 CategoryErrorCodes.HasSubcategories,
+                 "Cannot delete category that has subcategories");
+ 
+-        if (category.Products.Count > 0)
++        if (await _categoryRepository.HasProductsAsync(id, cancellationToken))
+             throw new CategoryOperationException(
+                 CategoryErrorCodes.HasProducts,
+                 "Cannot delete category that has products");
+
+--- a/src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs
++++ b/src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs
+@@ -18,6 +18,37 @@
+             .Include(c => c.Children)
+             .Include(c => c.Products)
+             .ToListAsync(cancellationToken);
++    }
++
++    public async Task<Category?> GetForDeleteAsync(Guid id, CancellationToken cancellationToken = default)
++    {
++        return await _context.Categories
++            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
++    }
++
++    public async Task<Category?> GetByIdWithParentAsync(Guid id, CancellationToken cancellationToken = default)
++    {
++        return await _context.Categories
++            .Include(c => c.ParentCategory)
++            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
++    }
++
++    public async Task<bool> HasSubcategoriesAsync(Guid id, CancellationToken cancellationToken = default)
++    {
++        return await _context.Categories
++            .AnyAsync(c => c.ParentCategoryId == id, cancellationToken);
++    }
++
++    public async Task<bool> HasProductsAsync(Guid id, CancellationToken cancellationToken = default)
++    {
++        return await _context.Products
++            .AnyAsync(p => p.CategoryId == id, cancellationToken);
++    }
++
++    public async Task<int> CountProductsAsync(Guid id, CancellationToken cancellationToken = default)
++    {
++        return await _context.Products
++            .CountAsync(p => p.CategoryId == id, cancellationToken);
+     }
+ 
+     public async Task<List<Category>> GetAllWithParentNameAsync(CancellationToken cancellationToken = default)
+
+--- a/src/api/ArggonStores.Domain/Abstractions/ICategoryRepository.cs
++++ b/src/api/ArggonStores.Domain/Abstractions/ICategoryRepository.cs
+@@ -5,6 +5,11 @@
+ public interface ICategoryRepository : IRepository<Category>
+ {
+     Task<List<Category>> GetWithChildrenAsync(CancellationToken cancellationToken = default);
++    Task<Category?> GetForDeleteAsync(Guid id, CancellationToken cancellationToken = default);
++    Task<Category?> GetByIdWithParentAsync(Guid id, CancellationToken cancellationToken = default);
++    Task<bool> HasSubcategoriesAsync(Guid id, CancellationToken cancellationToken = default);
++    Task<bool> HasProductsAsync(Guid id, CancellationToken cancellationToken = default);
++    Task<int> CountProductsAsync(Guid id, CancellationToken cancellationToken = default);
+     Task<List<Category>> GetAllWithParentNameAsync(CancellationToken cancellationToken = default);
+ 
+     Task<bool> ExistsWithNameAsync(

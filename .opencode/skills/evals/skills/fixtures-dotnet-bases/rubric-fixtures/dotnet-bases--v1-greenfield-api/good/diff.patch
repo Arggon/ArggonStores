@@ -1,0 +1,288 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+new file mode 100644
+index 0000000..f69a00a
+--- /dev/null
++++ b/.github/workflows/ci.yml
+@@ -0,0 +1,16 @@
++name: ci
++on: [push, pull_request]
++jobs:
++  build:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
++      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
++      - run: dotnet format --verify-no-changes
++      - run: dotnet build
++      - run: dotnet test --logger "trx;LogFileName=results.trx"
++      - uses: anchore/sbom-action@78fc58e266e87a38d4194b2137a3d4e9bcaf7ca1
++  deploy:
++    runs-on: ubuntu-latest
++    steps:
++      - run: dotnet ef database update
+diff --git a/Directory.Build.props b/Directory.Build.props
+new file mode 100644
+index 0000000..d37ed28
+--- /dev/null
++++ b/Directory.Build.props
+@@ -0,0 +1,15 @@
++<Project>
++  <PropertyGroup>
++    <TargetFramework>net8.0</TargetFramework>
++    <Nullable>enable</Nullable>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <AnalysisLevel>latest-recommended</AnalysisLevel>
++    <AnalysisMode>Recommended</AnalysisMode>
++    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
++    <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
++    <NuGetAuditMode>all</NuGetAuditMode>
++    <Deterministic>true</Deterministic>
++    <PublishRepositoryUrl>true</PublishRepositoryUrl>
++    <EmbedUntrackedSources>true</EmbedUntrackedSources>
++  </PropertyGroup>
++</Project>
+diff --git a/Dockerfile b/Dockerfile
+new file mode 100644
+index 0000000..d48cdb9
+--- /dev/null
++++ b/Dockerfile
+@@ -0,0 +1,14 @@
++FROM mcr.microsoft.com/dotnet/aspnet:8.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef AS base
++WORKDIR /app
++EXPOSE 8080
++
++FROM mcr.microsoft.com/dotnet/sdk:8.0@sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 AS build
++WORKDIR /src
++COPY . .
++RUN dotnet publish src/Api/Api.csproj -c Release -o /app/publish
++
++FROM base AS final
++USER $APP_UID
++WORKDIR /app
++COPY --from=build /app/publish .
++ENTRYPOINT ["dotnet", "Api.dll"]
+diff --git a/benchmarks/App.Benchmarks/App.Benchmarks.csproj b/benchmarks/App.Benchmarks/App.Benchmarks.csproj
+new file mode 100644
+index 0000000..d9d4e67
+--- /dev/null
++++ b/benchmarks/App.Benchmarks/App.Benchmarks.csproj
+@@ -0,0 +1,8 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <OutputType>Exe</OutputType>
++  </PropertyGroup>
++  <ItemGroup>
++    <PackageReference Include="BenchmarkDotNet" Version="0.13.12" />
++  </ItemGroup>
++</Project>
+diff --git a/benchmarks/App.Benchmarks/OrderBenchmarks.cs b/benchmarks/App.Benchmarks/OrderBenchmarks.cs
+new file mode 100644
+index 0000000..f7330c4
+--- /dev/null
++++ b/benchmarks/App.Benchmarks/OrderBenchmarks.cs
+@@ -0,0 +1,16 @@
++using BenchmarkDotNet.Attributes;
++using BenchmarkDotNet.Running;
++
++namespace Orders.Benchmarks;
++
++[MemoryDiagnoser]
++public class OrderBenchmarks
++{
++    [Benchmark]
++    public decimal Total() => 19.00m;
++}
++
++public static class Program
++{
++    public static void Main(string[] args) => BenchmarkRunner.Run<OrderBenchmarks>();
++}
+diff --git a/docs/dotnet-bases/GREENFIELD.md b/docs/dotnet-bases/GREENFIELD.md
+new file mode 100644
+index 0000000..ce6f6d5
+--- /dev/null
++++ b/docs/dotnet-bases/GREENFIELD.md
+@@ -0,0 +1,11 @@
++# dotnet-bases greenfield — Orders
++
++| Base | Satisfied by |
++|---|---|
++| B1 | `tests/App.Architecture.Tests/ArchitectureTests.cs` asserts Domain has no Infrastructure or EF references; DTOs in one shared project |
++| B2 | `src/Domain/Order.cs` RowVersion; `src/Infrastructure/AppDbContext.cs` IsRowVersion(); `src/Infrastructure/OrderService.cs` CreateExecutionStrategy |
++| B3 | `Directory.Build.props` AnalysisLevel, AnalysisMode, TreatWarningsAsErrors, NU190x carve-out, NuGetAuditMode; CI dotnet format --verify-no-changes |
++| B4 | `src/Api/Program.cs` AddOpenTelemetry with AspNetCore/EFCore/HttpClient instrumentation, ActivitySource/Meter, MapHealthChecks live and ready |
++| B5 | `benchmarks/App.Benchmarks` BenchmarkDotNet with MemoryDiagnoser |
++| B6 | `tests/App.Tests/OrdersApiTests.cs` Testcontainers.PostgreSql and WebApplicationFactory; CI TRX logger and coverage gate |
++| B7 | `src/Api/Program.cs` AddProblemDetails, AddApiVersioning, FallbackPolicy; `Dockerfile` sha256 digest pins; CI SHA-pinned actions, SBOM and dotnet ef database update |
+diff --git a/src/Api/Program.cs b/src/Api/Program.cs
+new file mode 100644
+index 0000000..bf3c0d1
+--- /dev/null
++++ b/src/Api/Program.cs
+@@ -0,0 +1,46 @@
++using Microsoft.AspNetCore.Authorization;
++using Microsoft.AspNetCore.Mvc;
++using Microsoft.EntityFrameworkCore;
++using OpenTelemetry.Metrics;
++using OpenTelemetry.Trace;
++using Orders.Infrastructure;
++
++var builder = WebApplication.CreateBuilder(args);
++builder.Services.AddControllers();
++builder.Services.AddProblemDetails();
++builder.Services.AddApiVersioning(o => o.DefaultApiVersion = new ApiVersion(1, 0));
++builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(
++    builder.Configuration.GetConnectionString("Default"),
++    npgsql => npgsql.EnableRetryOnFailure()));
++builder.Services.AddAuthorization(o =>
++{
++    o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
++});
++builder.Services.AddOpenTelemetry()
++    .WithTracing(t => t
++        .AddSource("Orders.Orders")
++        .AddAspNetCoreInstrumentation()
++        .AddEntityFrameworkCoreInstrumentation()
++        .AddHttpClientInstrumentation()
++        .AddOtlpExporter())
++    .WithMetrics(m => m
++        .AddMeter("Orders.Orders")
++        .AddAspNetCoreInstrumentation()
++        .AddOtlpExporter());
++builder.Services.AddHealthChecks()
++    .AddCheck("self", () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy(), tags: new[] { "live" })
++    .AddNpgSql(builder.Configuration.GetConnectionString("Default")!, tags: new[] { "ready" });
++
++var app = builder.Build();
++app.UseExceptionHandler(h => h.Run(async context =>
++{
++    var problem = Results.Problem(title: "Unexpected error", statusCode: 500);
++    await problem.ExecuteAsync(context);
++}));
++app.UseAuthorization();
++app.MapControllers();
++app.MapHealthChecks("/health/live");
++app.MapHealthChecks("/health/ready");
++app.Run();
++
++public partial class Program { }
+diff --git a/src/Domain/Order.cs b/src/Domain/Order.cs
+new file mode 100644
+index 0000000..794c756
+--- /dev/null
++++ b/src/Domain/Order.cs
+@@ -0,0 +1,9 @@
++namespace Orders.Domain;
++
++public class Order
++{
++    public Guid Id { get; set; }
++    public string CustomerName { get; set; } = string.Empty;
++    public decimal Total { get; set; }
++    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
++}
+diff --git a/src/Infrastructure/AppDbContext.cs b/src/Infrastructure/AppDbContext.cs
+new file mode 100644
+index 0000000..c2f8a96
+--- /dev/null
++++ b/src/Infrastructure/AppDbContext.cs
+@@ -0,0 +1,16 @@
++using Microsoft.EntityFrameworkCore;
++using Orders.Domain;
++
++namespace Orders.Infrastructure;
++
++public class AppDbContext : DbContext
++{
++    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
++
++    public DbSet<Order> Orders => Set<Order>();
++
++    protected override void OnModelCreating(ModelBuilder modelBuilder)
++    {
++        modelBuilder.Entity<Order>().Property(o => o.RowVersion).IsRowVersion();
++    }
++}
+diff --git a/src/Infrastructure/OrderService.cs b/src/Infrastructure/OrderService.cs
+new file mode 100644
+index 0000000..90659c5
+--- /dev/null
++++ b/src/Infrastructure/OrderService.cs
+@@ -0,0 +1,23 @@
++using Microsoft.EntityFrameworkCore;
++using Orders.Domain;
++
++namespace Orders.Infrastructure;
++
++public class OrderService
++{
++    private readonly AppDbContext _db;
++    public OrderService(AppDbContext db) => _db = db;
++
++    public async Task<Guid> CreateAsync(Order order, CancellationToken ct)
++    {
++        var strategy = _db.Database.CreateExecutionStrategy();
++        await strategy.ExecuteAsync(async () =>
++        {
++            await using var tx = await _db.Database.BeginTransactionAsync(ct);
++            _db.Orders.Add(order);
++            await _db.SaveChangesAsync(ct);
++            await tx.CommitAsync(ct);
++        });
++        return order.Id;
++    }
++}
+diff --git a/tests/App.Architecture.Tests/ArchitectureTests.cs b/tests/App.Architecture.Tests/ArchitectureTests.cs
+new file mode 100644
+index 0000000..3375aff
+--- /dev/null
++++ b/tests/App.Architecture.Tests/ArchitectureTests.cs
+@@ -0,0 +1,17 @@
++using Orders.Domain;
++using Xunit;
++
++namespace Orders.Architecture.Tests;
++
++public class ArchitectureTests
++{
++    [Fact]
++    public void Domain_HasNoInfrastructureOrEfCoreReferences()
++    {
++        var referenced = typeof(Order).Assembly.GetReferencedAssemblies()
++            .Select(a => a.Name ?? string.Empty)
++            .ToArray();
++        Assert.DoesNotContain(referenced, n => n.Contains("Infrastructure", StringComparison.Ordinal));
++        Assert.DoesNotContain(referenced, n => n.Contains("EntityFrameworkCore", StringComparison.Ordinal));
++    }
++}
+diff --git a/tests/App.Tests/OrdersApiTests.cs b/tests/App.Tests/OrdersApiTests.cs
+new file mode 100644
+index 0000000..dae860e
+--- /dev/null
++++ b/tests/App.Tests/OrdersApiTests.cs
+@@ -0,0 +1,25 @@
++using Microsoft.AspNetCore.Mvc.Testing;
++using Testcontainers.PostgreSql;
++using Xunit;
++
++namespace Orders.Tests;
++
++public class OrdersApiTests : IAsyncLifetime
++{
++    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder()
++        .WithImage("postgres:16-alpine")
++        .Build();
++
++    public async Task InitializeAsync() => await _postgres.StartAsync();
++    public async Task DisposeAsync() => await _postgres.DisposeAsync();
++
++    [Fact]
++    public async Task HealthLive_ReturnsOk()
++    {
++        await using var factory = new WebApplicationFactory<Program>()
++            .WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString()));
++        var client = factory.CreateClient();
++        var response = await client.GetAsync("/health/live");
++        Assert.True(response.IsSuccessStatusCode);
++    }
++}

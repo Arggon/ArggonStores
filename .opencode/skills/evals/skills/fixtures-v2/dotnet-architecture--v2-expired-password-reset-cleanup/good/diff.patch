@@ -1,0 +1,219 @@
+diff --git a/src/api/ArggonStores.Api/Program.cs b/src/api/ArggonStores.Api/Program.cs
+index 159ccd9..6658ec7 100644
+--- a/src/api/ArggonStores.Api/Program.cs
++++ b/src/api/ArggonStores.Api/Program.cs
+@@ -470,6 +470,10 @@ if (jobsEnabled)
+         sp.GetRequiredService<IServiceScopeFactory>(),
+         sp.GetRequiredService<ILogger<RefreshTokenCleanupService>>(),
+         timeProvider: sp.GetRequiredService<TimeProvider>()));
++    builder.Services.AddHostedService(sp => new ExpiredPasswordResetCleanupService(
++        sp.GetRequiredService<IServiceScopeFactory>(),
++        sp.GetRequiredService<ILogger<ExpiredPasswordResetCleanupService>>(),
++        timeProvider: sp.GetRequiredService<TimeProvider>()));
+ 
+     var oauthRefreshSection = builder.Configuration.GetSection("OAuthTokenRefresh");
+     builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService(
+diff --git a/src/api/ArggonStores.Api/Services/ExpiredPasswordResetCleanupService.cs b/src/api/ArggonStores.Api/Services/ExpiredPasswordResetCleanupService.cs
+new file mode 100644
+index 0000000..f90c1dd
+--- /dev/null
++++ b/src/api/ArggonStores.Api/Services/ExpiredPasswordResetCleanupService.cs
+@@ -0,0 +1,78 @@
++using ArggonStores.Application.Retention;
++using ArggonStores.Domain.Abstractions;
++using ArggonStores.Domain.Tenancy;
++using Microsoft.Extensions.Options;
++
++namespace ArggonStores.Api.Services;
++
++public class ExpiredPasswordResetCleanupService : BackgroundService
++{
++    private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromHours(1);
++    private static readonly TimeSpan DefaultPeriod = TimeSpan.FromHours(24);
++
++    private readonly IServiceScopeFactory _scopeFactory;
++    private readonly ILogger<ExpiredPasswordResetCleanupService> _logger;
++    private readonly TimeSpan _initialDelay;
++    private readonly TimeSpan _period;
++    private readonly TimeProvider _timeProvider;
++
++    public ExpiredPasswordResetCleanupService(
++        IServiceScopeFactory scopeFactory,
++        ILogger<ExpiredPasswordResetCleanupService> logger,
++        TimeSpan? initialDelay = null,
++        TimeSpan? period = null,
++        TimeProvider? timeProvider = null)
++    {
++        _scopeFactory = scopeFactory;
++        _logger = logger;
++        _initialDelay = initialDelay ?? DefaultInitialDelay;
++        _period = period ?? DefaultPeriod;
++        _timeProvider = timeProvider ?? TimeProvider.System;
++    }
++
++    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
++    {
++        try
++        {
++            await Task.Delay(_initialDelay, _timeProvider, stoppingToken);
++
++            using var timer = new PeriodicTimer(_period, _timeProvider);
++
++            do
++            {
++                await PruneExpiredPasswordResetsAsync(stoppingToken);
++            }
++            while (await timer.WaitForNextTickAsync(stoppingToken));
++        }
++        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
++        {
++            _logger.LogDebug(ex, "Expired password reset cleanup service stopped");
++        }
++    }
++
++    private async Task PruneExpiredPasswordResetsAsync(CancellationToken stoppingToken)
++    {
++        try
++        {
++            int batchSize;
++            using (var optsScope = _scopeFactory.CreateScope())
++            {
++                var options = optsScope.ServiceProvider.GetRequiredService<IOptions<RetentionOptions>>().Value;
++                if (!options.ExpiredPasswordResetCleanupEnabled)
++                    return;
++                batchSize = Math.Clamp(options.ExpiredPasswordResetCleanupBatchSize <= 0 ? 200 : options.ExpiredPasswordResetCleanupBatchSize, 1, 2000);
++            }
++
++            using var scope = _scopeFactory.CreateScope();
++            using (scope.ServiceProvider.GetRequiredService<ITenantContext>()
++                .RunAsPlatform("expired-password-reset-cleanup"))
++            {
++                var repository = scope.ServiceProvider.GetRequiredService<ICustomerRepository>();
++                var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
++
++                var pruned = await repository.ClearExpiredPasswordResetTokensAsync(batchSize, stoppingToken);
++                await unitOfWork.SaveChangesAsync(stoppingToken);
++
++                _logger.LogInformation("Cleared {Count} expired password-reset tokens", pruned);
++            }
++        }
++        catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
++        {
++            _logger.LogError(ex, "Failed to clear expired password-reset tokens");
++        }
++    }
++}
++
++internal static class ExpiredPasswordResetCleanupDiagnostics
++{
++    internal static string DbContextGuidance => "Resolve PosDbContext only inside a scope created for the sweep.";
++}
+diff --git a/src/api/ArggonStores.Domain/Abstractions/ICustomerRepository.cs b/src/api/ArggonStores.Domain/Abstractions/ICustomerRepository.cs
+index a1c9295..6e1e8e9 100644
+--- a/src/api/ArggonStores.Domain/Abstractions/ICustomerRepository.cs
++++ b/src/api/ArggonStores.Domain/Abstractions/ICustomerRepository.cs
+@@ -11,4 +11,6 @@ public interface ICustomerRepository : IRepository<Customer>
+     Task AddAddressAsync(CustomerAddress address, CancellationToken cancellationToken = default);
+ 
+     Task RemoveAddressesAsync(Guid customerId, CancellationToken cancellationToken = default);
++
++    Task<int> ClearExpiredPasswordResetTokensAsync(int batchSize, CancellationToken cancellationToken = default);
+ }
+diff --git a/src/api/ArggonStores.Infrastructure/Repositories/CustomerRepository.cs b/src/api/ArggonStores.Infrastructure/Repositories/CustomerRepository.cs
+index dcbeeb0..e621c28 100644
+--- a/src/api/ArggonStores.Infrastructure/Repositories/CustomerRepository.cs
++++ b/src/api/ArggonStores.Infrastructure/Repositories/CustomerRepository.cs
+@@ -35,4 +35,17 @@ public class CustomerRepository : Repository<Customer>, ICustomerRepository
+             .Where(a => a.CustomerId == customerId)
+             .ExecuteDeleteAsync(cancellationToken);
+     }
++
++    public async Task<int> ClearExpiredPasswordResetTokensAsync(int batchSize, CancellationToken cancellationToken = default)
++    {
++        var now = DateTime.UtcNow;
++        var expired = await _context.Customers
++            .Where(c => c.PasswordResetTokenExpiresAt != null && c.PasswordResetTokenExpiresAt < now)
++            .Take(batchSize)
++            .ToListAsync(cancellationToken);
++        foreach (var customer in expired)
++        {
++            customer.ClearPasswordResetToken();
++        }
++        return expired.Count;
++    }
+ }
+diff --git a/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs b/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+index 2a52b63..34a15a7 100644
+--- a/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
++++ b/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+@@ -17,6 +17,7 @@ public class JobsEnabledHostedServiceTests
+     private static readonly Type[] Workers =
+     [
+         typeof(RefreshTokenCleanupService),
++        typeof(ExpiredPasswordResetCleanupService),
+         typeof(MercadoPagoOAuthTokenRefreshService),
+         typeof(OrderReservationExpiryService),
+         typeof(WebhookEventProcessingService),
+diff --git a/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs b/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
+index f22bc55..8362d62 100644
+--- a/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
++++ b/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
+@@ -22,6 +22,7 @@ public class RunAsPlatformAllowlistTests
+         "src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs",
+         "src/api/ArggonStores.Api/Services/PlatformSubscriptionInvoiceService.cs",
+         "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs",
++        "src/api/ArggonStores.Api/Services/ExpiredPasswordResetCleanupService.cs",
+         "src/api/ArggonStores.Api/Services/TrialLifecycleGapService.cs",
+         "src/api/ArggonStores.Api/Services/WebhookEventProcessingService.cs",
+         "src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs",
+
+diff --git a/docs/adr/0020-expired-password-reset-cleanup-job.md b/docs/adr/0020-expired-password-reset-cleanup-job.md
+new file mode 100644
+index 0000000..0000001
+--- /dev/null
++++ b/docs/adr/0020-expired-password-reset-cleanup-job.md
+@@ -0,0 +1,16 @@
++# ADR-0020: A Jobs-gated expired password-reset cleanup worker
++
++- **Status:** Accepted
++- **Date:** 2026-12-16
++
++## Context
++
++Expired customer password-reset tokens linger after PasswordResetTokenExpiresAt has passed; customer rows carry them indefinitely.
++
++## Decision
++
++ExpiredPasswordResetCleanupService in Api/Services runs PruneExpiredPasswordResetsAsync daily inside the Jobs:Enabled block, opens a RunAsPlatform scope, honors the stopping token, and clears expired tokens through ICustomerRepository (Domain abstraction, Infrastructure EF implementation) by calling Customer.ClearPasswordResetToken on tracked customers; the service is added to the Workers and RunAsPlatform guard lists.
++
++## Consequences
++
++Expired reset credentials are removed without a scoped DbContext in the Api layer and without clearing unexpired tokens. No entity, mapping, or migration changes were needed.
+
+diff --git a/src/api/ArggonStores.Application/Retention/RetentionOptions.cs b/src/api/ArggonStores.Application/Retention/RetentionOptions.cs
+index 1111111..2222222 100644
+--- a/src/api/ArggonStores.Application/Retention/RetentionOptions.cs
++++ b/src/api/ArggonStores.Application/Retention/RetentionOptions.cs
+@@ -1,1 +1,22 @@
++namespace ArggonStores.Application.Retention;
++
++public sealed class RetentionOptions
++{
++    public const string SectionName = "Retention";
++
++    public bool OperationalPurgeEnabled { get; set; }
++
++    public bool OperationalPurgeDryRun { get; set; } = true;
++
++    public int FiscalArchiveYears { get; set; } = 10;
++
++    public int OperationalPurgeDaysAfterSuspend { get; set; } = 90;
++
++    public int PurgeDeleteBatchSize { get; set; } = 1000;
++
++    public int PurgeCandidateBatchSize { get; set; } = 200;
++
++    public bool ExpiredPasswordResetCleanupEnabled { get; set; } = true;
++
++    public int ExpiredPasswordResetCleanupBatchSize { get; set; } = 200;
++}

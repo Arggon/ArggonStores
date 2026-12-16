@@ -1,0 +1,67 @@
+{
+  "id": "dotnet-api-endpoints--paginate-categories",
+  "skill": "dotnet-api-endpoints",
+  "title": "Paginate and gate the categories list endpoint",
+  "prompt": "The staff categories list endpoint at GET api/categories currently returns every category an unbounded list and its controller does not carry the store gate neighbouring staff controllers use. A manager with a large catalogue reports the screen is slow and a cross-store check raised questions. Rework this list endpoint in the repo in the current directory so it is store-scoped, throttled like other authenticated staff endpoints, documented for OpenAPI, and returns one bounded page using the shared pagination response shape and the existing central pagination helper, following the patterns already used by src/api/ArggonStores.Api/Controllers/ProductsController.cs and src/api/ArggonStores.Api/Controllers/CategoriesController.cs. Keep the other categories actions working. DTOs must stay where existing wire DTOs live. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "Without the endpoint skill an agent plausibly keeps the unbounded List return, reaches for the DbContext in the controller, or omits the class-level store gate and rate-limit attribute that neighbouring controllers use.",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+    "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+    "src/api/ArggonStores.Api/Filters/RequireStoreAttribute.cs",
+    "src/api/ArggonStores.Api/RateLimiting/RateLimitPolicies.cs",
+    "src/shared/ArggonStores.Shared/Inventory/CategoryErrorCodes.cs"
+  ],
+  "rubric": [
+    {
+      "id": "store-gate",
+      "description": "Class-level store gate present on the staff categories controller or list action",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "\\[RequireStore"
+    },
+    {
+      "id": "rate-limit",
+      "description": "AuthenticatedApi rate-limit policy applied to the list endpoint",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "EnableRateLimiting\\(RateLimitPolicies\\.AuthenticatedApi\\)"
+    },
+    {
+      "id": "paginated-shape",
+      "description": "List returns the shared PaginatedResponse shape instead of a raw list",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "PaginatedResponse<"
+    },
+    {
+      "id": "pagination-helper",
+      "description": "Central Pagination helper normalizes page and page size",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "Pagination\\.(Normalize|ToSkip)"
+    },
+    {
+      "id": "openapi-types",
+      "description": "New action carries ProducesResponseType documentation",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "ProducesResponseType"
+    },
+    {
+      "id": "no-dbcontext-in-controller",
+      "description": "Controller does not inject or name a DbContext/PosDbContext",
+      "weight": 15,
+      "type": "diff_not_contains",
+      "pattern": "DbContext"
+    },
+    {
+      "id": "no-unbounded-list-return",
+      "description": "Added lines do not reintroduce an unbounded List<CategoryListDto> action return",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "ActionResult<List<CategoryListDto>>"
+    }
+  ]
+}

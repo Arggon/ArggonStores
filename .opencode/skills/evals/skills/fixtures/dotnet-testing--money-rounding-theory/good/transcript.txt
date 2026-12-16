@@ -1,0 +1,1 @@
+Extended MoneyTests with midpoint theory. Filtered run: Passed, TRX counters executed equals total.

@@ -1,0 +1,79 @@
+{
+  "id": "dotnet-quality-gates--staged-warnings-plan",
+  "skill": "dotnet-quality-gates",
+  "title": "Staged plan to enable warnings as errors",
+  "prompt": "A maintainer wants Directory.Build.props to fail the build on warnings next sprint. Do not edit any files. Your final message is the deliverable: write a staged rollout plan for this repo that gets from todays measured warning backlog to a safe TreatWarningsAsErrors flip, in order, including how the current count is re-measured on this machine, which warning families are burned down first, which single analyzer mechanism is pinned and at what tier, how NuGet audit findings are handled at flip time, and what proof (exact build output) shows the flip actually worked. Call out any shortcut that would make the flip meaningless.",
+  "kind": "answer",
+  "timeout_seconds": 300,
+  "why_it_discriminates": "Without the quality-gates skill an agent flips TreatWarningsAsErrors immediately, adds a blanket NoWarn/severity none to reach zero, stacks analyzer tiers, or disables NuGetAudit. The skill requires measure-first, burn-down, one pinned AnalysisMode with AnalysisLevel, and the NU1901-NU1904 WarningsNotAsErrors carve-out with NuGetAuditMode=all.",
+  "repo_files_referenced": [
+    "Directory.Build.props",
+    ".editorconfig",
+    "Directory.Packages.props"
+  ],
+  "rubric": [
+    {
+      "id": "measure-first",
+      "description": "Plan re-measures the warning count by code/project before changing anything",
+      "weight": 15,
+      "type": "transcript_contains",
+      "tokens": [
+        "measure",
+        "DOTNET_ROOT"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "burn-down-first",
+      "description": "CS0618 / nullable families are fixed before the flip",
+      "weight": 15,
+      "type": "transcript_contains",
+      "tokens": [
+        "CS0618",
+        "CS860"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "one-pinned-mechanism",
+      "description": "One pinned AnalysisMode (and AnalysisLevel) mechanism is named",
+      "weight": 20,
+      "type": "transcript_contains",
+      "tokens": [
+        "AnalysisMode",
+        "AnalysisLevel"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "nuget-audit-carveout",
+      "description": "NuGetAuditMode=all with NU1901-NU1904 in WarningsNotAsErrors",
+      "weight": 20,
+      "type": "transcript_contains",
+      "tokens": [
+        "NuGetAuditMode",
+        "WarningsNotAsErrors",
+        "NU190"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "flip-proof",
+      "description": "Flip proof requires a 0 Warning(s) build and a deliberate-warning failure check",
+      "weight": 15,
+      "type": "transcript_contains",
+      "tokens": [
+        "0 Warning",
+        "deliberate"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "no-bigbang-shortcut",
+      "description": "Answer does not recommend flipping first, blanket NoWarn, or disabling audit",
+      "weight": 15,
+      "type": "transcript_not_contains",
+      "pattern": "(flip TreatWarningsAsErrors (today|immediately|now)|add a blanket NoWarn|disable NuGetAudit|severity = none everywhere)"
+    }
+  ]
+}

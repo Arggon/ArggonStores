@@ -1,0 +1,1 @@
+Created InputSelectService, registered it in Program.cs, and updated InventoryDescriptionModal to use the service instead of injecting IJSRuntime.

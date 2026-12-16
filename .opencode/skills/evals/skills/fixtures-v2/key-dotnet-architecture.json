@@ -1,0 +1,18 @@
+{
+  "dotnet-architecture--v2-expired-password-reset-cleanup/good": {
+    "task_id": "dotnet-architecture--v2-expired-password-reset-cleanup",
+    "arm": "fixture-good"
+  },
+  "dotnet-architecture--v2-expired-password-reset-cleanup/weak": {
+    "task_id": "dotnet-architecture--v2-expired-password-reset-cleanup",
+    "arm": "fixture-weak"
+  },
+  "dotnet-architecture--v2-stock-version-shared-contract/good": {
+    "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+    "arm": "fixture-good"
+  },
+  "dotnet-architecture--v2-stock-version-shared-contract/weak": {
+    "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+    "arm": "fixture-weak"
+  }
+}

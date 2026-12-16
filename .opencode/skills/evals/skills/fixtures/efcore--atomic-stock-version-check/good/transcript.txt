@@ -1,0 +1,1 @@
+Added TryDeductStockIfVersionMatchesAsync to the inventory repository and interface.

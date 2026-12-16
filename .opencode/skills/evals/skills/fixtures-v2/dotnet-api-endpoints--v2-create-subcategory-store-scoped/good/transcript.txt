@@ -1,0 +1,1 @@
+Added CreateSubcategory to CategoriesController.cs: store-gated, throttled, tenant store id, central mapper error shape. Other categories actions unchanged.

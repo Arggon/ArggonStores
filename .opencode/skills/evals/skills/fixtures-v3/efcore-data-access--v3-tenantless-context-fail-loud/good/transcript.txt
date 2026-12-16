@@ -1,0 +1,1 @@
+DeleteAsync and GetByIdAsync now load only the target category; subcategory/product existence and product counts are server-side AnyAsync/CountAsync queries, preserving ownership and error precedence.

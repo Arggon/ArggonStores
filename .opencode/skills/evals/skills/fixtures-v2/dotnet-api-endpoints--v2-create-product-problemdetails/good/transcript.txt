@@ -1,0 +1,1 @@
+Handled persistence conflicts in CreateProduct: EF concurrency/update failures now log a warning and return a 409 ProblemDetails with a stable code extension at the call site. Success path, validation handling, other actions, and ErrorHttpMapper.cs unchanged.

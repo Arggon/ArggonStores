@@ -1,0 +1,1 @@
+Added a WebUSB unsupported check to ReceiptPrintServiceTest using the existing mock setups and ran the filtered tests. Passed! - Failed: 0, Passed: 3, Skipped: 0, Total: 3. Exit code 0.

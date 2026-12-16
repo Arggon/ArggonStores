@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../Domain/Gap.Domain.csproj" />
+    <ProjectReference Include="../Infrastructure/Gap.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

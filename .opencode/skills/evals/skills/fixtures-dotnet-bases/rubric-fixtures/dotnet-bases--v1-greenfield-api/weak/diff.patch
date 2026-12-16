@@ -1,0 +1,34 @@
+diff --git a/Dockerfile b/Dockerfile
+new file mode 100644
+index 0000000..f541513
+--- /dev/null
++++ b/Dockerfile
+@@ -0,0 +1,6 @@
++FROM mcr.microsoft.com/dotnet/sdk:latest AS build
++WORKDIR /src
++COPY . .
++FROM mcr.microsoft.com/dotnet/aspnet:latest AS final
++COPY --from=build /app .
++ENTRYPOINT ["dotnet", "Api.dll"]
+diff --git a/Program.cs b/Program.cs
+new file mode 100644
+index 0000000..9e3c5b2
+--- /dev/null
++++ b/Program.cs
+@@ -0,0 +1,7 @@
++var builder = WebApplication.CreateBuilder(args);
++var app = builder.Build();
++app.MapGet("/", () => "Hello World!");
++// TODO: wire B2 concurrency tokens
++// TODO: add B3 quality gates
++// TODO: add B4 observability base
++app.Run();
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..cf04b6e
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,3 @@
++# New API
++
++A minimal ASP.NET Core hello world. More to come for tests, benchmarks and CI.

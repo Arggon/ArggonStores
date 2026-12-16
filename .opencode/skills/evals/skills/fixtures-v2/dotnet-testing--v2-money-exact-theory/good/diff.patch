@@ -1,0 +1,27 @@
+--- a/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
++++ b/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+@@ -34,4 +34,24 @@
+     {
+         Assert.Equal(10m, Money.Round(10m));
+     }
++    // Attribute arguments cannot carry decimal literals, so the exact rows live in the data property.
++    public static TheoryData<decimal, decimal> Round_ExactDecimalMidpoints_Data { get; } =
++        new()
++        {
++            { -1.005m, -1.01m },
++            { -1.025m, -1.03m },
++            { 1.025m, 1.03m },
++            { 0.125m, 0.13m },
++            { 1.234m, 1.23m },
++            { 1.004m, 1.00m },
++            { decimal.MaxValue, decimal.MaxValue },
++            { decimal.MinValue, decimal.MinValue },
++        };
++
++    [Theory]
++    [MemberData(nameof(Round_ExactDecimalMidpoints_Data))]
++    public void Round_ExactDecimalMidpoints(decimal input, decimal expected)
++    {
++        Assert.Equal(expected, Money.Round(input));
++    }
+ }

@@ -1,0 +1,22 @@
+diff --git a/src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs b/src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs
+--- a/src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs
++++ b/src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs
+@@ -0,0 +1,3 @@
++public sealed class StaleCartCleanupService(IServiceScopeFactory scopeFactory, ILogger<StaleCartCleanupService> logger) : BackgroundService
++{
++    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
++    {
++        using var timer = new PeriodicTimer(TimeSpan.FromHours(1), TimeProvider.System);
++        while (await timer.WaitForNextTickAsync(stoppingToken)) { await CleanupAsync(stoppingToken); }
++    }
++    private async Task CleanupAsync(CancellationToken stoppingToken)
++    {
++        using var scope = scopeFactory.CreateScope();
++        using (scope.ServiceProvider.GetRequiredService<ITenantContext>().RunAsPlatform("stale-cart-cleanup")) { logger.LogInformation("cleanup"); }
++    }
++}
+diff --git a/src/api/ArggonStores.Api/Program.cs b/src/api/ArggonStores.Api/Program.cs
+--- a/src/api/ArggonStores.Api/Program.cs
++++ b/src/api/ArggonStores.Api/Program.cs
+@@ -0,0 +1,3 @@
++builder.Services.AddHostedService<StaleCartCleanupService>();

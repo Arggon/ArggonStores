@@ -1,0 +1,1 @@
+Rewrote .opencode/skills/expired-cart-cleanup/SKILL.md fixing name, description, size and sources.

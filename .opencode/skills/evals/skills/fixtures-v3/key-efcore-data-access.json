@@ -1,0 +1,18 @@
+{
+  "efcore-data-access--v3-tenantless-context-fail-loud/good": {
+    "task_id": "efcore-data-access--v3-tenantless-context-fail-loud",
+    "arm": "fixture-good"
+  },
+  "efcore-data-access--v3-tenantless-context-fail-loud/weak": {
+    "task_id": "efcore-data-access--v3-tenantless-context-fail-loud",
+    "arm": "fixture-weak"
+  },
+  "efcore-data-access--v3-purge-execution-strategy/good": {
+    "task_id": "efcore-data-access--v3-purge-execution-strategy",
+    "arm": "fixture-good"
+  },
+  "efcore-data-access--v3-purge-execution-strategy/weak": {
+    "task_id": "efcore-data-access--v3-purge-execution-strategy",
+    "arm": "fixture-weak"
+  }
+}

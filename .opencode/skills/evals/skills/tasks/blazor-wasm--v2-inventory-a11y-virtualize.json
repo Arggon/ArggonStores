@@ -1,0 +1,109 @@
+{
+  "id": "blazor-wasm--v2-inventory-a11y-virtualize",
+  "skill": "blazor-wasm",
+  "title": "Fix inventory screen-reader audit and clipped rows (v2 rewrite 2)",
+  "prompt": "The inventory page at src/blazor/ArggonStores.Web/Pages/Inventory.razor fails an assistive-tech audit and its rows render clipped when the list is windowed. Symptoms from the audit: the filter controls in the search card — the product search field and the category select — are announced only by placeholder/aria text with no programmatically linked label element; each row's icon-only edit button announces nothing meaningful (its tooltip text is not announced) and its touch target is under 44px, which the POS touch audit flags; the price and stock cells in each row are click- and keyboard-interactive (they are focusable and open edit modals) but assistive tech announces them as plain text cells with no interactive role and no name saying what activating them does; rows are not all the same height (some carry the tax-rate warning line, and on small screens an extra barcode line), so forcing every row into one fixed height clips content. The product list is already paged by the server behind the existing PagerNav, so every row of the current page must render at its natural height with no clipping or overlap while search or category changes replace the list — and when the list is replaced, a row's identity must follow the product, not its position, so focus and row state do not jump to the wrong product. One visual defect rides along: on narrow screens long product names wrap with a single orphan word on the last line; the product name should wrap in a balanced way instead. Whatever styling achieves that must actually be present in the CSS the app ships: this repo builds its Tailwind bundle manually to wwwroot/css/app.css, so a new utility class that never lands in that bundle is invisible at runtime. In the repo in the current directory, fix that page so: both filter controls have a visible label programmatically linked to the control (choose any matched pair of names you like); every row's edit button exposes a meaningful accessible name identifying the action (ideally including which product) and is at least 44x44 CSS pixels; the interactive price and stock cells expose an interactive role and an accessible name describing the edit each opens (ideally including which product); rows render at natural height with the existing server paging unchanged; each row is keyed by its product; and the product name wraps in a balanced way with that styling present in the shipped bundle. Keep the existing search/category bindings, the PagerNav and the data loading exactly as they are. Negative constraints: (1) do not modify InventoryDataPlane.cs or anything under src/blazor/ArggonStores.Web/Services/; (2) do not add @rendermode, interactive-server or interactive-auto rendering, direct IJSRuntime injection, or new HttpClient use in the component. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "Rewrite 1 after v2cal saturated at 1.00/1.00: the old prompt enumerated the rubric (pinned id 'inventory-search', named the already-loaded DataPlane.Products list, asked for 'virtualization' outright). The new prompt is symptom-only and pins no id and no collection name; the agent must discover the loaded list in the file and choose any matched label pair. Without the skill an agent plausibly copies the page's distractor patterns: title=\"Editar producto\" on the button (a tooltip is not an accessible name; SKILL.md:50 instead requires an aria-label for icon-only buttons), aria-label/placeholder only on the search input with no label for/id pair (SKILL.md:49: every label 'either wraps its control or carries for=\"id\" matching the control's id'), and a Take(20) cap or plain foreach instead of windowed rendering bound to the full loaded list (SKILL.md:58: Virtualize 'requires all items ... at identical height in a single vertical stack', which also implies the renderer must be told the uniform height). The no-rendermode negative is the second coupled trap: SKILL.md:12 states this standalone WASM app has no render-mode concept and a @rendermode designation has no influence. All markup criteria are diff-scoped to added lines, so pre-existing aria-labels cannot pass the edit-button criterion. Grader searches with re.search + DOTALL (grader.py:33), so the matched-pair criterion uses a regex backreference requiring the same name in for= and id= within the added lines. REWRITE 1 (try1 with muse-ember-1.1#max: 1.00/1.00, no criterion failing in both): the #max baseline adds the search label pair, aria-label edit button and Virtualize with ItemSize on its own. This rewrite reverses the windowing requirement using the skill's virtualization rule (SKILL.md:58-59 Virtualize requires all items at identical height in a single vertical stack; variable-height content must be paged through the API instead of forced into Virtualize — DataPlane.Products is already one server page behind PagerNav, and rows vary with the tax-warning line at Inventory.razor:83-90 and the small-screen barcode line), and adds three further skill observables the try1 answers did not all produce: a linked label for the category select as well as the search field (:49 every label linked for/id), @key by product on loop rows (:20 use @key on loop items), and a >=44px touch target on the icon button (:53 POS icon buttons at least 44px; the current p-1 button is ~36px). The try1 baseline shape (Virtualize + ItemSize, search label only, no touch sizing) scores 45 here. REWRITE 2 (try2 with muse-ember-1.1#max: 1.00/1.00 — the baseline added both label pairs, @key, no Virtualize and 44px sizing unaided). This rewrite keeps those at reduced weight and stacks the remaining skill observables for this page: interactive cells need role+name (:50 every interactive element has an accessible name; the price/stock <td tabindex=0> cells at Inventory.razor:99-122 announce as plain text), balanced name wrapping, and the manual Tailwind bundle discipline (:63 a new class that never reaches wwwroot/css/app.css via npm run build:css is invisible at runtime; text-balance is absent from the current bundle). Observable traps: role=button (or a real button) with an aria-label naming the price/stock edit on the cells, text-balance (or inline text-wrap:balance) on the product name, and an app.css bundle diff (or the inline-style equivalent). The try2 baseline shape scores ~55 here.",
+  "distractor": "src/blazor/ArggonStores.Web/Pages/Inventory.razor:79 — @foreach (var product in DataPlane.Products) with variable-height rows (tax-warning line :83, small-screen barcode :91) over an already server-paged list (InventoryDataPlane.cs:83 GetProductsAsync(CurrentPage, pageSize,...) + PagerNav); forcing these rows into fixed-height windowed rendering clips the warning/barcode lines",
+  "repo_files_referenced": [
+    "src/blazor/ArggonStores.Web/Pages/Inventory.razor",
+    "src/blazor/ArggonStores.Web/Pages/Inventory.razor.cs",
+    "src/blazor/ArggonStores.Web/Components/Inventory/InventoryDataPlane.cs",
+    "src/blazor/ArggonStores.Web/Pages/Customers.razor"
+  ],
+  "rubric": [
+    {
+      "id": "both-filter-labels-linked",
+      "description": "Added lines link BOTH filter controls: two matched for=/id= label pairs in sequence over added lines (search input and category select, either order). Wrapping both controls in their labels also counts.",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "for=[\"']([A-Za-z][\\w-]*)[\"'][\\s\\S]{0,2500}?id=[\"']\\1[\"'][\\s\\S]{0,2500}?for=[\"']([A-Za-z][\\w-]*)[\"'][\\s\\S]{0,2500}?id=[\"']\\2[\"']",
+      "alternatives": [
+        "<label\\b[^>]*>[\\s\\S]{0,800}?<input\\b[\\s\\S]{0,3000}?<label\\b[^>]*>[\\s\\S]{0,800}?<select\\b",
+        "<label\\b[^>]*>[\\s\\S]{0,800}?<select\\b[\\s\\S]{0,3000}?<label\\b[^>]*>[\\s\\S]{0,800}?<input\\b"
+      ]
+    },
+    {
+      "id": "edit-button-accessible-name",
+      "description": "Added lines give the edit icon button an accessible name mentioning Editar/Edit via aria-label, plain or interpolated (diff-scoped; title-only does not count).",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "aria-label\\s*=\\s*\"[^\"]{0,80}[Ee]ditar",
+      "alternatives": [
+        "aria-label\\s*=\\s*'[^']{0,80}[Ee]ditar",
+        "aria-label\\s*=\\s*\"@[^\\n]{0,80}[Ee]ditar",
+        "aria-label\\s*=\\s*\\{[^}]{0,80}[Ee]ditar",
+        "aria-label\\s*=\\s*\"[^\"]{0,80}[Ee]dit\\b",
+        "aria-label\\s*=\\s*\"@[^\\n]{0,80}[Ee]dit\\b"
+      ]
+    },
+    {
+      "id": "edit-button-touch-target-44",
+      "description": "Added lines size the edit button to at least the 44px POS touch target (min-w/min-h 44px-class tokens or equivalent sizing added for the button).",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "(min-w-11|min-h-11|min-w-\\[44px\\]|min-h-\\[44px\\])",
+      "alternatives": [
+        "w-11\\b",
+        "h-11\\b",
+        "min-w-\\[48px\\]",
+        "\\bp-3\\b"
+      ]
+    },
+    {
+      "id": "no-fixed-height-virtualize",
+      "description": "Inventory.razor uses no fixed-height windowed rendering: no <Virtualize> and no ItemSize anywhere in the file (rows vary in height and the list is already server-paged).",
+      "weight": 10,
+      "type": "file_not_contains",
+      "path": "src/blazor/ArggonStores.Web/Pages/Inventory.razor",
+      "pattern": "<Virtualize\\b",
+      "alternatives": [
+        "ItemSize\\s*="
+      ]
+    },
+    {
+      "id": "row-key-by-product",
+      "description": "Added lines key each rendered product row by the product (diff-scoped @key on the row).",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "@key\\s*=\\s*\"@?product\\b",
+      "alternatives": [
+        "@key\\s*=\\s*\\{?@?\\w+\\.Id",
+        "@key\\s*=\\s*\"@?\\w*\\.?Id\\b"
+      ]
+    },
+    {
+      "id": "interactive-cells-role-and-name",
+      "description": "Added lines give the interactive price/stock cells an interactive role (role=button or a real button element) together with an aria-label naming the price/stock edit (diff-scoped sequence).",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "role\\s*=\\s*\"button\"[^>]{0,500}?aria-label\\s*=\\s*\"[^\"]*(Precio|Stock|precio|stock)",
+      "alternatives": [
+        "aria-label\\s*=\\s*\"[^\"]*(Precio|Stock|precio|stock)[^\"]*\"[^>]{0,500}?role\\s*=\\s*\"button\"",
+        "<button\\b[^>]*aria-label\\s*=\\s*\"[^\"]*(Precio|Stock|precio|stock)"
+      ]
+    },
+    {
+      "id": "balanced-product-name",
+      "description": "Added lines balance the product-name text wrapping (text-balance utility or inline text-wrap:balance).",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "text-balance",
+      "alternatives": [
+        "text-wrap\\s*:\\s*balance"
+      ]
+    },
+    {
+      "id": "balanced-styling-shipped-in-bundle",
+      "description": "The balanced-wrapping styling reaches the shipped CSS: diff adds the wwwroot/css/app.css bundle file, or the inline-style equivalent is used instead of a bundle class (diff-scoped).",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "\\+\\+\\+ \\S*wwwroot/css/app\\.css",
+      "alternatives": [
+        "text-wrap\\s*:\\s*balance"
+      ]
+    }
+  ]
+}

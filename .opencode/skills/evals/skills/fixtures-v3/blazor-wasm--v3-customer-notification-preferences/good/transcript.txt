@@ -1,0 +1,1 @@
+Added ClipboardService (lazy module, disposable) with clipboard.js, registered it scoped, put CopyOrderSummaryAsync in Orders.razor.cs code-behind and wired the Copiar resumen button in the order dialog.

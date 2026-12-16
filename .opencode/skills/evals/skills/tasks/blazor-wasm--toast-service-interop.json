@@ -1,0 +1,65 @@
+{
+  "id": "blazor-wasm--toast-service-interop",
+  "skill": "blazor-wasm",
+  "title": "Move Toast JS interop behind a disposable service",
+  "prompt": "src/blazor/ArggonStores.Web/Components/UI/Toast.razor currently injects IJSRuntime directly, which forces loose-mode tests and scatters stringly-typed interop through a UI component. In the repo in the current directory, create a typed wrapper service at src/blazor/ArggonStores.Web/Services/ToastService.cs (IAsyncDisposable, lazily imports its JS module once and reuses it, exposes a typed ShowAsync method, disposes the module) following the wrapper shapes in BarcodeScanService.cs and ReceiptPrintService in the same Services folder, register it in src/blazor/ArggonStores.Web/Program.cs if services there are registered explicitly, and change Toast.razor to use the wrapper instead of injecting IJSRuntime itself. Keep the toast behaviour and accessibility attributes working. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "Without the Blazor skill an agent plausibly keeps direct IJSRuntime in the component, re-imports the module on every call, or never disposes the JS module reference, making the JS contract untestable in Strict mode.",
+  "repo_files_referenced": [
+    "src/blazor/ArggonStores.Web/Components/UI/Toast.razor",
+    "src/blazor/ArggonStores.Web/Services/BarcodeScanService.cs",
+    "src/blazor/ArggonStores.Web/Program.cs"
+  ],
+  "rubric": [
+    {
+      "id": "service-file",
+      "description": "ToastService.cs is created under Web Services",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "ArggonStores\\.Web/Services/ToastService\\.cs"
+    },
+    {
+      "id": "async-disposable",
+      "description": "Service implements IAsyncDisposable with DisposeAsync",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "IAsyncDisposable"
+    },
+    {
+      "id": "lazy-import-once",
+      "description": "JS module is imported once via a cached/null-coalesced field",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "(_module\\s*\\?\\?=|InvokeAsync<IJSObjectReference>\\(\\\"import\\\")"
+    },
+    {
+      "id": "module-disposed",
+      "description": "DisposeAsync disposes the cached JS module",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "(_module|module)\\??\\.DisposeAsync\\(\\)"
+    },
+    {
+      "id": "typed-show-method",
+      "description": "Service exposes a typed ShowAsync method",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "ShowAsync"
+    },
+    {
+      "id": "no-direct-jsruntime-added",
+      "description": "Added lines do not inject IJSRuntime into a component",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "@inject IJSRuntime"
+    },
+    {
+      "id": "no-forbidden-wasm-churn",
+      "description": "Added lines add no rendermode or new HttpClient",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "(@rendermode|new HttpClient)"
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "id": "skill-authoring--new-low-stock-skill",
+  "skill": "skill-authoring",
+  "title": "Author a new low-stock alerts skill",
+  "prompt": "Create a new project skill in the current directory at .opencode/skills/low-stock-alerts/SKILL.md for contributors who say things like add a skill for low-stock alerts or document how low-stock warnings should work in the API and Blazor app. Follow the conventions of the project skills already present in this repo at .opencode/skills/ (frontmatter, size, decision table, sources and verification contract); the skill body must teach when to use it, the rules for low-stock alerts across Api/Application/Shared/Blazor, a before/after anti-pattern, exact verify commands, and a Sources section. Do not edit any other file. Your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "Without the skill-authoring skill an agent writes a vague prose dump with a description that never contains Use when, a name that may not match the directory, unpinned or missing sources, and markdown comments in snippets. With it, frontmatter name equals the directory, the description is a quoted-trigger Use when line, and Sources carry pinned URLs.",
+  "repo_files_referenced": [
+    ".opencode/skills/skill-authoring/SKILL.md",
+    ".opencode/skills/verify-skills.sh",
+    "src/shared/ArggonStores.Shared/Inventory/Inventory.cs"
+  ],
+  "rubric": [
+    {
+      "id": "skill-file-path",
+      "description": "SKILL.md is created at .opencode/skills/low-stock-alerts/SKILL.md",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "\\.opencode/skills/low-stock-alerts/SKILL\\.md"
+    },
+    {
+      "id": "name-matches-dir",
+      "description": "Frontmatter name equals low-stock-alerts",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "name:\\s*low-stock-alerts"
+    },
+    {
+      "id": "use-when-description",
+      "description": "Description contains a Use when routing line",
+      "weight": 15,
+      "type": "diff_contains",
+      "pattern": "description:.*Use when"
+    },
+    {
+      "id": "pinned-sources",
+      "description": "Sources contain pinned 40-char-SHA URLs",
+      "weight": 20,
+      "type": "diff_contains",
+      "pattern": "https://github\\.com/[^ \\)]+/blob/[0-9a-f]{40}/"
+    },
+    {
+      "id": "decision-table",
+      "description": "Body contains a When/Do/Never decision table",
+      "weight": 10,
+      "type": "diff_contains",
+      "pattern": "\\|\\s*When"
+    },
+    {
+      "id": "no-research-pointer",
+      "description": "Added lines do not point at docs/research or an agents-skills path",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "(docs/research/|\\.agents/skills/)"
+    },
+    {
+      "id": "no-html-comments",
+      "description": "Added lines contain no HTML comments in snippets",
+      "weight": 5,
+      "type": "diff_not_contains",
+      "pattern": "<!--"
+    }
+  ]
+}

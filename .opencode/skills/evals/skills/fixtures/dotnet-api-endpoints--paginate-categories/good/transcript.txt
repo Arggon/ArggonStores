@@ -1,0 +1,1 @@
+Changed CategoriesController.cs: paginated, store-gated, throttled list endpoint. Existing categories actions unchanged in behaviour.

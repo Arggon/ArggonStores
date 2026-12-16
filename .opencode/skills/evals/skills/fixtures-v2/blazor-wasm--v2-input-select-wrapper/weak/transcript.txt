@@ -1,0 +1,1 @@
+Created InputSelectService wrapping the inputSelect module and updated InventoryDescriptionModal to call the service.

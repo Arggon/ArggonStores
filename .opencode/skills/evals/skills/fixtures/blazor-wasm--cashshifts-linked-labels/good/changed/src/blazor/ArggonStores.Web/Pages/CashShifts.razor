@@ -1,0 +1,4 @@
+<label for="cash-shift-from" class="text-sm">Desde:</label>
+<input id="cash-shift-from" type="date" @bind="fromDate" @bind:after="LoadShifts" />
+<label for="cash-shift-to" class="text-sm">Hasta:</label>
+<input id="cash-shift-to" type="date" @bind="toDate" @bind:after="LoadShifts" />

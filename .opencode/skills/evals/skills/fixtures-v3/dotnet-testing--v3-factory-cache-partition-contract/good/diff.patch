@@ -1,0 +1,6 @@
+--- a/tests/ArggonStores.Api.Tests/Common/MigratedTemplateDatabaseTests.cs
++++ b/tests/ArggonStores.Api.Tests/Common/MigratedTemplateDatabaseTests.cs
+@@
++        Assert.False(await afterReset.Categories.AnyAsync(c => c.Id == categoryId));
++        Assert.Equal(documentsBefore, await afterReset.MerchantAgreementDocuments.CountAsync());
++        context.PlatformAudits.Add(audit);

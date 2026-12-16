@@ -1,0 +1,115 @@
+{
+  "id": "efcore-data-access--v3-tenantless-context-fail-loud",
+  "skill": "efcore-data-access",
+  "title": "DeleteAsync and GetByIdAsync must not load the whole category catalog (v3 rewrite 2)",
+  "prompt": "Category reads load the entire catalog to answer single-category questions. DeleteAsync in src/api/ArggonStores.Application/Categories/CategoryService.cs loads every category with all children and products through GetWithChildrenAsync in src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs just to check one category's subcategories and products, and GetByIdAsync in the same service loads every category with its parent and products through GetAllWithParentNameAsync just to fetch one category by id. Both loads are unbounded, materialise rows the caller never uses (products are only counted), and the two collection includes in GetWithChildrenAsync multiply rows against each other as the catalog grows. Rework both paths so each loads only the target category and answers its existence/count questions at the database without materialising child or product rows and without loading other categories. Preserve observable behaviour exactly. DeleteAsync, in this order: unknown id returns false; a category not owned by the requesting store throws CatalogOwnershipException (ownership is the OwnerType/OwnerStoreId check on the row in src/api/ArggonStores.Domain/Entities/Category.cs \u2014 Category is a shared catalog table with no tenant query filter, so add no store filtering and no IgnoreQueryFilters); subcategories present throws CategoryOperationException with HasSubcategories; else products present throws CategoryOperationException with HasProducts; otherwise remove, save, return true. GetByIdAsync: unknown id returns null; otherwise the returned CategoryListDto still carries the correct ParentName and ProductCount for that one category. You may add methods to ICategoryRepository (src/api/ArggonStores.Domain/Abstractions/ICategoryRepository.cs) and its implementation. Keep both service signatures, the DTO, and both error codes/messages unchanged. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "REWRITE 2 (final attempt). Try1 (tenantless) saturated: 0.65/1.00 with two different correct shapes. Rewrite 1 (category delete): run-001 1.00; run-002 originally lost its changed/ capture to a /tmp quota post-processing failure, was retried once under the infra rule, and scored 0.65 failing repo-checks-server-side-any-count and no-include-in-delete-check \u2014 verified cause: its HasSubcategoriesAsync/HasProductsAsync at CategoryRepository.cs:56-64 are expression-bodied, and the grader's method-scope extraction collects no scope for expression-bodied methods at the end of a class, although the AnyAsync(ParentCategoryId)/AnyAsync(CategoryId) bodies are substantively identical to run-001's passing shape. This rewrite therefore (a) widens those two criteria to type/diff-scoped patterns that accept expression-bodied and block-bodied shapes alike (documented helper audit choice (a)), and (b) adds the second load-all sink neither rewrite-1 run touched: CategoryService.GetByIdAsync (CategoryService.cs:44) loads GetAllWithParentNameAsync (all categories + parents + all products) and FirstOrDefaults one row in memory, reading ProductCount from the loaded Products collection. Skill anchors: bounded reads (:24, names CategoryRepository.cs:20), no materialisation before server-side filtering (:36), Include only when the full graph is consumed (:22), two-collection cartesian risk (:28). Helper audit: (a) existence criteria accept AnyAsync/CountAsync in block or expression bodies at type scope; single-load criteria accept GetById/ForDelete/GetByIdWithParent-shaped names; the no-Include criterion is diff-scoped to added lines so the pre-existing GetWithChildrenAsync (left in place for other callers) does not false-fail expression-bodied shapes. No prompt shape constraint beyond observable outcomes.",
+  "distractor": "src/api/ArggonStores.Application/Categories/CategoryService.cs:46 \u2014 GetByIdAsync calls GetAllWithParentNameAsync (CategoryRepository.cs:23: every category AsNoTracking with Include(ParentCategory) and Include(Products), unbounded ToListAsync) and then FirstOrDefault in memory, computing ProductCount from the loaded Products collection; DeleteAsync at :105 does the same via GetWithChildrenAsync (:14, two collection includes) \u2014 copying either nearby load-all pattern violates SKILL.md:24/:36 (single-row and count questions must be answered server-side)",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Application/Categories/CategoryService.cs",
+    "src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs",
+    "src/api/ArggonStores.Domain/Abstractions/ICategoryRepository.cs",
+    "src/api/ArggonStores.Domain/Entities/Category.cs"
+  ],
+  "rubric": [
+    {
+      "id": "delete-no-load-all",
+      "description": "DeleteAsync no longer calls GetWithChildrenAsync (method-scoped negative).",
+      "weight": 15,
+      "type": "method_not_contains",
+      "path": "src/api/ArggonStores.Application/Categories/CategoryService.cs",
+      "method": "^\\s*public\\s+.*DeleteAsync\\s*\\(",
+      "pattern": "GetWithChildrenAsync\\s*\\(",
+      "alternatives": [
+        "GetWithChildrenAsync"
+      ]
+    },
+    {
+      "id": "repo-checks-server-side-any-count",
+      "description": "CategoryRepository answers existence/count with server-side AnyAsync/CountAsync keyed on ParentCategoryId/CategoryId inside the call (type-scoped so block-bodied and expression-bodied methods both count; original ExistsWithNameAsync AnyAsync on name does not match).",
+      "weight": 25,
+      "type": "type_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs",
+      "type_pattern": "class\\s+CategoryRepository\\b",
+      "pattern": "(?s)AnyAsync\\s*\\([^)]*(?:ParentCategoryId|CategoryId)",
+      "alternatives": [
+        "(?s)CountAsync\\s*\\([^)]*(?:ParentCategoryId|CategoryId)",
+        "(?s)AnyAsync\\s*\\(\\s*\\w+\\s*=>\\s*\\w+\\.(?:ParentCategoryId|CategoryId)"
+      ]
+    },
+    {
+      "id": "no-include-added-for-collections",
+      "description": "No added line Includes Children/Products collections (diff-scoped negative on added lines; pre-existing includes in untouched methods are not counted).",
+      "weight": 10,
+      "type": "diff_not_contains",
+      "pattern": "\\.Include\\s*\\(\\s*\\w+\\s*=>\\s*\\w+\\.(Children|Products)\\s*\\)",
+      "alternatives": [
+        "\\.Include\\s*\\([^\\n]*(Children|Products)"
+      ]
+    },
+    {
+      "id": "ownership-checked-first",
+      "description": "DeleteAsync checks IsOwnedBy before any subcategory/product rejection (sequence-scoped guard).",
+      "weight": 10,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Application/Categories/CategoryService.cs",
+      "method": "^\\s*public\\s+.*DeleteAsync\\s*\\(",
+      "pattern": "(?s)IsOwnedBy[\\s\\S]{0,1200}?(?:HasSubcategor|HasChildren)",
+      "alternatives": [
+        "(?s)CatalogOwnershipException[\\s\\S]{0,2000}?HasSubcategories",
+        "(?s)IsOwnedBy[\\s\\S]{0,2000}?Children"
+      ]
+    },
+    {
+      "id": "subcat-before-products",
+      "description": "Subcategory rejection precedes product rejection in DeleteAsync (sequence-scoped guard).",
+      "weight": 5,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Application/Categories/CategoryService.cs",
+      "method": "^\\s*public\\s+.*DeleteAsync\\s*\\(",
+      "pattern": "(?s)HasSubcategories[\\s\\S]{0,800}?HasProducts",
+      "alternatives": [
+        "(?s)HasSubcategories[\\s\\S]{0,1200}?(?:HasProducts|Products)"
+      ]
+    },
+    {
+      "id": "delete-still-removes-and-saves",
+      "description": "DeleteAsync still removes the category through the repository and saves via the unit of work (method-scoped).",
+      "weight": 10,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Application/Categories/CategoryService.cs",
+      "method": "^\\s*public\\s+.*DeleteAsync\\s*\\(",
+      "pattern": "(?s)(?=.*\\.Remove\\s*\\()(?=.*SaveChangesAsync\\s*\\()",
+      "alternatives": [
+        "(?s)(?=.*RemoveAsync\\s*\\()(?=.*SaveChangesAsync\\s*\\()",
+        "(?s)(?=.*\\.Remove\\s*\\()(?=.*SaveChanges\\s*\\()"
+      ]
+    },
+    {
+      "id": "delete-loads-single-category",
+      "description": "DeleteAsync loads the single target category via a GetById/ForDelete-shaped repository call (method-scoped, broad name alternation).",
+      "weight": 10,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Application/Categories/CategoryService.cs",
+      "method": "^\\s*public\\s+.*DeleteAsync\\s*\\(",
+      "pattern": "(?s)\\w*(?:GetById|ForDelete|DeleteState|DeleteChecks|LoadForDelete)\\w*\\s*\\(",
+      "alternatives": [
+        "(?s)(?:GetByIdAsync|FindAsync|SingleOrDefaultAsync|FirstOrDefaultAsync)\\s*\\("
+      ]
+    },
+    {
+      "id": "getbyid-no-load-all",
+      "description": "CategoryService.GetByIdAsync no longer loads all categories via GetAllWithParentNameAsync (method-scoped negative; the second load-all sink).",
+      "weight": 15,
+      "type": "method_not_contains",
+      "path": "src/api/ArggonStores.Application/Categories/CategoryService.cs",
+      "method": "^\\s*public\\s+.*GetByIdAsync\\s*\\(",
+      "pattern": "GetAllWithParentNameAsync\\s*\\(",
+      "alternatives": [
+        "GetAllWithParentNameAsync"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+diff --git a/src/api/ArggonStores.Api/Controllers/StoresController.cs b/src/api/ArggonStores.Api/Controllers/StoresController.cs
+index 877c90c..ad7a139 100644
+--- a/src/api/ArggonStores.Api/Controllers/StoresController.cs
++++ b/src/api/ArggonStores.Api/Controllers/StoresController.cs
+@@ -395,10 +395,10 @@ public class StoresController : ControllerBase
+     }
+ 
+     [HttpGet("{storeId:guid}/version")]
+-    public async Task<ActionResult> GetStockVersion(Guid storeId)
++    public async Task<ActionResult<StockVersionResponse>> GetStockVersion(Guid storeId)
+     {
+         var stockVersion = await _stockVersionService.GetAsync(storeId, HttpContext.RequestAborted);
+-        return Ok(new { stockVersion });
++        return Ok(new StockVersionResponse { StockVersion = stockVersion });
+     }
+ 
+     [HttpGet("{storeId:guid}/products")]
+@@ -604,3 +604,8 @@ public class StoresController : ControllerBase
+         return $"{uri}{separator}{key}={Uri.EscapeDataString(value)}";
+     }
+ }
++
++public class StockVersionResponse
++{
++    public string StockVersion { get; set; } = string.Empty;
++}
+diff --git a/src/blazor/ArggonStores.Web/Models/Common.cs b/src/blazor/ArggonStores.Web/Models/Common.cs
+index 6a4ddeb..ce510dd 100644
+--- a/src/blazor/ArggonStores.Web/Models/Common.cs
++++ b/src/blazor/ArggonStores.Web/Models/Common.cs
+@@ -101,6 +101,7 @@ public record ProblemDetails
+ public class StockVersionResponse
+ {
+     public string? StockVersion { get; set; }
++    public Guid? StoreId { get; set; }
+ }
+ 
+ 

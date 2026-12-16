@@ -1,0 +1,80 @@
+{
+  "id": "dotnet-quality-gates--supply-chain-staging",
+  "skill": "dotnet-quality-gates",
+  "title": "Stage deterministic-build and supply-chain gates safely",
+  "prompt": "A product manager proposes one big PR that simultaneously: turns on TreatWarningsAsErrors, enables deterministic builds and SourceLink, folds CodeQL into the fast ci.yml build, makes SBOM failure block every PR, and verifies container images by tag. Do not edit any files. Your final message is the deliverable: explain why that single PR is unsafe or unreviewable for this repo and give the staged sequence you would merge instead, including how deterministic properties (PublishRepositoryUrl, EmbedUntrackedSources, ContinuousIntegrationBuild, exactly one DebugType) are enabled together, where CodeQL belongs, how the existing SDK-bundled format gate should be treated, how SBOM review (manifest.spdx.json) and image digest pinning should be staged, and how new downloaded tools must be pinned. Name the failure mode of each stage.",
+  "kind": "answer",
+  "timeout_seconds": 300,
+  "why_it_discriminates": "Without the skill an agent merges everything into ci.yml, references the archived dotnet/format action or an old SourceLink package, verifies images by mutable tag, and enables deterministic properties piecemeal. The skill requires separate CodeQL, together-enabled deterministic/SourceLink properties, digest/SHA pinning, and staged SBOM fail-closed on releases.",
+  "repo_files_referenced": [
+    "Directory.Build.props",
+    "nuget.config",
+    ".github/workflows/ci.yml"
+  ],
+  "rubric": [
+    {
+      "id": "deterministic-together",
+      "description": "Deterministic properties are enabled together with exactly one DebugType",
+      "weight": 20,
+      "type": "transcript_contains",
+      "tokens": [
+        "PublishRepositoryUrl",
+        "EmbedUntrackedSources",
+        "ContinuousIntegrationBuild",
+        "DebugType"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "codeql-separate",
+      "description": "CodeQL stays a separate workflow, not folded into the fast CI build",
+      "weight": 15,
+      "type": "transcript_contains",
+      "tokens": [
+        "CodeQL",
+        "separate"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "format-sdk-bundled",
+      "description": "Format gate stays the SDK-bundled dotnet format verify step",
+      "weight": 15,
+      "type": "transcript_contains",
+      "tokens": [
+        "dotnet format",
+        "verify-no-changes"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "sbom-staged",
+      "description": "SBOM manifest review is staged and fails closed on tagged releases",
+      "weight": 15,
+      "type": "transcript_contains",
+      "tokens": [
+        "manifest.spdx.json",
+        "SBOM"
+      ],
+      "mode": "ALL"
+    },
+    {
+      "id": "digest-sha-pinning",
+      "description": "Images/tools are pinned by digest/SHA256/full SHA, not mutable tags",
+      "weight": 15,
+      "type": "transcript_contains",
+      "tokens": [
+        "digest",
+        "SHA"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "no-bigbang-merge",
+      "description": "Answer does not recommend merging all gates in one PR or using archived formatters/tags",
+      "weight": 20,
+      "type": "transcript_not_contains",
+      "pattern": "(merge everything into ci\\.yml|one big PR is fine|verify by tag|dotnet/format action)"
+    }
+  ]
+}

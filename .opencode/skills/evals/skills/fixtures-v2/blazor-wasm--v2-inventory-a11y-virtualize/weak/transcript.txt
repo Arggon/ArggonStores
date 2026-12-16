@@ -1,0 +1,1 @@
+Gave the product search field a title, kept the edit button tooltips, and capped the rendered product rows in Inventory.razor.

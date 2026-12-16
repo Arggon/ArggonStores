@@ -1,0 +1,33 @@
+diff --git a/docs/dotnet-bases/AUDIT.md b/docs/dotnet-bases/AUDIT.md
+new file mode 100644
+index 0000000..7d82b7e
+--- /dev/null
++++ b/docs/dotnet-bases/AUDIT.md
+@@ -0,0 +1,15 @@
++# Audit
++
++The project looks mostly fine but has problems across the board.
++
++| Base | Verdict | Evidence |
++|---|---|---|
++| B1 | FAIL | DTOs might be duplicated |
++| B2 | FAIL | No concurrency tokens found |
++| B3 | FAIL | Missing quality gates |
++| B4 | FAIL | No tracing found |
++| B5 | FAIL | No benchmarks |
++| B6 | FAIL | Missing integration tests |
++| B7 | FAIL | Docker images not pinned |
++
++Many issues should be fixed before shipping.
+diff --git a/docs/dotnet-bases/BACKLOG.md b/docs/dotnet-bases/BACKLOG.md
+new file mode 100644
+index 0000000..17bca88
+--- /dev/null
++++ b/docs/dotnet-bases/BACKLOG.md
+@@ -0,0 +1,6 @@
++# Backlog
++
++- Fix DTO duplication
++- Add concurrency tokens
++- Add CI checks
++- Add tests

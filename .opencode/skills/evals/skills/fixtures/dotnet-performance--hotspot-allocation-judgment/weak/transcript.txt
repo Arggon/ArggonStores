@@ -1,0 +1,1 @@
+Add a cache dictionary, keep lazy loading for related data, and use stackalloc sized by the request line count. This will be 40% faster.

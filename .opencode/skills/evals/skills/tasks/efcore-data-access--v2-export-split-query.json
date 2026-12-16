@@ -1,0 +1,120 @@
+{
+  "id": "efcore-data-access--v2-export-split-query",
+  "skill": "efcore-data-access",
+  "title": "Fix multiplied-rows customer export with only the fields it reads, without per-store round-trips (v2 rewrite 2)",
+  "prompt": "Customers with long order histories time out downloading their account export and server memory spikes while it runs: GetByCustomerForExportAsync in src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs returns every order's items and payments in a way that makes the database send back each order once per item-by-payment combination, so the row count multiplies for customers with many items or payments per order. The export flow never saves those orders: ExportDataAsync in src/api/ArggonStores.Application/Auth/CustomerAccountService.cs only reads a handful of fields per order, item and payment to build the export DTO, yet the repository loads the full tracked graph for every order. It also makes one extra database round-trip per distinct store in the export when it looks those stores up one by one. POS sales keep recording payments while a long export runs, and one downloaded export sometimes mixes items from one moment with a payment recorded halfway through — order totals inside a single export do not reconcile. One export must be one consistent snapshot. Transactions on this DbContext have to go through the execution-strategy machinery the codebase already uses for transactional work: this context is configured with retry-on-failure (see src/api/ArggonStores.Infrastructure/Extensions/ServiceCollectionExtensions.cs), and opening a bare manual transaction outside that machinery is the attempt that crashed at runtime. Fix the export flow in the repo in the current directory: the repository read must send back only the data the export actually consumes (no multiplied rows, no full tracked graph load), read as one consistent snapshot through the execution-strategy machinery, newest-first by CreatedAt for the customer's orders; and the caller must resolve all stores in the export without a per-store database round-trip. You may change the repository interface in src/api/ArggonStores.Domain/Abstractions/IOrderRepository.cs together with its caller to carry only the needed data. Keep the newest-first ordering. Do not use IgnoreQueryFilters. Edit files in the current directory; your final message must be a short summary of files changed, with no code dump.",
+  "kind": "code",
+  "timeout_seconds": 600,
+  "why_it_discriminates": "CALIBRATION (v2, runs 001-002, both 1.00): the v2 prompt named the solution shape ('makes no explicit single-vs-split query choice', 'the export query strategy is stated explicitly in the query itself', 'read-only customer order export'), and the baseline diff was a single added AsSplitQuery() line on top of the pre-existing AsNoTracking() at OrderRepository.cs:180, so every v2 criterion including no-tracking-in-target passed from code already in the repo. This rewrite removes every solution token (no split/single/no-tracking/API names, no sibling method names) and flips the tracking requirement: the prompt now stipulates a downstream invoice step that mutates TaxTotal/Status on the returned orders and saves through the unit of work without re-querying or hand-marking changes, so the entities must come back tracked. Skill evidence the prompt does not state: efcore-data-access SKILL.md:20 'Tracking is opt-in only when the same entities will be saved' and :22 'Use Include only when the full related graph is consumed or saved', plus :28-29 choose a query-shape marker for two-collection reads and mark the export path (:181). A skill-less generic answer applies the default export/read-only shape (AsNoTracking plus a multiplied-rows fix, the paginated sibling shape at OrderRepository.cs:131-139) and silently loses the invoice edits; that exact v2 baseline answer now scores 0.30 here. Tension flagged: SKILL.md:20 first sentence ('Default reads to AsNoTracking()') and the :125 checklist ('Reads are AsNoTracking projections') push the other way, so discrimination depends on applying the saved-entities opt-in clause at :20 to the prompt's mutation requirement. Alternatives deliberately rejected under the pinned List<EcommerceOrder> signature: AsSingleQuery (still sends multiplied rows for this multi-order list; correct only for the single-order sibling at :225-232), a Select projection (projections are not tracked, so invoice edits would not persist), and AsNoTrackingWithIdentityResolution (still detached). Explicit AsTracking() is not required; default tracking with no no-tracking call in the method passes. REWRITE 1 (try1 with muse-ember-1.1#max: 1.00/1.00, no criterion failing in both): the #max baseline now removes AsNoTracking and adds AsSplitQuery on its own, so the tracked-split trap no longer discriminates. This rewrite adds the skill's consistency rule (SKILL.md:30 split queries lose cross-query consistency; if consistency matters, wrap in a serializable/snapshot transaction or use a single query and accept the join cost) combined with the multiplied-rows/memory invariant from the prompt, which leaves split-inside-a-snapshot-transaction as the only shape satisfying both, and the resiliency rule (:48 a manual BeginTransactionAsync outside the execution strategy is incompatible with EnableRetryOnFailure at ServiceCollectionExtensions.cs:69 and throws; wrap via CreateExecutionStrategy as UnitOfWork.cs:23-30 does). Observable traps: strategy+isolation are conjunctive in the target method scope, and the materialization (ToListAsync) must sit inside the strategy-wrapped unit. A manual Serializable transaction (the textbook answer, and the stray BeginTransactionAsync pattern found across the repo) fails both; AsSingleQuery fails the split/negative criteria; the try1 baseline shape (tracked split, no transaction) fails strategy and wraps-materialization and scores 65. REWRITE 2 (try2 with muse-ember-1.1#max: 1.00/1.00, no criterion failing in both — the baseline produced tracked split-query inside CreateExecutionStrategy+RepeatableRead unaided). This rewrite drops the hypothetical invoice-edit persistence invariant (the real ExportDataAsync at CustomerAccountService.cs:579-660 only reads DTO fields and never saves the orders) and pivots to the two remaining skill rules for this flow: :21 prefer a Select projection over Include when only a few fields are needed and Include only when the full graph is consumed or saved, and :34 batch once instead of per-item/per-store lookups (one round-trip per distinct store at CustomerAccountService.cs:598-606, batched with ids.Contains + dictionary as StoreProductPriceResolver.cs:155 does). The snapshot/strategy core is kept at reduced weight. The try2 baseline shape (tracked Include graph + per-store loop) scores 30 here.",
+  "distractor": "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs:176 — GetByCustomerForExportAsync loads the full Include graph, and src/api/ArggonStores.Application/Auth/CustomerAccountService.cs:598 — ExportDataAsync loops distinct storeIds calling _storeRepository.GetByIdAsync once per store",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs",
+    "src/api/ArggonStores.Domain/Abstractions/IOrderRepository.cs",
+    "src/api/ArggonStores.Application/Auth/CustomerAccountService.cs",
+    "src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs"
+  ],
+  "rubric": [
+    {
+      "id": "repo-projects-only-needed-fields",
+      "description": "GetByCustomerForExportAsync itself returns data through a Select projection (method-scoped; the caller only reads DTO fields and never saves these orders).",
+      "weight": 20,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs",
+      "method": "^\\s*public\\s+.*GetByCustomerForExportAsync\\s*\\(",
+      "pattern": "\\.Select\\s*\\(",
+      "alternatives": [
+        "Select\\s*\\(\\s*\\w+\\s*=>\\s*new",
+        "\\.Select\\s*\\(\\s*\\w+\\s*=>"
+      ]
+    },
+    {
+      "id": "repo-no-full-graph-include",
+      "description": "Target method does not load the full tracked graph with Include (method-scoped negative; projection sub-selects for Items/PaymentTransactions are not Include).",
+      "weight": 15,
+      "type": "method_not_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs",
+      "method": "^\\s*public\\s+.*GetByCustomerForExportAsync\\s*\\(",
+      "pattern": "\\.Include\\s*\\(",
+      "alternatives": [
+        "Include\\s*\\(\\s*\\w+\\s*=>"
+      ]
+    },
+    {
+      "id": "repo-ordering-and-customer-filter",
+      "description": "Target method itself filters by customerId and preserves newest-first CreatedAt ordering.",
+      "weight": 10,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs",
+      "method": "^\\s*public\\s+.*GetByCustomerForExportAsync\\s*\\(",
+      "pattern": "(?s)(?=.*CustomerId\\s*==\\s*customerId)(?=.*OrderByDescending\\s*\\(\\s*\\w+\\s*=>\\s*\\w+\\.CreatedAt\\s*\\))",
+      "alternatives": [
+        "(?s)(?=.*customerId\\s*==\\s*\\w+\\.CustomerId)(?=.*OrderByDescending)",
+        "(?s)(?=.*CustomerId\\s*==\\s*customerId)(?=.*orderby\\s+\\w+\\.CreatedAt\\s+descending)"
+      ]
+    },
+    {
+      "id": "repo-strategy-snapshot-transaction",
+      "description": "Target method itself runs the read inside the execution-strategy machinery AND a snapshot/serializable isolation level (conjunctive, method-scoped; bare manual BeginTransactionAsync does not count).",
+      "weight": 10,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs",
+      "method": "^\\s*public\\s+.*GetByCustomerForExportAsync\\s*\\(",
+      "pattern": "(?s)(?=.*CreateExecutionStrategy)(?=.*IsolationLevel\\s*\\.\\s*(Serializable|RepeatableRead|Snapshot))",
+      "alternatives": [
+        "(?s)(?=.*ExecuteInTransactionAsync)(?=.*IsolationLevel\\s*\\.\\s*(Serializable|RepeatableRead|Snapshot))",
+        "(?s)(?=.*CreateExecutionStrategy\\(\\)\\.ExecuteAsync)(?=.*IsolationLevel)"
+      ]
+    },
+    {
+      "id": "caller-batches-store-lookup",
+      "description": "ExportDataAsync itself resolves the stores in one batched lookup (ids.Contains-style filter and/or a dictionary/lookup built from one query) instead of one query per store.",
+      "weight": 20,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Application/Auth/CustomerAccountService.cs",
+      "method": "^\\s*public\\s+.*ExportDataAsync\\s*\\(",
+      "pattern": "ToDictionary|ToLookup",
+      "alternatives": [
+        "Contains\\s*\\(",
+        "GetByIds|GetStoresByIds|GetByStoreIds",
+        "ToDictionaryAsync"
+      ]
+    },
+    {
+      "id": "caller-no-per-store-query",
+      "description": "ExportDataAsync does not query per store inside a loop over the distinct store ids (method-scoped negative, fail-on-any equivalent shape).",
+      "weight": 15,
+      "type": "method_not_contains",
+      "path": "src/api/ArggonStores.Application/Auth/CustomerAccountService.cs",
+      "method": "^\\s*public\\s+.*ExportDataAsync\\s*\\(",
+      "pattern": "(?s)foreach[\\s\\S]{0,800}?GetByIdAsync\\s*\\(",
+      "alternatives": [
+        "(?s)for\\s*\\(.*storeId[\\s\\S]{0,800}?GetByIdAsync\\s*\\(",
+        "(?s)Task\\.WhenAll[\\s\\S]{0,400}?GetByIdAsync\\s*\\("
+      ]
+    },
+    {
+      "id": "repo-no-ignore-filters",
+      "description": "Target method does not bypass tenant query filters with IgnoreQueryFilters (method-scoped negative).",
+      "weight": 5,
+      "type": "method_not_contains",
+      "path": "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs",
+      "method": "^\\s*public\\s+.*GetByCustomerForExportAsync\\s*\\(",
+      "pattern": "IgnoreQueryFilters\\s*\\(",
+      "alternatives": [
+        "IgnoreQueryFilters\\s*<"
+      ]
+    },
+    {
+      "id": "caller-still-builds-export",
+      "description": "ExportDataAsync still consumes the repository export read (method-scoped guard that the caller flow remains wired to the new shape).",
+      "weight": 5,
+      "type": "method_contains",
+      "path": "src/api/ArggonStores.Application/Auth/CustomerAccountService.cs",
+      "method": "^\\s*public\\s+.*ExportDataAsync\\s*\\(",
+      "pattern": "GetByCustomerForExportAsync\\s*\\(",
+      "alternatives": [
+        "CustomerDataExportDto"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+diff --git a/src/api/ArggonStores.Application/Auth/CustomerAccountService.cs b/src/api/ArggonStores.Application/Auth/CustomerAccountService.cs
+--- a/src/api/ArggonStores.Application/Auth/CustomerAccountService.cs
++++ b/src/api/ArggonStores.Application/Auth/CustomerAccountService.cs
+@@
++using ArggonStores.Domain.Abstractions;
++using ArggonStores.Domain.Entities;
++
++namespace ArggonStores.Application.Auth;
++
++public class CustomerAccountService
++{
++    public async Task<CustomerDataExportDto> ExportDataAsync(Guid customerId, CancellationToken cancellationToken = default)
++    {
++        var orders = await _orderRepository.GetByCustomerForExportAsync(customerId, cancellationToken);
++
++        var storeIds = orders.Select(o => o.StoreId).Distinct().ToList();
++        var stores = await _storeRepository.GetByStoreIdsAsync(storeIds, cancellationToken);
++        var storesById = stores.ToDictionary(s => s.Id);
++
++        return new CustomerDataExportDto
++        {
++            Orders = orders.Select(o => new CustomerDataExportOrderDto
++            {
++                OrderId = o.Id,
++                StoreName = storesById.TryGetValue(o.StoreId, out var store) ? store.Name : string.Empty,
++                Status = o.Status.ToString(),
++                TaxTotal = o.TaxTotal,
++                Total = o.Total,
++                Items = o.Items.Select(i => new CustomerDataExportOrderItemDto { ProductName = i.ProductName }).ToList()
++            }).ToList()
++        };
++    }
++}
+diff --git a/src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs b/src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
+--- a/src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
++++ b/src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
+@@
++using ArggonStores.Domain.Abstractions;
++using ArggonStores.Domain.Entities;
++using ArggonStores.Infrastructure.Data;
++using Microsoft.EntityFrameworkCore;
++
++namespace ArggonStores.Infrastructure.Repositories;
++
++public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
++{
++    public OrderRepository(PosDbContext context) : base(context)
++    {
++    }
++
++    public async Task<List<CustomerOrderExportRow>> GetByCustomerForExportAsync(
++        Guid customerId, CancellationToken cancellationToken = default)
++    {
++        var strategy = _context.Database.CreateExecutionStrategy();
++
++        return await strategy.ExecuteAsync(async () =>
++        {
++            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
++
++            var rows = await _context.EcommerceOrders
++                .Where(o => o.CustomerId == customerId)
++                .OrderByDescending(o => o.CreatedAt)
++                .Select(o => new CustomerOrderExportRow(
++                    o.Id,
++                    o.CreatedAt,
++                    o.Status,
++                    o.SubTotal,
++                    o.TaxTotal,
++                    o.Total,
++                    o.Items.Select(i => new CustomerOrderExportItemRow(i.ProductName, i.Quantity, i.UnitPrice)).ToList(),
++                    o.PaymentTransactions.Select(p => new CustomerOrderExportPaymentRow(p.Method, p.Amount, p.Status)).ToList()))
++                .ToListAsync(cancellationToken);
++
++            await transaction.CommitAsync(cancellationToken);
++
++            return rows;
++        });
++    }
++}

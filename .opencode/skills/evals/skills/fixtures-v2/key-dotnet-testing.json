@@ -1,0 +1,18 @@
+{
+  "dotnet-testing--v2-getcategorybyid-cross-store/good": {
+    "task_id": "dotnet-testing--v2-getcategorybyid-cross-store",
+    "arm": "fixture-good"
+  },
+  "dotnet-testing--v2-getcategorybyid-cross-store/weak": {
+    "task_id": "dotnet-testing--v2-getcategorybyid-cross-store",
+    "arm": "fixture-weak"
+  },
+  "dotnet-testing--v2-money-exact-theory/good": {
+    "task_id": "dotnet-testing--v2-money-exact-theory",
+    "arm": "fixture-good"
+  },
+  "dotnet-testing--v2-money-exact-theory/weak": {
+    "task_id": "dotnet-testing--v2-money-exact-theory",
+    "arm": "fixture-weak"
+  }
+}

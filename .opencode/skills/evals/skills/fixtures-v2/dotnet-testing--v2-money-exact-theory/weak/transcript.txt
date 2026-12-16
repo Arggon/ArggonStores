@@ -1,0 +1,1 @@
+Added a rounding check to MoneyTests. Ran the filtered tests; exit code 0 and TRX written to api.trx at the repo root.

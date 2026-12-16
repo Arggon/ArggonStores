@@ -1,0 +1,1 @@
+Adjusted the export query in OrderRepository.cs to load items and payment transactions for the customer export.

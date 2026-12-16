@@ -1,0 +1,71 @@
+diff --git a/src/api/ArggonStores.Api/Program.cs b/src/api/ArggonStores.Api/Program.cs
+index 159ccd9..1cfa5de 100644
+--- a/src/api/ArggonStores.Api/Program.cs
++++ b/src/api/ArggonStores.Api/Program.cs
+@@ -458,6 +458,7 @@ builder.Services.AddAuthorization(options =>
+ 
+ var jobsEnabled = builder.Configuration.GetValue("Jobs:Enabled", true);
+ builder.Services.AddHostedService<ArggonStores.Api.Services.MonotributoIssuerCuitWarningService>();
++builder.Services.AddHostedService<ArggonStores.Api.Services.ExpiredPasswordResetCleanupService>();
+ builder.Services.AddSingleton<ArggonStores.Api.Services.IMercadoPagoReconcileSweepLock,
+     ArggonStores.Api.Services.PostgresMercadoPagoReconcileSweepLock>();
+ var reservationSection = builder.Configuration.GetSection("Orders:Reservation");
+diff --git a/src/api/ArggonStores.Api/Services/ExpiredPasswordResetCleanupService.cs b/src/api/ArggonStores.Api/Services/ExpiredPasswordResetCleanupService.cs
+new file mode 100644
+index 0000000..75bb2b2
+--- /dev/null
++++ b/src/api/ArggonStores.Api/Services/ExpiredPasswordResetCleanupService.cs
+@@ -0,0 +1,39 @@
++using ArggonStores.Infrastructure.Data;
++using Microsoft.EntityFrameworkCore;
++
++namespace ArggonStores.Api.Services;
++
++public class ExpiredPasswordResetCleanupService : BackgroundService
++{
++    private readonly PosDbContext _dbContext;
++    private readonly ILogger<ExpiredPasswordResetCleanupService> _logger;
++
++    public ExpiredPasswordResetCleanupService(PosDbContext dbContext, ILogger<ExpiredPasswordResetCleanupService> logger)
++    {
++        _dbContext = dbContext;
++        _logger = logger;
++    }
++
++    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
++    {
++        while (true)
++        {
++            await Task.Delay(TimeSpan.FromDays(1), stoppingToken);
++            await PruneExpiredPasswordResetsAsync();
++        }
++    }
++
++    private async Task PruneExpiredPasswordResetsAsync()
++    {
++        var now = DateTime.UtcNow;
++        var expired = await _dbContext.Customers
++            .Where(c => c.PasswordResetTokenExpiresAt != null && c.PasswordResetTokenExpiresAt < now)
++            .ToListAsync();
++        foreach (var customer in expired)
++        {
++            customer.ClearPasswordResetToken();
++        }
++        await _dbContext.SaveChangesAsync();
++        _logger.LogInformation("Cleared {Count} expired password-reset tokens", expired.Count);
++    }
++}
+diff --git a/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs b/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+index 2a52b63..38a3d28 100644
+--- a/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
++++ b/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+@@ -38,7 +38,8 @@ public class JobsEnabledHostedServiceTests
+         typeof(PlatformMercadoPagoStartupValidator),
+         typeof(MonotributoIssuerCuitWarningService),
+         typeof(LegacySelfSignupKeyWarning),
+-        typeof(EmailProviderOffWarningService)
++        typeof(EmailProviderOffWarningService),
++        typeof(ExpiredPasswordResetCleanupService)
+     ];
+ 
+     [Fact]

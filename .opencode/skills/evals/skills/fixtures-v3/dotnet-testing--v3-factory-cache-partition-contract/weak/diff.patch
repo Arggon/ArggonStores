@@ -1,0 +1,5 @@
+--- a/tests/ArggonStores.Api.Tests/Common/MigratedTemplateDatabaseTests.cs
++++ b/tests/ArggonStores.Api.Tests/Common/MigratedTemplateDatabaseTests.cs
+@@
++        Assert.Equal(0L, (long)(await documents.ExecuteScalarAsync())!);
++        await using var audits = new NpgsqlCommand("SELECT count(*) FROM \"PlatformAudits\";", afterReset);

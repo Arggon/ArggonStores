@@ -1,0 +1,1 @@
+Reviewed RefreshStoreCredentialsAsync; no functional change made.

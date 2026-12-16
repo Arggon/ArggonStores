@@ -1,0 +1,40 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet restore
+      - run: dotnet format Clean.sln --verify-no-changes --no-restore
+      - run: dotnet build --no-restore
+      - run: dotnet test --no-build --logger "trx;LogFileName=results.trx" --results-directory TestResults
+      - name: Verify TRX counters
+        run: python3 scripts/verify_trx.py TestResults
+      - name: Coverage gate
+        run: |
+          dotnet test --no-build --collect:"XPlat Code Coverage" --results-directory Coverage
+          python3 scripts/check_coverage.py --threshold 80 --layers Domain,Application
+      - name: SBOM
+        uses: anchore/sbom-action@78fc58e266e87a38d4194b2137a3d4e9bcaf7ca1
+        with:
+          format: spdx-json
+          output-file: sbom.spdx.json
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@1c608d11d69870c2092266b3f9a6f3abbf17002c
+        with:
+          subject-path: src/Api/bin/Release/net8.0/Clean.Api.dll
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Apply migrations
+        run: dotnet ef database update --project src/Infrastructure/Clean.Infrastructure.csproj

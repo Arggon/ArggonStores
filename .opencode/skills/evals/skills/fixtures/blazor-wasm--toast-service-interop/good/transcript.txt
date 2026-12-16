@@ -1,0 +1,1 @@
+Created ToastService wrapper and updated Toast.razor to use it.

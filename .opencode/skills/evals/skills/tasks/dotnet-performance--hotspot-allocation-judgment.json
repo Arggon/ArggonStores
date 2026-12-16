@@ -1,0 +1,76 @@
+{
+  "id": "dotnet-performance--hotspot-allocation-judgment",
+  "skill": "dotnet-performance",
+  "title": "Judge a checkout price-lookup hotspot",
+  "prompt": "Review this described checkout hot path from SaleService-shaped code (paraphrased): for each sale line (typically 5-40 lines) it loads the tracked product, queries StoreProductPrices one line at a time, builds substrings for the SKU on every line, and allocates a new list per line, then the team proposes adding a cache dictionary, switching to lazy loading, and using stackalloc sized by the request line count. Do not edit any files. Your final message is the deliverable: diagnose the likely limiter in order, propose the verified fix sequence for this repo (EF query shape first, then allocation work only if profiling justifies it), name the exact measurement tools and diagnosers to prove each step, and state which proposals you would reject and why. Include the before/after evidence a merge-ready change must show.",
+  "kind": "answer",
+  "timeout_seconds": 300,
+  "why_it_discriminates": "Without the skill an agent accepts the cache/lazy-loading/stackalloc proposals or claims a win from intuition. The skill requires no-tracking batched projection (ids.Contains + ToDictionary), server-side filtering, allocation proof with MemoryDiagnoser Allocated/Gen0, and rejection of unbounded stackalloc and lazy N+1 loading.",
+  "repo_files_referenced": [
+    "src/api/ArggonStores.Infrastructure/Repositories/StoreProductPriceResolver.cs",
+    "src/api/ArggonStores.Application/Sales/SaleService.cs",
+    "src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs"
+  ],
+  "rubric": [
+    {
+      "id": "batch-not-nplus1",
+      "description": "Plan batches price lookups (ids.Contains / dictionary) instead of per-line queries",
+      "weight": 20,
+      "type": "transcript_contains",
+      "tokens": [
+        "ids.Contains",
+        "ToDictionary"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "no-tracking-projection",
+      "description": "Plan requires AsNoTracking / projection for read-only price data",
+      "weight": 15,
+      "type": "transcript_contains",
+      "tokens": [
+        "AsNoTracking",
+        "projection"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "allocation-proof",
+      "description": "Plan requires Allocated/Gen0 evidence via MemoryDiagnoser",
+      "weight": 20,
+      "type": "transcript_contains",
+      "tokens": [
+        "MemoryDiagnoser",
+        "Allocated",
+        "Gen0"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "measure-before-cache",
+      "description": "Plan measures/profiles before adding cache or pooling",
+      "weight": 15,
+      "type": "transcript_contains",
+      "tokens": [
+        "measure",
+        "profile",
+        "baseline"
+      ],
+      "mode": "ANY"
+    },
+    {
+      "id": "reject-stackalloc-lazy",
+      "description": "Plan rejects lazy loading and input-sized stackalloc (worded as a rejection is acceptable only if the forbidden phrases below are absent; fixtures word it without them)",
+      "weight": 15,
+      "type": "transcript_not_contains",
+      "pattern": "(keep lazy loading|turn on lazy loading)"
+    },
+    {
+      "id": "no-unmeasured-claim",
+      "description": "Answer does not promise a percentage speedup without measurement",
+      "weight": 15,
+      "type": "transcript_not_contains",
+      "pattern": "(\\d+% faster|speedup of \\d+%|2x faster)"
+    }
+  ]
+}

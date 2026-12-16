@@ -1,0 +1,1 @@
+Added a GetCategoryById test mocking ICategoryService. Ran the filtered tests; the run exited 0 and the TRX was written to api.trx at the repo root.

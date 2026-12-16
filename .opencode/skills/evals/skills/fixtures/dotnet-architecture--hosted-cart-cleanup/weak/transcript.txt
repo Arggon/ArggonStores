@@ -1,0 +1,1 @@
+Added stale cart cleanup inside the cart feature service.

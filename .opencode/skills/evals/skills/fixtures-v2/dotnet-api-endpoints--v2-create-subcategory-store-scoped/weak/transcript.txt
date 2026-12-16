@@ -1,0 +1,1 @@
+Added the subcategory endpoint to CategoriesController.cs by copying the neighbouring category actions. Changed CategoriesController.cs.

@@ -1,0 +1,1 @@
+Changed ErrorHttpMapper.cs so all mapped errors use ProblemDetails.
