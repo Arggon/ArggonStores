@@ -72,6 +72,7 @@ jobs:
       - name: Run API and Web tests with coverage
         env:
           RESULTS_DIR: ${{ runner.temp }}/trx
+          ARGGON_TEST_API_AS_APP_ROLE: "true"
         run: |
           set -euo pipefail
           find tests -type d -name TestResults -prune -exec rm -rf {} +

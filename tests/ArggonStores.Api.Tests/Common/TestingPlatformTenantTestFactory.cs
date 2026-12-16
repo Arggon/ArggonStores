@@ -10,8 +10,9 @@ public class TestingPlatformTenantTestFactory : IntegrationTestFactory
 
     public TestingPlatformTenantTestFactory(
         string connectionString,
-        Action<IServiceCollection>? configureServices = null)
-        : base(connectionString)
+        Action<IServiceCollection>? configureServices = null,
+        bool? useAppRole = null)
+        : base(connectionString, useAppRole: useAppRole)
     {
         _configureServices = configureServices;
     }

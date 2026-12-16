@@ -87,6 +87,7 @@ internal static class MigratedTemplateDatabase
             var options = new DbContextOptionsBuilder<PosDbContext>()
                 .UseNpgsql(SharedPostgreSqlContainer.GetUnpooledConnectionString(container, DatabaseName))
                 .Options;
+            await SharedPostgreSqlContainer.EnsureAppRoleLoginAsync(container).ConfigureAwait(false);
             await using (var context = new PosDbContext(options))
             {
                 await context.Database.MigrateAsync().ConfigureAwait(false);

@@ -14,8 +14,9 @@ public class ProductionTenantTestFactory : IntegrationTestFactory
     public ProductionTenantTestFactory(
         string connectionString,
         Action<IServiceCollection>? configureServices = null,
-        Action<IConfigurationBuilder>? configureConfiguration = null)
-        : base(connectionString)
+        Action<IConfigurationBuilder>? configureConfiguration = null,
+        bool? useAppRole = null)
+        : base(connectionString, useAppRole: useAppRole)
     {
         _configureServices = configureServices;
         _configureConfiguration = configureConfiguration;

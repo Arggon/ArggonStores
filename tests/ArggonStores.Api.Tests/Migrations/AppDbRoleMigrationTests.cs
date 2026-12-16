@@ -40,6 +40,38 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     }
 
     [Fact]
+    public async Task AppLogin_HasExpectedDml_OnOrderWithdrawalRequests_AndProductImages()
+    {
+        await using var app = await OpenAsAppLoginAsync();
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OrderWithdrawalRequests\";") >= 0);
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."OrderWithdrawalRequests"', 'SELECT');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."OrderWithdrawalRequests"', 'INSERT');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."OrderWithdrawalRequests"', 'UPDATE');"""));
+        Assert.False(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."OrderWithdrawalRequests"', 'DELETE');"""));
+        await ExecAsync(app, "UPDATE \"OrderWithdrawalRequests\" SET \"BuyerName\" = \"BuyerName\" WHERE false;");
+        await AssertDeniedAsync(app, "DELETE FROM \"OrderWithdrawalRequests\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"OrderWithdrawalRequests\";");
+
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"ProductImages\";") >= 0);
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."ProductImages"', 'SELECT');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."ProductImages"', 'INSERT');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."ProductImages"', 'UPDATE');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_table_privilege(current_user, 'public."ProductImages"', 'DELETE');"""));
+        await ExecAsync(app, "UPDATE \"ProductImages\" SET \"SortOrder\" = \"SortOrder\" WHERE false;");
+        await ExecAsync(app, "DELETE FROM \"ProductImages\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"ProductImages\";");
+    }
+
+    [Fact]
     public async Task AppLogin_CannotUpdateOrDelete_AppendOnlyHistory()
     {
         await using var app = await OpenAsAppLoginAsync();

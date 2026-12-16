@@ -10,12 +10,19 @@ namespace ArggonStores.Tests.Common;
 public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
 {
     private string? _connectionString;
+    private string? _appRoleConnectionString;
     private string? _databaseName;
     private readonly object _factoryGate = new();
     private readonly Dictionary<string, IAsyncDisposable> _factories = new(StringComparer.Ordinal);
 
     public string ConnectionString =>
         _connectionString ?? throw new InvalidOperationException($"{nameof(PostgreSqlDatabaseFixture<TTestClass>)} has not been initialized.");
+
+    public string AppRoleConnectionString =>
+        _appRoleConnectionString ?? throw new InvalidOperationException($"{nameof(PostgreSqlDatabaseFixture<TTestClass>)} has not been initialized.");
+
+    public string GetConnectionString(bool useAppRole) =>
+        useAppRole ? AppRoleConnectionString : ConnectionString;
 
     public string DatabaseName =>
         _databaseName ?? throw new InvalidOperationException($"{nameof(PostgreSqlDatabaseFixture<TTestClass>)} has not been initialized.");
@@ -27,7 +34,9 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
         {
             _databaseName = SanitizeDatabaseName(typeof(TTestClass).Name);
             _connectionString = SharedPostgreSqlContainer.GetConnectionString(_databaseName);
+            _appRoleConnectionString = SharedPostgreSqlContainer.GetAppRoleConnectionString(_databaseName);
 
+            await SharedPostgreSqlContainer.EnsureAppRoleLoginAsync();
             var template = await MigratedTemplateDatabase.TryEnsureAsync();
             if (!RequiresUnmigratedDatabase()
                 && template is not null
@@ -93,27 +102,36 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
         }
     }
 
-    public PosDbContext CreateContext()
+    public PosDbContext CreateContext() =>
+        CreateContext(useAppRole: false);
+
+    public PosDbContext CreateContext(bool useAppRole)
     {
         var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseNpgsql(_connectionString)
+            .UseNpgsql(GetConnectionString(useAppRole))
             .Options;
 
         return new PosDbContext(options);
     }
 
-    public PosDbContext CreateContext(ArggonStores.Domain.Tenancy.ITenantContext tenant)
+    public PosDbContext CreateContext(ArggonStores.Domain.Tenancy.ITenantContext tenant) =>
+        CreateContext(tenant, useAppRole: false);
+
+    public PosDbContext CreateContext(ArggonStores.Domain.Tenancy.ITenantContext tenant, bool useAppRole)
     {
         ArgumentNullException.ThrowIfNull(tenant);
         var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseNpgsql(_connectionString)
+            .UseNpgsql(GetConnectionString(useAppRole))
             .Options;
 
         return new PosDbContext(options, tenant);
     }
 
     public Task<PostgreSqlTestScope> BeginScopeAsync() =>
-        PostgreSqlTestScope.BeginAsync(ConnectionString);
+        BeginScopeAsync(useAppRole: false);
+
+    public Task<PostgreSqlTestScope> BeginScopeAsync(bool useAppRole) =>
+        PostgreSqlTestScope.BeginAsync(GetConnectionString(useAppRole));
 
     public async Task ResetDatabaseAsync()
     {
