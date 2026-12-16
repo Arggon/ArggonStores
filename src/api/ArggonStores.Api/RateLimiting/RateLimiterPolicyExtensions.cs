@@ -60,6 +60,9 @@ public static class RateLimiterPolicyExtensions
             options.AddPolicy(RateLimitPolicies.Webhook, context =>
                 CreateSlidingWindowPartition(context, ResolveConfig(context), "Webhook", 100, 60));
 
+            options.AddPolicy(RateLimitPolicies.GuestDataRights, context =>
+                CreateFixedWindowPartition(context, ResolveConfig(context), "GuestDataRights", 5, 15));
+
             options.AddPolicy(RateLimitPolicies.DataExport, context =>
             {
                 var section = ResolveConfig(context).GetSection("RateLimiting:DataExport");

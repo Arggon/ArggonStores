@@ -9,4 +9,8 @@ public interface IDataTransferConsentRepository
     Task<List<DataTransferConsent>> ListByCustomerAsync(Guid customerId, CancellationToken cancellationToken = default);
 
     Task<int> RemoveForCustomerAsync(Guid customerId, CancellationToken cancellationToken = default);
+
+    Task<List<DataTransferConsent>> ListByOrderAsync(Guid orderId, CancellationToken cancellationToken = default);
+
+    Task<int> RemoveForOrderAsync(Guid orderId, CancellationToken cancellationToken = default);
 }

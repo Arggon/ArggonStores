@@ -21,6 +21,8 @@ public class CustomerAccountService : ICustomerAccountService
 
     private const string GenericInvalidCredentialsError = "Invalid email or password.";
     private const string AccountLockedError = "This account is temporarily locked. Please try again later.";
+    private const string GuestOrderNotFoundError = "No encontramos un pedido con esos datos.";
+    private const string DeletedEmailDomainSuffix = "@deleted.arggonstores.invalid";
 
     private static readonly System.Text.RegularExpressions.Regex EmailRegex =
         new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -599,15 +601,7 @@ public class CustomerAccountService : ICustomerAccountService
             .Concat(carts.Select(c => c.StoreId))
             .Concat(withdrawalRequests.Select(w => w.StoreId))
             .Distinct();
-        var storesById = new Dictionary<Guid, Store>();
-        foreach (var storeId in storeIds)
-        {
-            var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
-            if (store is not null)
-            {
-                storesById[storeId] = store;
-            }
-        }
+        var storesById = await LoadStoresByIdAsync(storeIds, cancellationToken);
 
         return new CustomerDataExportDto
         {
@@ -634,45 +628,7 @@ public class CustomerAccountService : ICustomerAccountService
                     IsDefault = a.IsDefault
                 })
                 .ToList(),
-            Orders = orders.Select(o => new CustomerDataExportOrderDto
-            {
-                OrderId = o.Id,
-                StoreName = storesById.TryGetValue(o.StoreId, out var store) ? store.Name : string.Empty,
-                Status = o.Status.ToString(),
-                PaymentStatus = o.PaymentStatus.ToString(),
-                PaymentMethod = o.PaymentMethod.ToString(),
-                FulfillmentMethod = o.FulfillmentMethod.ToString(),
-                SubTotal = o.SubTotal,
-                TaxTotal = o.TaxTotal,
-                Total = o.Total,
-                CreatedAt = o.CreatedAt,
-                PaidAt = o.PaidAt,
-                ShippingAddressLine1 = o.ShippingAddressLine1,
-                ShippingAddressLine2 = o.ShippingAddressLine2,
-                City = o.City,
-                StateOrProvince = o.StateOrProvince,
-                PostalCode = o.PostalCode,
-                Notes = o.Notes,
-                Items = o.Items.Select(i => new CustomerDataExportOrderItemDto
-                {
-                    ProductName = i.ProductName,
-                    Quantity = i.Quantity,
-                    UnitPrice = i.UnitPrice,
-                    LineTotal = i.LineTotal
-                }).ToList(),
-                Payments = o.PaymentTransactions
-                    .OrderBy(t => t.CreatedAt)
-                    .Select(t => new CustomerDataExportPaymentDto
-                    {
-                        Provider = t.Provider,
-                        ProviderPaymentId = t.ProviderPaymentId,
-                        Status = t.Status.ToString(),
-                        Amount = t.Amount,
-                        RefundedAmount = t.RefundedAmount,
-                        CreatedAt = t.CreatedAt,
-                        CompletedAt = t.CompletedAt
-                    }).ToList()
-            }).ToList(),
+            Orders = orders.Select(o => ToExportOrderDto(o, storesById)).ToList(),
             Carts = carts.Select(c => new CustomerDataExportCartDto
             {
                 StoreId = c.StoreId,
@@ -687,21 +643,7 @@ public class CustomerAccountService : ICustomerAccountService
                     LineTotal = i.LineTotal
                 }).ToList()
             }).ToList(),
-            WithdrawalRequests = withdrawalRequests.Select(w => new CustomerDataExportWithdrawalRequestDto
-            {
-                OrderId = w.OrderId,
-                StoreName = storesById.TryGetValue(w.StoreId, out var withdrawalStore) ? withdrawalStore.Name : string.Empty,
-                Status = w.Status.ToString(),
-                BuyerName = w.BuyerName,
-                BuyerEmail = w.BuyerEmail,
-                ClaimCode = w.ClaimCode,
-                Reason = w.Reason,
-                RejectionReason = w.RejectionReason,
-                RequestedAt = w.RequestedAt,
-                MerchantResponseDeadlineAt = w.MerchantResponseDeadlineAt,
-                ResolvedAt = w.ResolvedAt,
-                RefundedAmount = w.RefundedAmount
-            }).ToList(),
+            WithdrawalRequests = withdrawalRequests.Select(w => ToExportWithdrawalDto(w, storesById)).ToList(),
             Sessions = sessions.Select(s => new CustomerDataExportSessionDto
             {
                 DeviceFingerprint = s.DeviceFingerprint,
@@ -712,6 +654,175 @@ public class CustomerAccountService : ICustomerAccountService
             DataTransferConsents = dataTransferConsents.Select(ToExportDto).ToList()
         };
     }
+
+    public async Task<ErrorOr<GuestOrderDataExportDto>> ExportGuestOrderDataAsync(
+        GuestOrderDataRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = NormalizeEmail(request.Email);
+        if (request.OrderId == Guid.Empty || normalizedEmail.Length == 0 || !EmailRegex.IsMatch(normalizedEmail))
+            return Error.NotFound("GuestOrder.NotFound", GuestOrderNotFoundError);
+
+        EcommerceOrder? order;
+        List<OrderWithdrawalRequest> withdrawalRequests;
+        using (_tenantContext.RunAsPlatform("guest-order-data-export"))
+        {
+            order = await _orderRepository.GetByIdForGuestExportAsync(request.OrderId, cancellationToken);
+            if (!IsVerifiedGuestOrder(order, normalizedEmail))
+                return Error.NotFound("GuestOrder.NotFound", GuestOrderNotFoundError);
+
+            withdrawalRequests = await _withdrawalRepository.GetByOrderForExportAsync(order!.Id, cancellationToken);
+        }
+
+        var dataTransferConsents = await _dataTransferConsents.ListByOrderAsync(order.Id, cancellationToken);
+        var storesById = await LoadStoresByIdAsync([order.StoreId], cancellationToken);
+
+        return new GuestOrderDataExportDto
+        {
+            GeneratedAt = DateTime.UtcNow,
+            Buyer = new GuestOrderDataExportBuyerDto
+            {
+                FullName = order.CustomerName,
+                Email = order.CustomerEmail,
+                Phone = order.CustomerPhone
+            },
+            Orders = [ToExportOrderDto(order, storesById)],
+            WithdrawalRequests = withdrawalRequests.Select(w => ToExportWithdrawalDto(w, storesById)).ToList(),
+            DataTransferConsents = dataTransferConsents.Select(ToExportDto).ToList()
+        };
+    }
+
+    public async Task<ErrorOr<Success>> AnonymizeGuestOrderAsync(
+        GuestOrderDataRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = NormalizeEmail(request.Email);
+        if (request.OrderId == Guid.Empty || normalizedEmail.Length == 0 || !EmailRegex.IsMatch(normalizedEmail))
+            return Error.NotFound("GuestOrder.NotFound", GuestOrderNotFoundError);
+
+        EcommerceOrder? order;
+        List<OrderWithdrawalRequest> withdrawalRequests;
+        using (_tenantContext.RunAsPlatform("guest-order-anonymize"))
+        {
+            order = await _orderRepository.GetByIdForGuestAnonymizationAsync(request.OrderId, cancellationToken);
+            if (!IsVerifiedGuestOrder(order, normalizedEmail))
+                return Error.NotFound("GuestOrder.NotFound", GuestOrderNotFoundError);
+
+            if (order!.Status is EcommerceOrderStatus.PendingPayment or EcommerceOrderStatus.Paid)
+                return Error.Conflict(
+                    "GuestOrder.ActiveOrder",
+                    "El pedido está en curso. Esperá a que se complete o se cancele antes de anonimizar sus datos.");
+
+            withdrawalRequests = await _withdrawalRepository.GetByOrderForAnonymizationAsync(order.Id, cancellationToken);
+        }
+
+        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            order.AnonymizeCustomerData();
+
+            var now = DateTime.UtcNow;
+            foreach (var withdrawal in withdrawalRequests)
+            {
+                withdrawal.AnonymizeBuyer(now);
+            }
+
+            await _dataTransferConsents.RemoveForOrderAsync(order.Id, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+            return true;
+        }, cancellationToken);
+
+        _logger.LogInformation("Guest order data anonymized (OrderId {OrderId}).", order.Id);
+        return Result.Success;
+    }
+
+    private static bool IsVerifiedGuestOrder(EcommerceOrder? order, string normalizedEmail)
+    {
+        if (order is null || order.CustomerId is not null)
+            return false;
+
+        var orderEmail = NormalizeEmail(order.CustomerEmail);
+        if (orderEmail.Length == 0 || orderEmail.EndsWith(DeletedEmailDomainSuffix, StringComparison.Ordinal))
+            return false;
+
+        return string.Equals(orderEmail, normalizedEmail, StringComparison.Ordinal);
+    }
+
+    private async Task<Dictionary<Guid, Store>> LoadStoresByIdAsync(
+        IEnumerable<Guid> storeIds,
+        CancellationToken cancellationToken)
+    {
+        var storesById = new Dictionary<Guid, Store>();
+        foreach (var storeId in storeIds.Distinct())
+        {
+            var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
+            if (store is not null)
+            {
+                storesById[storeId] = store;
+            }
+        }
+
+        return storesById;
+    }
+
+    private static CustomerDataExportOrderDto ToExportOrderDto(
+        EcommerceOrder order,
+        IReadOnlyDictionary<Guid, Store> storesById) => new()
+        {
+            OrderId = order.Id,
+            StoreName = storesById.TryGetValue(order.StoreId, out var store) ? store.Name : string.Empty,
+            Status = order.Status.ToString(),
+            PaymentStatus = order.PaymentStatus.ToString(),
+            PaymentMethod = order.PaymentMethod.ToString(),
+            FulfillmentMethod = order.FulfillmentMethod.ToString(),
+            SubTotal = order.SubTotal,
+            TaxTotal = order.TaxTotal,
+            Total = order.Total,
+            CreatedAt = order.CreatedAt,
+            PaidAt = order.PaidAt,
+            ShippingAddressLine1 = order.ShippingAddressLine1,
+            ShippingAddressLine2 = order.ShippingAddressLine2,
+            City = order.City,
+            StateOrProvince = order.StateOrProvince,
+            PostalCode = order.PostalCode,
+            Notes = order.Notes,
+            Items = order.Items.Select(i => new CustomerDataExportOrderItemDto
+            {
+                ProductName = i.ProductName,
+                Quantity = i.Quantity,
+                UnitPrice = i.UnitPrice,
+                LineTotal = i.LineTotal
+            }).ToList(),
+            Payments = order.PaymentTransactions
+            .OrderBy(t => t.CreatedAt)
+            .Select(t => new CustomerDataExportPaymentDto
+            {
+                Provider = t.Provider,
+                ProviderPaymentId = t.ProviderPaymentId,
+                Status = t.Status.ToString(),
+                Amount = t.Amount,
+                RefundedAmount = t.RefundedAmount,
+                CreatedAt = t.CreatedAt,
+                CompletedAt = t.CompletedAt
+            }).ToList()
+        };
+
+    private static CustomerDataExportWithdrawalRequestDto ToExportWithdrawalDto(
+        OrderWithdrawalRequest withdrawal,
+        IReadOnlyDictionary<Guid, Store> storesById) => new()
+        {
+            OrderId = withdrawal.OrderId,
+            StoreName = storesById.TryGetValue(withdrawal.StoreId, out var withdrawalStore) ? withdrawalStore.Name : string.Empty,
+            Status = withdrawal.Status.ToString(),
+            BuyerName = withdrawal.BuyerName,
+            BuyerEmail = withdrawal.BuyerEmail,
+            ClaimCode = withdrawal.ClaimCode,
+            Reason = withdrawal.Reason,
+            RejectionReason = withdrawal.RejectionReason,
+            RequestedAt = withdrawal.RequestedAt,
+            MerchantResponseDeadlineAt = withdrawal.MerchantResponseDeadlineAt,
+            ResolvedAt = withdrawal.ResolvedAt,
+            RefundedAmount = withdrawal.RefundedAmount
+        };
 
     private static CustomerDataExportConsentDto ToExportDto(DataTransferConsent consent) => new()
     {

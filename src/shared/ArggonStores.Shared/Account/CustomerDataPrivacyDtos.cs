@@ -131,3 +131,26 @@ public sealed class CustomerDeleteAccountRequest
     public string Password { get; set; } = string.Empty;
     public string Confirmation { get; set; } = string.Empty;
 }
+
+public sealed class GuestOrderDataRequest
+{
+    public Guid OrderId { get; set; }
+    public string Email { get; set; } = string.Empty;
+}
+
+public sealed class GuestOrderDataExportDto
+{
+    public string SchemaVersion { get; set; } = "arggonstores.guest-order-data-export.v1";
+    public DateTime GeneratedAt { get; set; }
+    public GuestOrderDataExportBuyerDto Buyer { get; set; } = new();
+    public List<CustomerDataExportOrderDto> Orders { get; set; } = [];
+    public List<CustomerDataExportWithdrawalRequestDto> WithdrawalRequests { get; set; } = [];
+    public List<CustomerDataExportConsentDto> DataTransferConsents { get; set; } = [];
+}
+
+public sealed class GuestOrderDataExportBuyerDto
+{
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? Phone { get; set; }
+}

@@ -15,6 +15,7 @@ internal static class RateLimitPolicies
     public const string Webhook = "WebhookPolicy";
     public const string DataExport = "DataExportPolicy";
     public const string BillingPreapproval = "BillingPreapprovalPolicy";
+    public const string GuestDataRights = "GuestDataRightsPolicy";
 
     public const string Default = Login;
 }

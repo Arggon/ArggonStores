@@ -48,5 +48,7 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     Task<List<EcommerceOrder>> GetByCustomerForAnonymizationAsync(Guid customerId, CancellationToken cancellationToken = default);
 
     Task<EcommerceOrder?> GetByIdForWithdrawalAsync(Guid orderId, CancellationToken cancellationToken = default);
+    Task<EcommerceOrder?> GetByIdForGuestExportAsync(Guid orderId, CancellationToken cancellationToken = default);
+    Task<EcommerceOrder?> GetByIdForGuestAnonymizationAsync(Guid orderId, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetByCustomerAndIdAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default);
 }

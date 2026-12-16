@@ -45,6 +45,43 @@
 - **After deletion:** the account is an inactive tombstone; the buyer is notified that the account was
   deleted (no marketing). Do not recreate or re-link the identity.
 
+## Guest orders (orders placed without an account)
+
+- **Identity verification:** requests must present the guest `orderId` and buyer `email` (trimmed,
+  case-insensitive match against `EcommerceOrder.CustomerEmail`). Only orders placed without an
+  account (`CustomerId IS NULL`) and not yet anonymized are eligible. Unknown order IDs, mismatched
+  or empty emails, already-anonymized orders, and account-owned orders all return a uniform `404`
+  (`No encontramos un pedido con esos datos.`) so existence and account ownership cannot be probed.
+- **Strict anonymous rate limiting:** both endpoints are `[AllowAnonymous]` and guarded by
+  `RateLimitPolicies.GuestDataRights` (`RateLimiting:GuestDataRights`, default `5` requests per
+  `15` minutes per IP, shared across export and anonymization) to prevent order enumeration and
+  brute-force lookups (`429 Too Many Requests` with `Retry-After`).
+- **Antiforgery protection:** both endpoints enforce `[ValidateCustomerAntiforgery]`. Callers must
+  first fetch a token and antiforgery cookie via `GET /api/account/antiforgery/token` (guarded by
+  `RateLimitPolicies.Antiforgery`, default `60` requests per `60` seconds per IP) and send the
+  token in the `X-CSRF-TOKEN` request header. Missing or invalid tokens return `400 Bad Request`
+  (`{ "error": "Missing or invalid antiforgery token." }`) after rate limiting and before any
+  service execution or data mutation.
+- **Guest export (`POST /api/storefront/orders/guest/export`):** receives `{ "orderId", "email" }`
+  in the JSON body (keeping email out of URLs and access logs) and returns a downloadable JSON file
+  (`arggonstores-pedido-<orderId>.json`, `Cache-Control: no-store`) using
+  `GuestOrderDataExportDto` (`arggonstores.guest-order-data-export.v1`): buyer identity, order
+  details/items/payments, associated withdrawal requests, and international transfer consents
+  (excluding IP, User-Agent, and SHA-256).
+- **Guest anonymization (`POST /api/storefront/orders/guest/anonymize`):** receives
+  `{ "orderId", "email" }` and returns `204 No Content`.
+  - **Lifecycle guard:** returns `409 Conflict` without mutating data while the order is in flight
+    (`PendingPayment` or `Paid`).
+  - **What is erased:** buyer PII on the order (`CustomerName`, `CustomerEmail` replaced with
+    `deleted-<id>@deleted.arggonstores.invalid`, `CustomerPhone`, shipping address fields, `Notes`,
+    `OrderToken`), buyer PII on associated `OrderWithdrawalRequest` rows (`BuyerName`, `BuyerEmail`,
+    `Reason`), and `DataTransferConsents` rows for that `OrderId` (which store `IpAddress` and
+    `UserAgent`).
+  - **What is kept, anonymized:** order fiscal and audit fields (`SubTotal`, `TaxTotal`, `Total`,
+    `Status`, `PaymentStatus`, `PaymentMethod`, `FulfillmentMethod`, `CreatedAt`, `PaidAt`,
+    `FulfilledAt`, `Items`, `PaymentTransactions`) and withdrawal audit state (`ClaimCode`,
+    `Status`, `RequestedAt`, `MerchantResponseDeadlineAt`, `ResolvedAt`, `RefundedAmount`).
+
 ## International transfer consents (Ley 25.326 art. 12)
 
 - **What they are:** the express consent of each person whose personal data the platform sends
@@ -59,8 +96,9 @@
   (account, order, store) and its id, provider, country, text version, SHA-256 of the shown text,
   locale, UTC date, IP and user agent. The application role has no `UPDATE` on the table: a row is
   never changed, and it is deleted only with its subject. Deleting the shopper account deletes the
-  consents of the account and of their orders; the operational purge deletes the consents of the
-  orders it deletes. The consent of a guest order stays as long as the order.
+  consents of the account and of their orders; anonymizing a guest order deletes the consent of
+  that order; the operational purge deletes the consents of the orders it deletes. Otherwise, the
+  consent of a guest order stays as long as the order.
 - **Access:** the export lists each consent with date, text version, provider, country and subject
   kind, never the IP address nor the user agent.
 - **Changing the text:** update `Provider`, `Country` or the template and raise `TextVersion` in the
@@ -79,7 +117,8 @@
 ## Related
 
 - Self-service implementation: `GET /api/account/me/export`, `DELETE /api/account/me`,
-  `/account/profile` sections “Mis datos” / “Eliminar mi cuenta” (#742).
+  `/account/profile` sections “Mis datos” / “Eliminar mi cuenta” (#742), and guest order endpoints
+  `POST /api/storefront/orders/guest/export`, `POST /api/storefront/orders/guest/anonymize` (#170).
 - International transfer consents: `src/api/ArggonStores.Application/Privacy/`, table
   `DataTransferConsents` (migration `20261211130000_AddDataTransferConsents`) and the consent switch
   described in `SELF_HOSTING.md`.
