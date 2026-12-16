@@ -117,26 +117,26 @@ namespace ArggonStores.Infrastructure.Migrations
                 public."FiscalArchiveBillingEvents", public."FiscalArchiveMpPayments",
                 public."MerchantAgreementAcceptances", public."MerchantAgreementDocuments",
                 public."MonotributoTripwireAudits", public."OperationalPurgeStepAudits",
-                public."OrderAttentionHistory", public."OrderWithdrawalRequests",
-                public."PlatformAudits", public."PlatformSubscriptionCreditNoteAttempts",
-                public."PlatformSubscriptionCreditNotes", public."PlatformSubscriptionInvoiceAttempts",
-                public."PlatformSubscriptionInvoices", public."ProductImages",
+                public."OrderAttentionHistory", public."PlatformAudits",
+                public."PlatformSubscriptionCreditNoteAttempts", public."PlatformSubscriptionCreditNotes",
+                public."PlatformSubscriptionInvoiceAttempts", public."PlatformSubscriptionInvoices",
                 public."StoreLegalHoldEvents", public."StoreSubscriptionEvents",
                 public."SubscriptionCancellationRequests", public."SubscriptionChargeRefundAttempts",
                 public."SubscriptionCharges", public."SubscriptionConstanciaDeliveries",
                 public."SubscriptionConstancias"
                 TO arggon_app;
-            GRANT SELECT, INSERT, UPDATE ON TABLE public."StoreSubscriptions",
-                public."SubscriptionInvoiceHooks"
+            GRANT SELECT, INSERT, UPDATE ON TABLE public."OrderWithdrawalRequests",
+                public."StoreSubscriptions", public."SubscriptionInvoiceHooks"
                 TO arggon_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public."CashShifts", public."CashTransactions",
                 public."Categories", public."CustomerAddresses", public."Customers",
                 public."EcommerceCartItems", public."EcommerceCarts", public."EcommerceOrderItems",
                 public."EcommerceOrders", public."MercadoPagoOAuthStates", public."PaymentTransactions",
-                public."ProductPriceHistories", public."Products", public."RefreshTokens",
-                public."SaleItems", public."Sales", public."StockMovements", public."StoreCustomers",
-                public."StoreInventories", public."StoreProductPrices", public."StoreProducts",
-                public."StoreSettings", public."Stores", public."Users", public."WebhookEvents"
+                public."ProductImages", public."ProductPriceHistories", public."Products",
+                public."RefreshTokens", public."SaleItems", public."Sales", public."StockMovements",
+                public."StoreCustomers", public."StoreInventories", public."StoreProductPrices",
+                public."StoreProducts", public."StoreSettings", public."Stores", public."Users",
+                public."WebhookEvents"
                 TO arggon_app;
             """,
             """

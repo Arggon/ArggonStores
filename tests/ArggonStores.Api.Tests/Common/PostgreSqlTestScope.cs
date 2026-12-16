@@ -1,4 +1,5 @@
 using System.Data.Common;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -17,9 +18,15 @@ public sealed class PostgreSqlTestScope : IAsyncDisposable
         _transaction = transaction;
     }
 
-    public static async Task<PostgreSqlTestScope> BeginAsync(string connectionString)
+    public static Task<PostgreSqlTestScope> BeginAsync(string connectionString) =>
+        BeginAsync(connectionString, useAppRole: false);
+
+    public static async Task<PostgreSqlTestScope> BeginAsync(string connectionString, bool useAppRole)
     {
-        var connection = new NpgsqlConnection(connectionString);
+        var effectiveConnectionString = useAppRole
+            ? SharedPostgreSqlContainer.ToAppRoleConnectionString(connectionString)
+            : connectionString;
+        var connection = new NpgsqlConnection(effectiveConnectionString);
         await connection.OpenAsync();
         var transaction = await connection.BeginTransactionAsync();
         return new PostgreSqlTestScope(connection, transaction);
@@ -32,6 +39,18 @@ public sealed class PostgreSqlTestScope : IAsyncDisposable
             .Options;
 
         var context = new PosDbContext(options);
+        context.Database.UseTransaction(_transaction);
+        return context;
+    }
+
+    public PosDbContext CreateContext(ITenantContext tenant)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        var options = new DbContextOptionsBuilder<PosDbContext>()
+            .UseNpgsql(_connection)
+            .Options;
+
+        var context = new PosDbContext(options, tenant);
         context.Database.UseTransaction(_transaction);
         return context;
     }

@@ -21,20 +21,31 @@ namespace ArggonStores.Tests.Common;
 public class IntegrationTestFactory : WebApplicationFactory<Program>
 {
     private readonly string _connectionString;
+    private readonly string _apiConnectionString;
+    private readonly bool _useAppRole;
     private readonly IReadOnlyDictionary<string, string?>? _extraConfig;
     private readonly Action<IServiceCollection>? _configureTestServices;
 
     public IntegrationTestFactory(
         string connectionString,
         IReadOnlyDictionary<string, string?>? extraConfig = null,
-        Action<IServiceCollection>? configureTestServices = null)
+        Action<IServiceCollection>? configureTestServices = null,
+        bool? useAppRole = null)
     {
         _connectionString = connectionString;
+        _useAppRole = useAppRole ?? SharedPostgreSqlContainer.IsAppRoleEnabledFromEnvironment();
+        _apiConnectionString = _useAppRole
+            ? SharedPostgreSqlContainer.ToAppRoleConnectionString(connectionString)
+            : connectionString;
         _extraConfig = extraConfig;
         _configureTestServices = configureTestServices;
     }
 
     public string ConnectionString => _connectionString;
+
+    public string ApiConnectionString => _apiConnectionString;
+
+    public bool UsesAppRole => _useAppRole;
 
     public static readonly IReadOnlyDictionary<string, string?> AgreementPublishedConfig =
         new Dictionary<string, string?> { ["MerchantAgreement:Published"] = "true" };
@@ -62,7 +73,7 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
                 ["Jwt:Issuer"] = "ArggonStores",
                 ["Jwt:Audience"] = "ArggonStores",
                 ["Jwt:ExpiryHours"] = "8",
-                ["ConnectionStrings:DefaultConnection"] = _connectionString
+                ["ConnectionStrings:DefaultConnection"] = _apiConnectionString
             };
             if (_extraConfig is not null)
             {
@@ -75,7 +86,7 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             services.AddDbContext<PosDbContext>(options =>
-                options.UseNpgsql(_connectionString));
+                options.UseNpgsql(_apiConnectionString));
             services.AddScoped<IStoreRepository, StoreRepository>();
             services.RemoveAll<IRateLimitPartitionKeyResolver>();
             services.AddSingleton<IRateLimitPartitionKeyResolver, TestRateLimitPartitionKeyResolver>();

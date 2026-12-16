@@ -1,15 +1,23 @@
 using System.Data.Common;
 using System.Diagnostics;
 using System.Threading;
+using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace ArggonStores.Tests.Common;
 
 public static class SharedPostgreSqlContainer
 {
+    public const string AppRoleEnvironmentVariable = "ARGGON_TEST_API_AS_APP_ROLE";
+    public const string AppRoleName = "arggon_app";
+    public const string AppLoginRoleName = "arggonstores_app";
+    private const string AppLoginPassword = "arggonstores_app_test_password";
+
     private static readonly object Gate = new();
     private static readonly TimeSpan DisposeTimeout = TimeSpan.FromSeconds(30);
     private static PostgreSqlContainer? _container;
+    private static PostgreSqlContainer? _appRoleContainer;
+    private static Task? _appRoleEnsureTask;
     private static int _retainCount;
 
     public static PostgreSqlContainer Container
@@ -41,7 +49,57 @@ public static class SharedPostgreSqlContainer
         }
     }
 
-    public static string GetConnectionString(string databaseName)
+    public static bool IsAppRoleEnabledFromEnvironment()
+    {
+        var value = Environment.GetEnvironmentVariable(AppRoleEnvironmentVariable);
+        return string.Equals(value?.Trim(), "true", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value?.Trim(), "1", StringComparison.Ordinal);
+    }
+
+    public static string GetConnectionString(string databaseName) =>
+        GetConnectionString(databaseName, useAppRole: false);
+
+    public static string GetConnectionString(string databaseName, bool useAppRole) =>
+        useAppRole ? GetAppRoleConnectionString(databaseName) : BuildOwnerConnectionString(databaseName);
+
+    public static string GetAppRoleConnectionString(string databaseName) =>
+        ToAppRoleConnectionString(BuildOwnerConnectionString(databaseName));
+
+    public static string ToAppRoleConnectionString(string connectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        var builder = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Username = AppLoginRoleName,
+            Password = AppLoginPassword
+        };
+        return builder.ConnectionString;
+    }
+
+    public static Task EnsureAppRoleLoginAsync(CancellationToken cancellationToken = default) =>
+        EnsureAppRoleLoginAsync(Container, cancellationToken);
+
+    internal static Task EnsureAppRoleLoginAsync(PostgreSqlContainer container, CancellationToken cancellationToken = default)
+    {
+        Task ensureTask;
+        lock (Gate)
+        {
+            if (_appRoleEnsureTask is null
+                || !ReferenceEquals(_appRoleContainer, container)
+                || _appRoleEnsureTask.IsFaulted
+                || _appRoleEnsureTask.IsCanceled)
+            {
+                _appRoleContainer = container;
+                _appRoleEnsureTask = ProvisionAppRoleLoginCoreAsync(container, cancellationToken);
+            }
+
+            ensureTask = _appRoleEnsureTask;
+        }
+
+        return ensureTask;
+    }
+
+    private static string BuildOwnerConnectionString(string databaseName)
     {
         var builder = new DbConnectionStringBuilder
         {
@@ -51,6 +109,42 @@ public static class SharedPostgreSqlContainer
             ["Timeout"] = "15",
         };
         return builder.ConnectionString;
+    }
+
+    private static async Task ProvisionAppRoleLoginCoreAsync(PostgreSqlContainer container, CancellationToken cancellationToken)
+    {
+        var adminConnectionString = GetUnpooledConnectionString(container, "postgres");
+        await using var connection = new NpgsqlConnection(adminConnectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(
+            $"""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{AppRoleName}') THEN
+                    CREATE ROLE {AppRoleName} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+                END IF;
+            EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+            END
+            $$;
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{AppLoginRoleName}') THEN
+                    CREATE ROLE {AppLoginRoleName} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '{AppLoginPassword}';
+                END IF;
+            EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+            END
+            $$;
+            DO $$
+            BEGIN
+                IF NOT pg_has_role('{AppLoginRoleName}', '{AppRoleName}', 'MEMBER') THEN
+                    GRANT {AppRoleName} TO {AppLoginRoleName} WITH INHERIT TRUE;
+                END IF;
+            EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+            END
+            $$;
+            """,
+            connection);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     internal static string GetUnpooledConnectionString(string databaseName) =>
@@ -93,6 +187,11 @@ public static class SharedPostgreSqlContainer
             {
                 toDispose = _container;
                 _container = null;
+                if (ReferenceEquals(_appRoleContainer, toDispose))
+                {
+                    _appRoleContainer = null;
+                    _appRoleEnsureTask = null;
+                }
             }
         }
 
@@ -117,6 +216,11 @@ public static class SharedPostgreSqlContainer
 
             container = _container;
             _container = null;
+            if (ReferenceEquals(_appRoleContainer, container))
+            {
+                _appRoleContainer = null;
+                _appRoleEnsureTask = null;
+            }
         }
 
         if (container is null)
