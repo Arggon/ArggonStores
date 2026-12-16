@@ -28,8 +28,12 @@ BY_EXT = {
 }
 KNOWN_NOEXT = {".editorconfig", ".gitattributes", ".gitignore", ".zcodeignore",
                ".dockerignore", ".prettierignore", "CODEOWNERS", "Dockerfile"}
+EVAL_DATA_PREFIXES = (
+    ".opencode/skills/evals/skills/fixtures",
+    ".opencode/skills/evals/skills/results/",
+)
 def config_for(path):
-    if "/wwwroot/lib/" in path:
+    if path.startswith(EVAL_DATA_PREFIXES) or "/wwwroot/lib/" in path:
         return None
     name = os.path.basename(path)
     ext = os.path.splitext(name)[1].lower()

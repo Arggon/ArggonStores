@@ -43,6 +43,18 @@ git add clean.sh
 git commit -qm string-with-hash-and-pipe
 python3 no-comments.py --diff HEAD^1 >/dev/null || { echo "FAIL: string content rejected as a comment" >&2; exit 1; }
 
+mkdir -p .opencode/skills/evals/skills/fixtures-dotnet-bases/sample .opencode/skills/evals/skills/results/run
+cat > .opencode/skills/evals/skills/fixtures-dotnet-bases/sample/Program.cs <<'EOF'
+class T { // weak fixture comment
+}
+EOF
+cat > .opencode/skills/evals/skills/results/run/stderr.txt <<'EOF'
+# captured output
+EOF
+git add .opencode
+git commit -qm exempt-eval-data
+python3 no-comments.py --diff HEAD^1 >/dev/null || { echo "FAIL: eval fixture/result data rejected by diff gate" >&2; exit 1; }
+
 cd "$ROOT"
 bash scripts/ci/check-no-comments.sh || { echo "FAIL: CI check rejected a comment-free branch" >&2; exit 1; }
 echo "no-comments diff gate: past comment rejected with named fix, string change accepted"

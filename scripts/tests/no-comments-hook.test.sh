@@ -84,4 +84,15 @@ EOF
 git add good.yml
 python3 no-comments.py >/dev/null 2>&1 || { echo "FAIL: provenance marker rejected" >&2; exit 1; }
 git reset -q HEAD -- good.yml
+mkdir -p .opencode/skills/evals/skills/fixtures-dotnet-bases/sample .opencode/skills/evals/skills/results/run
+cat > .opencode/skills/evals/skills/fixtures-dotnet-bases/sample/Program.cs <<'EOF'
+class T { // weak fixture comment
+}
+EOF
+cat > .opencode/skills/evals/skills/results/run/stderr.txt <<'EOF'
+# captured output
+EOF
+git add .opencode
+python3 no-comments.py >/dev/null 2>&1 || { echo "FAIL: eval fixture/result data rejected" >&2; exit 1; }
+git reset -q HEAD -- .opencode
 echo "no-comments hook: accept/reject fixtures passed"
