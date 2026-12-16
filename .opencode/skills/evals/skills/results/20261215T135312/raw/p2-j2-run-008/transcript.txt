@@ -1,0 +1,16 @@
+Creating a typed Toast wrapper and rewiring the component — first loading the Blazor rules and inspecting the existing service patterns.
+Found an existing state-only `ToastService` at that path — checking its tests and the JS module to design a wrapper that preserves it.
+Existing strict bUnit tests assert the exact JS calls (`avoidFocused`, `watchKeys`, etc.), so the wrapper must preserve those identifiers. Checking test helpers for JS fakes before deciding the API.
+Plan: extend the existing `ToastService` (keeping its `IToastService` state API and constructors) with the lazy JS-module wrapper, add typed methods for every `toast.js` call the component makes, register the concrete singleton in `Program.cs`, and rewire `Toast.razor`.
+Wrapper and registration done — now rewiring `Toast.razor` to use it.
+OnAfterRender now goes through the wrapper — updating the remaining watch/dispose helpers.
+Watch helpers updated — finishing the detach/dispose paths.
+No `IJSRuntime` remains in the component — building and running the toast/service tests to verify.
+Build succeeded and 64 relevant tests passed — doing a final diff review.
+Changed 3 files:
+
+- `src/blazor/ArggonStores.Web/Services/ToastService.cs` — extended the existing toast state service into a typed, `IAsyncDisposable` JS wrapper: lazily imports `./js/toast.js` once and reuses it, exposes `ShowAsync` plus typed methods for all toast JS operations, and disposes the module.
+- `src/blazor/ArggonStores.Web/Components/UI/Toast.razor` — removed direct `IJSRuntime` injection/interop; now uses `ToastService`, preserving markup, behaviour, and accessibility attributes (`role`, `aria-live`, `aria-atomic`, labelled close button).
+- `src/blazor/ArggonStores.Web/Program.cs` — registers the concrete `ToastService` singleton (with `IJSRuntime`) and exposes the same instance as `IToastService`.
+
+Verified: app builds successfully; Toast/ToastService tests pass (64 passed).

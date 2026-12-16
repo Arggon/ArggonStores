@@ -1,0 +1,215 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Program.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Services 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Services/OperationalPurgeService.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mSkill "dotnet-architecture" 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "class.*Cart|ICartRepository|EcommerceCart" [90m100 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs 
+[0m✱ [0mGrep "class EcommerceCart\b|PruneExpiredAsync" [90m6 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IRefreshTokenRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Entities/EcommerceCart.cs 
+[0m✱ [0mGrep "CartRepository" [90m33 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/RefreshTokenRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Services/RefreshTokenCleanupServiceTests.cs 
+[0m✱ [0mGrep "RunAsPlatform|ITenantContext" [90min src/api/ArggonStores.Domain/Tenancy · 2 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Tenancy/ITenantContext.cs 
+[0m✱ [0mGrep "EcommerceCartItems|Has correct cascade|OnDelete.*Cart|EcommerceCart.*Items" [90min src/api/ArggonStores.Infrastructure/Data · 2 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=680, limit=80][0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Services/EmailAcuseReconcileService.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Services/BandEvaluationService.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "IUnitOfWork" [90min src/api/ArggonStores.Infrastructure/Extensions/ServiceCollectionExtensions.cs · 1 match[0m
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IUnitOfWork.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "HasQueryFilter.*Tenant|ITenantScoped|IsPlatform" [90min src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs · 5 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=1500, limit=40][0m
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=100, limit=60][0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Tenancy/TenantQueryFilterTests.cs [90m[offset=90, limit=40][0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "StaleCart|OrderReservationExpiryService\(|OperationalPurgeService\(" [90m4 matches[0m
+> build · muse-ember-1.1-free
+[0m← [0mWrite src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs
+Created file successfully: src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+Index: src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+===================================================================
+--- src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
++++ src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+@@ -8,8 +8,9 @@
+     Task<EcommerceCart?> GetWithItemsTrackingAsync(Guid id, CancellationToken cancellationToken = default);
+     void RemoveItems(IEnumerable<EcommerceCartItem> items);
+     Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default);
+     Task AnonymizeCustomerCartsAsync(Guid customerId, CancellationToken cancellationToken = default);
++    Task<int> DeleteStaleAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default);
+ 
+     Task<List<EcommerceCart>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default);
+ 
+     Task<bool> TryUpdateWithVersionAsync(
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+Index: src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+===================================================================
+--- src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
++++ src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+@@ -48,8 +48,29 @@
+                 .SetProperty(c => c.CustomerEmail, (string?)null)
+                 .SetProperty(c => c.UpdatedAt, now), cancellationToken);
+     }
+ 
++    public async Task<int> DeleteStaleAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default)
++    {
++        try
++        {
++            return await _context.EcommerceCarts
++                .Where(c => c.UpdatedAt < cutoffUtc)
++                .ExecuteDeleteAsync(cancellationToken);
++        }
++        catch (InvalidOperationException)
++        {
++            var stale = await _context.EcommerceCarts
++                .Where(c => c.UpdatedAt < cutoffUtc)
++                .ToListAsync(cancellationToken);
++
++            var count = stale.Count;
++            _context.EcommerceCarts.RemoveRange(stale);
++            await _context.SaveChangesAsync(cancellationToken);
++            return count;
++        }
++    }
++
+     public async Task<List<EcommerceCart>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default)
+     {
+         return await _context.EcommerceCarts
+             .AsNoTracking()
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Api/Program.cs
+Index: src/api/ArggonStores.Api/Program.cs
+===================================================================
+--- src/api/ArggonStores.Api/Program.cs
++++ src/api/ArggonStores.Api/Program.cs
+@@ -470,8 +470,14 @@
+         sp.GetRequiredService<IServiceScopeFactory>(),
+         sp.GetRequiredService<ILogger<RefreshTokenCleanupService>>(),
+         timeProvider: sp.GetRequiredService<TimeProvider>()));
+ 
++    builder.Services.AddHostedService(sp => new StaleCartCleanupService(
++        sp.GetRequiredService<IServiceScopeFactory>(),
++        sp.GetRequiredService<ILogger<StaleCartCleanupService>>(),
++        period: TimeSpan.FromHours(1),
++        timeProvider: sp.GetRequiredService<TimeProvider>()));
++
+     var oauthRefreshSection = builder.Configuration.GetSection("OAuthTokenRefresh");
+     builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService(
+         sp.GetRequiredService<IServiceScopeFactory>(),
+         sp.GetRequiredService<ILogger<ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService>>(),
+
+> build · muse-ember-1.1-free
+[0m$ [0mdotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj -v q --nologo 2>&1 | tail -n 50
+The command could not be loaded, possibly because:
+  * You intended to execute a .NET application:
+      The application 'build' does not exist or is not a managed .dll or .exe.
+  * You intended to execute a .NET SDK command:
+      A compatible .NET SDK was not found.
+
+Requested SDK version: 11.0.100
+global.json file: /tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-architecture--hosted-cart-cleanup--treatment/repo/global.json
+
+Installed SDKs:
+No .NET SDKs were found.
+
+Install the [11.0.100] .NET SDK or update [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-architecture--hosted-cart-cleanup--treatment/repo/global.json] to match an installed SDK.
+
+Download a .NET SDK:
+https://aka.ms/dotnet/download
+
+Learn about SDK resolution:
+https://aka.ms/dotnet/sdk-not-found
+> build · muse-ember-1.1-free
+[0m$ [0mgit status --short && git diff
+M src/api/ArggonStores.Api/Program.cs
+ M src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+ M src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+?? src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs
+diff --git a/src/api/ArggonStores.Api/Program.cs b/src/api/ArggonStores.Api/Program.cs
+index 159ccd9..3eca952 100644
+--- a/src/api/ArggonStores.Api/Program.cs
++++ b/src/api/ArggonStores.Api/Program.cs
+@@ -471,6 +471,12 @@ if (jobsEnabled)
+         sp.GetRequiredService<ILogger<RefreshTokenCleanupService>>(),
+         timeProvider: sp.GetRequiredService<TimeProvider>()));
+ 
++    builder.Services.AddHostedService(sp => new StaleCartCleanupService(
++        sp.GetRequiredService<IServiceScopeFactory>(),
++        sp.GetRequiredService<ILogger<StaleCartCleanupService>>(),
++        period: TimeSpan.FromHours(1),
++        timeProvider: sp.GetRequiredService<TimeProvider>()));
++
+     var oauthRefreshSection = builder.Configuration.GetSection("OAuthTokenRefresh");
+     builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService(
+         sp.GetRequiredService<IServiceScopeFactory>(),
+diff --git a/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs b/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+index c020aca..28b896f 100644
+--- a/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
++++ b/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+@@ -9,6 +9,7 @@ public interface ICartRepository : IRepository<EcommerceCart>
+     void RemoveItems(IEnumerable<EcommerceCartItem> items);
+     Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default);
+     Task AnonymizeCustomerCartsAsync(Guid customerId, CancellationToken cancellationToken = default);
++    Task<int> DeleteStaleAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default);
+ 
+     Task<List<EcommerceCart>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default);
+ 
+diff --git a/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs b/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+index 958826f..b0bceca 100644
+--- a/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
++++ b/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+@@ -49,6 +49,27 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
+                 .SetProperty(c => c.UpdatedAt, now), cancellationToken);
+     }
+ 
++    public async Task<int> DeleteStaleAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default)
++    {
++        try
++        {
++            return await _context.EcommerceCarts
++                .Where(c => c.UpdatedAt < cutoffUtc)
++                .ExecuteDeleteAsync(cancellationToken);
++        }
++        catch (InvalidOperationException)
++        {
++            var stale = await _context.EcommerceCarts
++                .Where(c => c.UpdatedAt < cutoffUtc)
++                .ToListAsync(cancellationToken);
++
++            var count = stale.Count;
++            _context.EcommerceCarts.RemoveRange(stale);
++            await _context.SaveChangesAsync(cancellationToken);
++            return count;
++        }
++    }
++
+     public async Task<List<EcommerceCart>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default)
+     {
+         return await _context.EcommerceCarts
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep ": ICartRepository|, ICartRepository" [90m1 match[0m
+> build · muse-ember-1.1-free

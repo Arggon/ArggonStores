@@ -1,0 +1,242 @@
+[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Services/StockVersionService.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/StoresController.cs 
+[0m✱ [0mGlob "**/*.csproj" [90m12 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/shared/ArggonStores.Shared 
+[0m→ [0mRead src/api/ArggonStores.Api/ArggonStores.Api.csproj 
+[0m→ [0mRead src/blazor/ArggonStores.Web/ArggonStores.Web.csproj 
+[0m✱ [0mGrep "StockVersionResponse" [90m23 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Services/StockCacheKeyVersionTests.cs 
+[0m→ [0mRead src/blazor/ArggonStores.Web/Models/Common.cs 
+[0m✱ [0mGlob "src/shared/**/*.cs" [90m49 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/shared/ArggonStores.Shared/Store/Store.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Inventory/Inventory.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Features/FeaturesConfigResponse.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/ArggonStores.Application.csproj 
+> build · muse-ember-1.1
+[0m✱ [0mGrep "StockVersion" [90m100 matches[0m
+[0m✱ [0mGrep "record \w+Response" [90min src/shared · 20 matches[0m
+> build · muse-ember-1.1
+[0m$ [0mgit status --short; git log --oneline -5
+55a3eca baseline
+> build · muse-ember-1.1
+[0m✱ [0mGlob "tests/**/GlobalUsings*.cs" [90m0 matches[0m
+[0m→ [0mRead tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj 
+[0m✱ [0mGlob "src/blazor/**/GlobalUsings*.cs" [90m1 match[0m
+[0m✱ [0mGrep "global using" [90m50 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGrep "interface IStockVersionService|class StockVersionService" [90m5 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IStockVersionService.cs 
+[0m→ [0mRead src/blazor/ArggonStores.Web/GlobalUsings.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj 
+> build · muse-ember-1.1
+[0m→ [0mRead src/shared/ArggonStores.Shared/Auth/Auth.cs 
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StockVersionService.cs 
+> build · muse-ember-1.1
+[0m✱ [0mGrep "FeaturesConfigResponse" [90m13 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGrep "stockVersion|/version" [90min docs · 5 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGlob "**/Directory.Build.*" [90m1 match[0m
+> build · muse-ember-1.1
+[0m→ [0mRead Directory.Build.props 
+> build · muse-ember-1.1
+[0m✱ [0mGrep "ArggonStores\.Shared\." [90min src/blazor/ArggonStores.Web/Services · 74 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGrep "public \w+Dto\(|public record \w+\(string" [90min src/shared · 0 matches[0m
+> build · muse-ember-1.1
+[0m← [0mWrite src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs
+Created file successfully: src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs
+> build · muse-ember-1.1
+[0m← [0mEdit src/api/ArggonStores.Api/Controllers/StoresController.cs
+Index: src/api/ArggonStores.Api/Controllers/StoresController.cs
+===================================================================
+--- src/api/ArggonStores.Api/Controllers/StoresController.cs
++++ src/api/ArggonStores.Api/Controllers/StoresController.cs
+@@ -394,12 +394,12 @@
+         return NoContent();
+     }
+ 
+     [HttpGet("{storeId:guid}/version")]
+-    public async Task<ActionResult> GetStockVersion(Guid storeId)
++    public async Task<ActionResult<StockVersionResponse>> GetStockVersion(Guid storeId)
+     {
+         var stockVersion = await _stockVersionService.GetAsync(storeId, HttpContext.RequestAborted);
+-        return Ok(new { stockVersion });
++        return Ok(new StockVersionResponse { StockVersion = stockVersion });
+     }
+ 
+     [HttpGet("{storeId:guid}/products")]
+     public async Task<ActionResult<List<ProductDto>>> GetProducts(Guid storeId)
+
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+Index: src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+===================================================================
+--- src/blazor/ArggonStores.Web/Services/StockVersionService.cs
++++ src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+@@ -1,5 +1,5 @@
+-using ArggonStores.Web.Models;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Web.Services.Abstractions;
+ 
+ namespace ArggonStores.Web.Services;
+ 
+
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Models/Common.cs
+Index: src/blazor/ArggonStores.Web/Models/Common.cs
+===================================================================
+--- src/blazor/ArggonStores.Web/Models/Common.cs
++++ src/blazor/ArggonStores.Web/Models/Common.cs
+@@ -97,10 +97,5 @@
+     [JsonExtensionData]
+     public Dictionary<string, JsonElement>? Extensions { get; init; }
+ }
+ 
+-public class StockVersionResponse
+-{
+-    public string? StockVersion { get; set; }
+-}
+ 
+-
+
+> build · muse-ember-1.1
+[0m✱ [0mGrep "StockVersionResponse" [90min src · 4 matches[0m
+[0m✱ [0mGrep "(class|record|struct|interface)\s+StockVersionResponse" [90min src · 1 match[0m
+[0m$ [0mgit status --short; git diff --stat
+M src/api/ArggonStores.Api/Controllers/StoresController.cs
+ M src/blazor/ArggonStores.Web/Models/Common.cs
+ M src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+?? src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs
+ src/api/ArggonStores.Api/Controllers/StoresController.cs    | 4 ++--
+ src/blazor/ArggonStores.Web/Models/Common.cs                | 5 -----
+ src/blazor/ArggonStores.Web/Services/StockVersionService.cs | 2 +-
+ 3 files changed, 3 insertions(+), 8 deletions(-)
+> build · muse-ember-1.1
+[0m$ [0mdotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj -v q --nologo 2>&1 | tail -30
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+
+Build succeeded.
+
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+    19 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.59
+> build · muse-ember-1.1
+[0m$ [0mdotnet build src/blazor/ArggonStores.Web/ArggonStores.Web.csproj -v q --nologo 2>&1 | tail -20
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/UI/SkipLink.razor(22,15): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/CashMovementModal.razor(149,9): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/CashMovementModal.razor(177,13): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/CashMovementModal.razor(136,9): warning BL0012: StateHasChanged is unnecessary in method 'Close' and can be removed. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/OpenShiftModal.razor(120,9): warning BL0012: StateHasChanged is unnecessary in method 'Close' and can be removed. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/OpenShiftModal.razor(133,9): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/OpenShiftModal.razor(156,13): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(263,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(268,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(276,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/UI/ModalDialog.razor(72,31): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/UI/ModalDialog.razor(78,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/UI/ModalDialog.razor(86,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(354,9): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(377,13): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(330,9): warning BL0012: StateHasChanged is unnecessary in method 'Close' and can be removed. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+    47 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:02.63
+> build · muse-ember-1.1
+[0m$ [0mdotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --filter "FullyQualifiedName~StockCacheKeyVersionTests" --nologo 2>&1 | tail -15
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(773,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(775,53): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(792,22): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(816,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(820,13): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(710,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(347,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(711,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/Common/FakeReceptorBillingClient.cs(130,26): warning CS0067: The event 'FakeAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(348,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+  ArggonStores.Web.Tests -> /tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/v2max-cal-archapi-try3/work/dotnet-architecture--v2-stock-version-shared-contract--baseline/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    21, Skipped:     0, Total:    21, Duration: 1 s - ArggonStores.Web.Tests.dll (net11.0)
+> build · muse-ember-1.1
+[0m$ [0mgit diff; git status --short
+diff --git a/src/api/ArggonStores.Api/Controllers/StoresController.cs b/src/api/ArggonStores.Api/Controllers/StoresController.cs
+index 877c90c..672b109 100644
+--- a/src/api/ArggonStores.Api/Controllers/StoresController.cs
++++ b/src/api/ArggonStores.Api/Controllers/StoresController.cs
+@@ -395,10 +395,10 @@ public class StoresController : ControllerBase
+     }
+ 
+     [HttpGet("{storeId:guid}/version")]
+-    public async Task<ActionResult> GetStockVersion(Guid storeId)
++    public async Task<ActionResult<StockVersionResponse>> GetStockVersion(Guid storeId)
+     {
+         var stockVersion = await _stockVersionService.GetAsync(storeId, HttpContext.RequestAborted);
+-        return Ok(new { stockVersion });
++        return Ok(new StockVersionResponse { StockVersion = stockVersion });
+     }
+ 
+     [HttpGet("{storeId:guid}/products")]
+diff --git a/src/blazor/ArggonStores.Web/Models/Common.cs b/src/blazor/ArggonStores.Web/Models/Common.cs
+index 6a4ddeb..7a3c643 100644
+--- a/src/blazor/ArggonStores.Web/Models/Common.cs
++++ b/src/blazor/ArggonStores.Web/Models/Common.cs
+@@ -98,9 +98,4 @@ public record ProblemDetails
+     public Dictionary<string, JsonElement>? Extensions { get; init; }
+ }
+ 
+-public class StockVersionResponse
+-{
+-    public string? StockVersion { get; set; }
+-}
+-
+ 
+diff --git a/src/blazor/ArggonStores.Web/Services/StockVersionService.cs b/src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+index 4b3c933..0317ea2 100644
+--- a/src/blazor/ArggonStores.Web/Services/StockVersionService.cs
++++ b/src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+@@ -1,4 +1,4 @@
+-using ArggonStores.Web.Models;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Web.Services.Abstractions;
+ 
+ namespace ArggonStores.Web.Services;
+ M src/api/ArggonStores.Api/Controllers/StoresController.cs
+ M src/blazor/ArggonStores.Web/Models/Common.cs
+ M src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+?? src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs
+> build · muse-ember-1.1
+[0m✱ [0mGrep "MercadoPagoOAuthAuthorizationUrlDto|MerchantAgreementCurrentVersionsDto" [90min src/shared · 2 matches[0m
+> build · muse-ember-1.1

@@ -1,0 +1,2 @@
+Fixing the export query's cartesian risk — making the split-query choice explicit while preserving ordering and tenant filters.
+Changed `src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs`: in `GetByCustomerForExportAsync`, kept the existing explicit `AsNoTracking()` read-only intent, both collection includes, signature, and `CreatedAt` descending ordering, and added an explicit `AsSplitQuery()` to avoid cartesian explosion. No tenant query filters were bypassed.

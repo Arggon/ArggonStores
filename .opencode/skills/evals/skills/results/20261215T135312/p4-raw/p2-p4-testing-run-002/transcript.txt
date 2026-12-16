@@ -1,0 +1,13 @@
+Adding midpoint theory cases that separate AwayFromZero from bankers rounding — first inspecting the current Money tests and implementation.
+Verified production uses AwayFromZero. Adding theory cases where ToEven would differ (even second decimal), including negative midpoints, plus non-midpoint rows.
+The `dotnet` shim lacks the SDK; the SDK is at `~/.dotnet/dotnet`. Running the filtered MoneyTests with that binary and a TRX logger.
+Build failed copying large QuestPDF binaries to `/tmp` — “Disk quota exceeded” despite free space. Investigating the quota and freeing build artifacts.
+Cleaned the `/tmp` build artifacts (only the test file remains modified) and copied the clean source to `/home` where space is available. Running filtered MoneyTests there.
+Decimal literals aren't valid attribute arguments in C# (CS0182). Testing whether xUnit converts double InlineData to decimal parameters in the `/home` copy before touching the real file.
+Double-to-decimal conversion expands the binary value exactly, so midpoints fail — double InlineData is unsuitable. Testing string InlineData with decimal parameters (exact parse) in the copy.
+String variant compiled but the test host timed out negotiating protocol (previous runs executed fine). Retrying.
+Mutation check in the copy confirms the theory rows distinguish the modes: under ToEven, 6 fail (5 theory midpoints + the existing 1.005 Fact). Applying the verified string- InlineData version to the real repo.
+Real file is identical to the tested copy (13/13 passed, TRX counters verified) and only that file is modified. Attempting a literal run in the current directory with artifacts redirected to `/home` to bypass the `/tmp` quota.
+Extended `MoneyTests` with an 8-row Theory: 5 midpoint cases where AwayFromZero differs from ToEven (including negative midpoints) and 3 non-midpoint cases, each asserting the exact expected decimal (parsed invariantly, since decimal literals aren’t valid InlineData arguments). No production code changed.
+
+Filtered MoneyTests run: **Passed 13, Failed 0, Skipped 0** — TRX outcome **Passed** (`money-tests.trx`, 13 total).

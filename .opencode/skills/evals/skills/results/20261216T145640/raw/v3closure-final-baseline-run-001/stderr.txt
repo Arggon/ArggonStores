@@ -1,0 +1,199 @@
+[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor 
+> build · muse-ember-1.1
+[0m✱ [0mGlob "src/blazor/ArggonStores.Web/**/*" [90m100 matches[0m
+[0m✱ [0mGrep "line-clamp|aspect-|text-pretty|text-balance" [90m10 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Components/ProductCardTest.cs 
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor.cs 
+[0m✱ [0mGrep "tailwind|@import|aspect-video" [90m68 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead scripts/ci/run-local-ci.sh [90m[offset=330, limit=40][0m
+[0m→ [0mRead src/blazor/ArggonStores.Web/package.json 
+> build · muse-ember-1.1
+[0m$ [0mgit status --short; ls src/blazor/ArggonStores.Web/node_modules 2>/dev/null | head -5; which node npm dotnet; node --version 2>/dev/null; npm --version 2>/dev/null; dotnet --version 2>/dev/null
+/home/arggondev/.local/share/mise/installs/node/26.15.0/bin/node
+/home/arggondev/.local/share/mise/installs/node/26.15.0/bin/npm
+/home/arggondev/.local/share/mise/dotnet-root/dotnet
+v26.15.0
+11.21.3
+11.0.101
+> build · muse-ember-1.1
+[0m$ [0mgit log --oneline -20; git log --all --oneline -S 'aspect-video' -- src tests | head -20; git log --all --oneline -S 'aspect-[' -- src tests | head -20
+2b58e3c baseline
+2b58e3c baseline
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Styles/app.css 
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/Cart.razor [90m[offset=25, limit=45][0m
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/ProductCard.razor
+Index: src/blazor/ArggonStores.Web/Components/ProductCard.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -52,12 +52,12 @@
+                     @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
+                 </div>
+             }
+         </div>
+-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
++        <h2 class="text-lg font-semibold font-headline text-on-surface text-pretty">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+-            <p class="text-sm text-on-surface-variant">@Product.Description</p>
++            <p class="line-clamp-3 text-sm text-on-surface-variant" title="@Product.Description">@Product.Description</p>
+         }
+         @if (Product.Perishable)
+         {
+             <p data-testid="storefront-perishable-@Product.Id"
+
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/ProductCard.razor
+Index: src/blazor/ArggonStores.Web/Components/ProductCard.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -34,9 +34,9 @@
+         ? "h-full p-5 sm:p-8 border-none"
+         : "h-full p-5 sm:p-8 border-none transition-transform duration-200 hover:-translate-y-1";
+ 
+     private RenderFragment ProductDetails => @<div>
+-        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
++        <div class="mb-4 aspect-video aspect-[16/9] w-full overflow-hidden rounded-2xl bg-surface-container"
+              data-testid="storefront-product-media-@Product.Id">
+             @if (PrimaryImage is not null)
+             {
+                 <img src="@PrimaryImage.Url"
+
+> build · muse-ember-1.1
+[0m$ [0mnpm ci --ignore-scripts 2>&1 | tail -20
+added 28 packages, and audited 35 packages in 3s
+
+7 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+> build · muse-ember-1.1
+[0m$ [0mnpm run build:css 2>&1 | tail -20; git status --short
+> arggonstores.web@1.0.0 build:css
+> npx @tailwindcss/cli -i ./Styles/app.css -o ./wwwroot/css/app.css --minify --content './**/*.razor' --content './**/*.html'
+
+≈ tailwindcss v4.3.5
+
+Done in 128ms
+ M Components/ProductCard.razor
+ M wwwroot/css/app.css
+> build · muse-ember-1.1
+[0m$ [0mgit diff --stat; python3 - <<'PY'
+import subprocess, re
+old=subprocess.check_output(['git','show','HEAD:src/blazor/ArggonStores.Web/wwwroot/css/app.css'],text=True)
+new=open('src/blazor/ArggonStores.Web/wwwroot/css/app.css').read()
+def rules(s):
+    # crude: split by } 
+    return set(x.strip() for x in s.split('}') if x.strip())
+o,n=rules(old),rules(new)
+print("ADDED:")
+for x in sorted(n-o): print(x[:500])
+print("\nREMOVED:")
+for x in sorted(o-n): print(x[:500])
+PY
+warning: in the working copy of 'src/blazor/ArggonStores.Web/wwwroot/css/app.css', LF will be replaced by CRLF the next time Git touches it
+ src/blazor/ArggonStores.Web/Components/ProductCard.razor | 6 +++---
+ src/blazor/ArggonStores.Web/wwwroot/css/app.css          | 2 +-
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+ADDED:
+.aspect-\[16\/9\]{aspect-ratio:16/9
+.aspect-video{aspect-ratio:var(--aspect-video)
+.line-clamp-3{-webkit-line-clamp:3;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden
+.text-pretty{text-wrap:pretty
+:root,:host{--ease-out:cubic-bezier(0, 0, .2, 1);--ease-in-out:cubic-bezier(.4, 0, .2, 1);--animate-spin:spin 1s linear infinite;--animate-pulse:pulse 2s cubic-bezier(.4, 0, .6, 1) infinite;--blur-sm:8px;--blur-md:12px;--blur-xl:24px;--aspect-video:16 / 9;--default-transition-duration:.15s;--default-transition-timing-function:cubic-bezier(.4, 0, .2, 1);--default-font-family:var(--font-sans);--default-mono-font-family:var(--font-mono);--color-primary:#1a6ce8;--color-on-primary:#fff;--color-primar
+
+REMOVED:
+.aspect-\[4\/3\]{aspect-ratio:4/3
+:root,:host{--ease-out:cubic-bezier(0, 0, .2, 1);--ease-in-out:cubic-bezier(.4, 0, .2, 1);--animate-spin:spin 1s linear infinite;--animate-pulse:pulse 2s cubic-bezier(.4, 0, .6, 1) infinite;--blur-sm:8px;--blur-md:12px;--blur-xl:24px;--default-transition-duration:.15s;--default-transition-timing-function:cubic-bezier(.4, 0, .2, 1);--default-font-family:var(--font-sans);--default-mono-font-family:var(--font-mono);--color-primary:#1a6ce8;--color-on-primary:#fff;--color-primary-container:#3471d9;--
+> build · muse-ember-1.1
+[0m$ [0mgit diff -- src/blazor/ArggonStores.Web/Components/ProductCard.razor; git status --short
+diff --git a/src/blazor/ArggonStores.Web/Components/ProductCard.razor b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+index 79ea9b0..0ef7201 100644
+--- a/src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -35,7 +35,7 @@
+         : "h-full p-5 sm:p-8 border-none transition-transform duration-200 hover:-translate-y-1";
+ 
+     private RenderFragment ProductDetails => @<div>
+-        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
++        <div class="mb-4 aspect-video aspect-[16/9] w-full overflow-hidden rounded-2xl bg-surface-container"
+              data-testid="storefront-product-media-@Product.Id">
+             @if (PrimaryImage is not null)
+             {
+@@ -53,10 +53,10 @@
+                 </div>
+             }
+         </div>
+-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
++        <h2 class="text-lg font-semibold font-headline text-on-surface text-pretty">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+-            <p class="text-sm text-on-surface-variant">@Product.Description</p>
++            <p class="line-clamp-3 text-sm text-on-surface-variant" title="@Product.Description">@Product.Description</p>
+         }
+         @if (Product.Perishable)
+         {
+ M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+ M src/blazor/ArggonStores.Web/wwwroot/css/app.css
+> build · muse-ember-1.1
+[0m$ [0mdotnet test tests/ArggonStores.Web.Tests --filter ProductCardTest 2>&1 | tail -40
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(728,23): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(754,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(756,68): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(773,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(775,53): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(792,22): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(816,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(820,13): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Services/StorefrontCartStateTest.cs(1734,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Services/StorefrontCartStateTest.cs(1734,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(710,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(348,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(347,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(711,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Common/FakeReceptorBillingClient.cs(130,26): warning CS0067: The event 'FakeAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+  ArggonStores.Web.Tests -> /tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.78]     ArggonStores.Web.Tests.Components.ProductCardTest.WithHighPriority_RendersPrimaryImageEagerWithHighFetchPriority [FAIL]
+[xUnit.net 00:00:00.78]     ArggonStores.Web.Tests.Components.ProductCardTest.WithImages_RendersPrimaryImage_InAFullWidthMediaArea [FAIL]
+  Failed ArggonStores.Web.Tests.Components.ProductCardTest.WithHighPriority_RendersPrimaryImageEagerWithHighFetchPriority [3 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "mb-4 aspect-video aspect-[16/9] w-full ov"···
+Not found: "aspect-[4/3]"
+  Stack Trace:
+     at ArggonStores.Web.Tests.Components.ProductCardTest.WithHighPriority_RendersPrimaryImageEagerWithHighFetchPriority() in /tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductCardTest.cs:line 263
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed ArggonStores.Web.Tests.Components.ProductCardTest.WithImages_RendersPrimaryImage_InAFullWidthMediaArea [1 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "mb-4 aspect-video aspect-[16/9] w-full ov"···
+Not found: "aspect-[4/3]"
+  Stack Trace:
+     at ArggonStores.Web.Tests.Components.ProductCardTest.WithImages_RendersPrimaryImage_InAFullWidthMediaArea() in /tmp/opencode/skill-evals/runs/v3rescue-cal-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/tests/ArggonStores.Web.Tests/Components/ProductCardTest.cs:line 235
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Failed!  - Failed:     2, Passed:    19, Skipped:     0, Total:    21, Duration: 368 ms - ArggonStores.Web.Tests.dll (net11.0)
+> build · muse-ember-1.1
+[0m$ [0mrm -rf node_modules && git status --short
+M Components/ProductCard.razor
+ M wwwroot/css/app.css
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor [90m[offset=37, limit=25][0m
+> build · muse-ember-1.1

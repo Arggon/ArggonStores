@@ -1,0 +1,3 @@
+Fixing the export query's cartesian risk — making its split strategy and read-only intent explicit in the query itself.
+The export already uses `AsNoTracking`, so the missing piece is the explicit split marker its neighbouring paginated methods use. Adding it now.
+Changed `src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs`: added explicit `AsSplitQuery()` to `GetByCustomerForExportAsync`, retaining `AsNoTracking()`, both collection includes, signature, `CreatedAt` descending ordering, and tenant query filters. Build verification was unavailable because no .NET SDK is installed in this environment.

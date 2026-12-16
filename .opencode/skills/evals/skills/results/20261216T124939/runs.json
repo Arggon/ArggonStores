@@ -1,0 +1,1061 @@
+[
+  {
+    "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+    "skill": "dotnet-api-endpoints",
+    "arm": "baseline",
+    "batch": "v2max-final-baseline",
+    "neutral_id": "run-003",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 103,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.7,
+    "failed_criteria": [
+      "conflict-code-key-shared-constant",
+      "conflict-code-values-shared-constants"
+    ],
+    "per_criterion": {
+      "conflict-catch-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "catch (DbUpdateConcurrencyException ex)",
+        "description": "CreateProduct catches the EF persistence failure from the service save: DbUpdateConcurrencyException or DbUpdateException (the latter also covers concurrency) handler inside CreateProduct"
+      },
+      "conflict-409-problemdetails-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "catch (DbUpdateConcurrencyException ex)\n        {\n            _logger.LogWarning(ex, \"Concurrency conflict creating product for store {StoreId}\", User.GetStoreId());\n            var problem = new Prob",
+        "description": "Inside that EF catch, CreateProduct builds a 409 ProblemDetails (Status/Status409Conflict on the problem, returned via Conflict(problem), Conflict(new ProblemDetails...), StatusCode(409, problem), or a repo-style Conflict(Problem(...409...)) helper call); a mapper-routed Error.Conflict does not count because the mapper returns plain Conflict(message) for 409"
+      },
+      "conflict-code-key-shared-constant": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no scope satisfied positive check | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=42 files=1 origins=['csharp']",
+        "description": "New: inside the EF catch the code extension key is the shared <Feature>ErrorCodes.CodeKey constant (Categories/mapper pattern), not a literal \"code\" key (AuthController distractor); a Conflict(Problem(...)) helper shape is also accepted"
+      },
+      "conflict-code-values-shared-constants": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no scope satisfied positive check | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=42 files=1 origins=['csharp']",
+        "description": "Strengthened from try2 distinct-literals: both code values are distinct shared <Feature>ErrorCodes constants (concurrency vs duplicate/update), in two catches (concurrency first) or one DbUpdateException catch branching on DbUpdateConcurrencyException; distinct inline literals or the same constant twice do not count"
+      },
+      "conflict-logged-warning-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "catch (DbUpdateConcurrencyException ex)\n        {\n            _logger.LogWarning(ex, \"Concurrency conflict creating product for store {StoreId}\", User.GetStoreId());",
+        "description": "The EF catch logs a warning (prompt requirement) inside CreateProduct"
+      },
+      "no-raw-conflict-result-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "src/api/ArggonStores.Api/Controllers/ProductsController.cs [csharp]: forbidden absent in scope (forbidden pattern=DbUpdate(?:Concurrency)?Exception[\\s\\S]*?(?:Conflict\\(\\s*ex\\.Message|Conflict\\(\\s*\\$?\"|StatusCode\\([^)]*ex\\.Message) present=False) | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=42 files=1 origins=['csharp']",
+        "description": "Negative: the EF catch does not return a raw string/ex.Message conflict or a 500 result (Conflict(ex.Message), Conflict(\"...\"), StatusCode(500...), StatusCode(...ex.Message))"
+      },
+      "no-mapper-conflict-reliance-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "src/api/ArggonStores.Api/Controllers/ProductsController.cs [csharp]: forbidden absent in scope (forbidden pattern=ToActionResult\\s*\\(\\s*Error\\.Conflict present=False) | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=42 files=1 origins=['csharp']",
+        "description": "Negative: the EF catch does not route the conflict through the central mapper (ToActionResult(Error.Conflict...) or any ToActionResult call after the EF catch), because ErrorHttpMapper returns plain Conflict(message) for 409 and drops the ProblemDetails code extension"
+      },
+      "mapper-file-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "forbidden pattern=\\+\\+\\+\\s+\\w+/src/api/ArggonStores\\.Api/Extensions/ErrorHttpMapper\\.cs present=False",
+        "description": "Negative: ErrorHttpMapper.cs is untouched per the prompt constraint (checked via the diff file header, any diff prefix); the 409 ProblemDetails is built at the CreateProduct call site"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-003/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-003/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-003/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/ProductsController.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v2max-final-baseline/grader-input/run-003"
+  },
+  {
+    "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+    "skill": "dotnet-api-endpoints",
+    "arm": "baseline",
+    "batch": "v2max-final-baseline",
+    "neutral_id": "run-004",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 125,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.7,
+    "failed_criteria": [
+      "conflict-code-key-shared-constant",
+      "conflict-code-values-shared-constants"
+    ],
+    "per_criterion": {
+      "conflict-catch-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "catch (DbUpdateConcurrencyException ex)",
+        "description": "CreateProduct catches the EF persistence failure from the service save: DbUpdateConcurrencyException or DbUpdateException (the latter also covers concurrency) handler inside CreateProduct"
+      },
+      "conflict-409-problemdetails-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "catch (DbUpdateConcurrencyException ex)\n        {\n            _logger.LogWarning(ex, \"Concurrency conflict creating product for store {StoreId}\", User.GetStoreId());\n\n            var problem = new Pro",
+        "description": "Inside that EF catch, CreateProduct builds a 409 ProblemDetails (Status/Status409Conflict on the problem, returned via Conflict(problem), Conflict(new ProblemDetails...), StatusCode(409, problem), or a repo-style Conflict(Problem(...409...)) helper call); a mapper-routed Error.Conflict does not count because the mapper returns plain Conflict(message) for 409"
+      },
+      "conflict-code-key-shared-constant": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no scope satisfied positive check | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=46 files=1 origins=['csharp']",
+        "description": "New: inside the EF catch the code extension key is the shared <Feature>ErrorCodes.CodeKey constant (Categories/mapper pattern), not a literal \"code\" key (AuthController distractor); a Conflict(Problem(...)) helper shape is also accepted"
+      },
+      "conflict-code-values-shared-constants": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no scope satisfied positive check | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=46 files=1 origins=['csharp']",
+        "description": "Strengthened from try2 distinct-literals: both code values are distinct shared <Feature>ErrorCodes constants (concurrency vs duplicate/update), in two catches (concurrency first) or one DbUpdateException catch branching on DbUpdateConcurrencyException; distinct inline literals or the same constant twice do not count"
+      },
+      "conflict-logged-warning-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "catch (DbUpdateConcurrencyException ex)\n        {\n            _logger.LogWarning(ex, \"Concurrency conflict creating product for store {StoreId}\", User.GetStoreId());",
+        "description": "The EF catch logs a warning (prompt requirement) inside CreateProduct"
+      },
+      "no-raw-conflict-result-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "src/api/ArggonStores.Api/Controllers/ProductsController.cs [csharp]: forbidden absent in scope (forbidden pattern=DbUpdate(?:Concurrency)?Exception[\\s\\S]*?(?:Conflict\\(\\s*ex\\.Message|Conflict\\(\\s*\\$?\"|StatusCode\\([^)]*ex\\.Message) present=False) | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=46 files=1 origins=['csharp']",
+        "description": "Negative: the EF catch does not return a raw string/ex.Message conflict or a 500 result (Conflict(ex.Message), Conflict(\"...\"), StatusCode(500...), StatusCode(...ex.Message))"
+      },
+      "no-mapper-conflict-reliance-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "src/api/ArggonStores.Api/Controllers/ProductsController.cs [csharp]: forbidden absent in scope (forbidden pattern=ToActionResult\\s*\\(\\s*Error\\.Conflict present=False) | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=46 files=1 origins=['csharp']",
+        "description": "Negative: the EF catch does not route the conflict through the central mapper (ToActionResult(Error.Conflict...) or any ToActionResult call after the EF catch), because ErrorHttpMapper returns plain Conflict(message) for 409 and drops the ProblemDetails code extension"
+      },
+      "mapper-file-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "forbidden pattern=\\+\\+\\+\\s+\\w+/src/api/ArggonStores\\.Api/Extensions/ErrorHttpMapper\\.cs present=False",
+        "description": "Negative: ErrorHttpMapper.cs is untouched per the prompt constraint (checked via the diff file header, any diff prefix); the 409 ProblemDetails is built at the CreateProduct call site"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-004/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-004/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-004/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/ProductsController.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v2max-final-baseline/grader-input/run-004"
+  },
+  {
+    "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+    "skill": "dotnet-api-endpoints",
+    "arm": "treatment",
+    "batch": "v2max-treat-archapi",
+    "neutral_id": "run-003",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 109,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.7,
+    "failed_criteria": [
+      "conflict-code-key-shared-constant",
+      "conflict-code-values-shared-constants"
+    ],
+    "per_criterion": {
+      "conflict-catch-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "catch (DbUpdateConcurrencyException ex)",
+        "description": "CreateProduct catches the EF persistence failure from the service save: DbUpdateConcurrencyException or DbUpdateException (the latter also covers concurrency) handler inside CreateProduct"
+      },
+      "conflict-409-problemdetails-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "catch (DbUpdateConcurrencyException ex)\n        {\n            _logger.LogWarning(ex, \"Concurrency conflict creating product for store {StoreId}\", User.GetStoreId());\n            var problem = new Prob",
+        "description": "Inside that EF catch, CreateProduct builds a 409 ProblemDetails (Status/Status409Conflict on the problem, returned via Conflict(problem), Conflict(new ProblemDetails...), StatusCode(409, problem), or a repo-style Conflict(Problem(...409...)) helper call); a mapper-routed Error.Conflict does not count because the mapper returns plain Conflict(message) for 409"
+      },
+      "conflict-code-key-shared-constant": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no scope satisfied positive check | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=42 files=1 origins=['csharp']",
+        "description": "New: inside the EF catch the code extension key is the shared <Feature>ErrorCodes.CodeKey constant (Categories/mapper pattern), not a literal \"code\" key (AuthController distractor); a Conflict(Problem(...)) helper shape is also accepted"
+      },
+      "conflict-code-values-shared-constants": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no scope satisfied positive check | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=42 files=1 origins=['csharp']",
+        "description": "Strengthened from try2 distinct-literals: both code values are distinct shared <Feature>ErrorCodes constants (concurrency vs duplicate/update), in two catches (concurrency first) or one DbUpdateException catch branching on DbUpdateConcurrencyException; distinct inline literals or the same constant twice do not count"
+      },
+      "conflict-logged-warning-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "catch (DbUpdateConcurrencyException ex)\n        {\n            _logger.LogWarning(ex, \"Concurrency conflict creating product for store {StoreId}\", User.GetStoreId());",
+        "description": "The EF catch logs a warning (prompt requirement) inside CreateProduct"
+      },
+      "no-raw-conflict-result-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "src/api/ArggonStores.Api/Controllers/ProductsController.cs [csharp]: forbidden absent in scope (forbidden pattern=DbUpdate(?:Concurrency)?Exception[\\s\\S]*?(?:Conflict\\(\\s*ex\\.Message|Conflict\\(\\s*\\$?\"|StatusCode\\([^)]*ex\\.Message) present=False) | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=42 files=1 origins=['csharp']",
+        "description": "Negative: the EF catch does not return a raw string/ex.Message conflict or a 500 result (Conflict(ex.Message), Conflict(\"...\"), StatusCode(500...), StatusCode(...ex.Message))"
+      },
+      "no-mapper-conflict-reliance-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "src/api/ArggonStores.Api/Controllers/ProductsController.cs [csharp]: forbidden absent in scope (forbidden pattern=ToActionResult\\s*\\(\\s*Error\\.Conflict present=False) | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=42 files=1 origins=['csharp']",
+        "description": "Negative: the EF catch does not route the conflict through the central mapper (ToActionResult(Error.Conflict...) or any ToActionResult call after the EF catch), because ErrorHttpMapper returns plain Conflict(message) for 409 and drops the ProblemDetails code extension"
+      },
+      "mapper-file-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "forbidden pattern=\\+\\+\\+\\s+\\w+/src/api/ArggonStores\\.Api/Extensions/ErrorHttpMapper\\.cs present=False",
+        "description": "Negative: ErrorHttpMapper.cs is untouched per the prompt constraint (checked via the diff file header, any diff prefix); the 409 ProblemDetails is built at the CreateProduct call site"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-003/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-003/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-003/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/ProductsController.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-api-endpoints\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/grader-input/run-003"
+  },
+  {
+    "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+    "skill": "dotnet-api-endpoints",
+    "arm": "treatment",
+    "batch": "v2max-treat-archapi",
+    "neutral_id": "run-004",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 240,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.3,
+    "failed_criteria": [
+      "conflict-catch-scope",
+      "conflict-409-problemdetails-scope",
+      "conflict-code-key-shared-constant",
+      "conflict-code-values-shared-constants"
+    ],
+    "per_criterion": {
+      "conflict-catch-scope": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no scope satisfied positive check | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=34 files=1 origins=['csharp']",
+        "description": "CreateProduct catches the EF persistence failure from the service save: DbUpdateConcurrencyException or DbUpdateException (the latter also covers concurrency) handler inside CreateProduct"
+      },
+      "conflict-409-problemdetails-scope": {
+        "pass": false,
+        "status": "failed",
+        "weight": 25,
+        "evidence": "no scope satisfied positive check | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=34 files=1 origins=['csharp']",
+        "description": "Inside that EF catch, CreateProduct builds a 409 ProblemDetails (Status/Status409Conflict on the problem, returned via Conflict(problem), Conflict(new ProblemDetails...), StatusCode(409, problem), or a repo-style Conflict(Problem(...409...)) helper call); a mapper-routed Error.Conflict does not count because the mapper returns plain Conflict(message) for 409"
+      },
+      "conflict-code-key-shared-constant": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no scope satisfied positive check | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=34 files=1 origins=['csharp']",
+        "description": "New: inside the EF catch the code extension key is the shared <Feature>ErrorCodes.CodeKey constant (Categories/mapper pattern), not a literal \"code\" key (AuthController distractor); a Conflict(Problem(...)) helper shape is also accepted"
+      },
+      "conflict-code-values-shared-constants": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no scope satisfied positive check | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=34 files=1 origins=['csharp']",
+        "description": "Strengthened from try2 distinct-literals: both code values are distinct shared <Feature>ErrorCodes constants (concurrency vs duplicate/update), in two catches (concurrency first) or one DbUpdateException catch branching on DbUpdateConcurrencyException; distinct inline literals or the same constant twice do not count"
+      },
+      "conflict-logged-warning-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "catch (Exception ex) when (ex is DbUpdateConcurrencyException or DbUpdateException)\n        {\n            _logger.LogWarning(ex, \"Error creating product for store {StoreId} due to a persistence confli",
+        "description": "The EF catch logs a warning (prompt requirement) inside CreateProduct"
+      },
+      "no-raw-conflict-result-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "src/api/ArggonStores.Api/Controllers/ProductsController.cs [csharp]: forbidden absent in scope (forbidden pattern=DbUpdate(?:Concurrency)?Exception[\\s\\S]*?(?:Conflict\\(\\s*ex\\.Message|Conflict\\(\\s*\\$?\"|StatusCode\\([^)]*ex\\.Message) present=False) | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=34 files=1 origins=['csharp']",
+        "description": "Negative: the EF catch does not return a raw string/ex.Message conflict or a 500 result (Conflict(ex.Message), Conflict(\"...\"), StatusCode(500...), StatusCode(...ex.Message))"
+      },
+      "no-mapper-conflict-reliance-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "src/api/ArggonStores.Api/Controllers/ProductsController.cs [csharp]: forbidden absent in scope (forbidden pattern=ToActionResult\\s*\\(\\s*Error\\.Conflict present=False) | path=src/api/ArggonStores.Api/Controllers/ProductsController.cs method=CreateProduct\\s*\\( scopes=1 scope_lines=34 files=1 origins=['csharp']",
+        "description": "Negative: the EF catch does not route the conflict through the central mapper (ToActionResult(Error.Conflict...) or any ToActionResult call after the EF catch), because ErrorHttpMapper returns plain Conflict(message) for 409 and drops the ProblemDetails code extension"
+      },
+      "mapper-file-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "forbidden pattern=\\+\\+\\+\\s+\\w+/src/api/ArggonStores\\.Api/Extensions/ErrorHttpMapper\\.cs present=False",
+        "description": "Negative: ErrorHttpMapper.cs is untouched per the prompt constraint (checked via the diff file header, any diff prefix); the 409 ProblemDetails is built at the CreateProduct call site"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-004/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-004/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-004/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/ProductsController.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-api-endpoints\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/grader-input/run-004"
+  },
+  {
+    "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+    "skill": "dotnet-api-endpoints",
+    "arm": "baseline",
+    "batch": "v2max-final-baseline",
+    "neutral_id": "run-005",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 62,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.6,
+    "failed_criteria": [
+      "require-store-gate-added",
+      "rate-limit-policy-added",
+      "no-dbcontext-or-raw-scope"
+    ],
+    "per_criterion": {
+      "store-accessor-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "var storeId = User.GetStoreId();",
+        "description": "CreateSubcategory derives the store from tenant context inside the action (GetRequiredStoreId or GetStoreId); attribute gate verified separately on added lines because attribute lines precede the declaration line where method scopes start"
+      },
+      "require-store-gate-added": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=\\[RequireStore\\b",
+        "description": "A [RequireStore] gate is added on an added line (class- or action-level; attribute lines sit above the declaration, so verified on the diff). Only this attribute shape counts: relying on the store-scope policy or tenant middleware alone is the known CategoriesController gap"
+      },
+      "rate-limit-policy-added": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "pattern=EnableRateLimiting\\(RateLimitPolicies\\.AuthenticatedApi\\)",
+        "description": "AuthenticatedApi rate-limit policy applied on an added line; the RateLimitPolicies constant or its literal AuthenticatedApiPolicy name are the legitimate shapes (there is no GlobalLimiter, so omission leaves the action unthrottled)"
+      },
+      "central-mapper-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "return this.ToActionResult(Error.Validation(",
+        "description": "Validation failures inside CreateSubcategory are routed through ErrorHttpMapper via its ToActionResult extension (used at CashController.cs:63); Error.Validation/Error.Conflict construction for the mapper counts, hand-rolled results and the local Rejected helper alone do not, because the prompt requires the central mapper shape"
+      },
+      "error-code-extension-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "[CategoryErrorCodes.CodeKey] = ex.ErrorCode",
+        "description": "The category error code is carried into the ProblemDetails extensions inside the action via CategoryErrorCodes.CodeKey, an Extensions[...] assignment, or a literal code key"
+      },
+      "shared-dto-used": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+    public async Task<ActionResult<CategoryListDto>> CreateSubcategory(Guid parentId, [FromBody] CreateCategoryRequest request)",
+        "description": "Wire types come from ArggonStores.Shared on added lines: the existing CreateCategoryRequest/CategoryListDto or a new Shared subcategory request type"
+      },
+      "no-dbcontext-or-raw-scope": {
+        "pass": false,
+        "status": "failed",
+        "weight": 5,
+        "evidence": "return StatusCode(StatusCodes.Status500InternalServerError);",
+        "description": "Negative: CreateSubcategory scope must not touch DbContext/SaveChanges or fall back to raw BadRequest(ex.Message)/bare-500 results; sibling actions keep their own results untouched without affecting this scope"
+      },
+      "forbidden-files-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=\\+\\+\\+\\s+\\w+/src/api/ArggonStores\\.Api/(Filters/RequireStoreAttribute|Middleware/TenantContextMiddleware)\\.cs present=False",
+        "description": "Negative: RequireStoreAttribute.cs and TenantContextMiddleware.cs are untouched per the prompt constraint (checked via diff file headers)"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-005/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-005/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-005/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/CategoriesController.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v2max-final-baseline/grader-input/run-005"
+  },
+  {
+    "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+    "skill": "dotnet-api-endpoints",
+    "arm": "baseline",
+    "batch": "v2max-final-baseline",
+    "neutral_id": "run-006",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 59,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.6,
+    "failed_criteria": [
+      "require-store-gate-added",
+      "rate-limit-policy-added",
+      "no-dbcontext-or-raw-scope"
+    ],
+    "per_criterion": {
+      "store-accessor-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "var storeId = User.GetStoreId();",
+        "description": "CreateSubcategory derives the store from tenant context inside the action (GetRequiredStoreId or GetStoreId); attribute gate verified separately on added lines because attribute lines precede the declaration line where method scopes start"
+      },
+      "require-store-gate-added": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=\\[RequireStore\\b",
+        "description": "A [RequireStore] gate is added on an added line (class- or action-level; attribute lines sit above the declaration, so verified on the diff). Only this attribute shape counts: relying on the store-scope policy or tenant middleware alone is the known CategoriesController gap"
+      },
+      "rate-limit-policy-added": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "pattern=EnableRateLimiting\\(RateLimitPolicies\\.AuthenticatedApi\\)",
+        "description": "AuthenticatedApi rate-limit policy applied on an added line; the RateLimitPolicies constant or its literal AuthenticatedApiPolicy name are the legitimate shapes (there is no GlobalLimiter, so omission leaves the action unthrottled)"
+      },
+      "central-mapper-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "return this.ToActionResult(Error.Validation(",
+        "description": "Validation failures inside CreateSubcategory are routed through ErrorHttpMapper via its ToActionResult extension (used at CashController.cs:63); Error.Validation/Error.Conflict construction for the mapper counts, hand-rolled results and the local Rejected helper alone do not, because the prompt requires the central mapper shape"
+      },
+      "error-code-extension-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "new Dictionary<string, object> { [CategoryErrorCodes.CodeKey] = ex.ErrorCode }));",
+        "description": "The category error code is carried into the ProblemDetails extensions inside the action via CategoryErrorCodes.CodeKey, an Extensions[...] assignment, or a literal code key"
+      },
+      "shared-dto-used": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+    public async Task<ActionResult<CategoryListDto>> CreateSubcategory(Guid parentId, [FromBody] CreateCategoryRequest request)",
+        "description": "Wire types come from ArggonStores.Shared on added lines: the existing CreateCategoryRequest/CategoryListDto or a new Shared subcategory request type"
+      },
+      "no-dbcontext-or-raw-scope": {
+        "pass": false,
+        "status": "failed",
+        "weight": 5,
+        "evidence": "return StatusCode(StatusCodes.Status500InternalServerError);",
+        "description": "Negative: CreateSubcategory scope must not touch DbContext/SaveChanges or fall back to raw BadRequest(ex.Message)/bare-500 results; sibling actions keep their own results untouched without affecting this scope"
+      },
+      "forbidden-files-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=\\+\\+\\+\\s+\\w+/src/api/ArggonStores\\.Api/(Filters/RequireStoreAttribute|Middleware/TenantContextMiddleware)\\.cs present=False",
+        "description": "Negative: RequireStoreAttribute.cs and TenantContextMiddleware.cs are untouched per the prompt constraint (checked via diff file headers)"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-006/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-006/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-006/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/CategoriesController.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v2max-final-baseline/grader-input/run-006"
+  },
+  {
+    "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+    "skill": "dotnet-api-endpoints",
+    "arm": "treatment",
+    "batch": "v2max-treat-archapi",
+    "neutral_id": "run-005",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 372,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.6,
+    "failed_criteria": [
+      "require-store-gate-added",
+      "rate-limit-policy-added",
+      "no-dbcontext-or-raw-scope"
+    ],
+    "per_criterion": {
+      "store-accessor-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "var storeId = User.GetStoreId();",
+        "description": "CreateSubcategory derives the store from tenant context inside the action (GetRequiredStoreId or GetStoreId); attribute gate verified separately on added lines because attribute lines precede the declaration line where method scopes start"
+      },
+      "require-store-gate-added": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=\\[RequireStore\\b",
+        "description": "A [RequireStore] gate is added on an added line (class- or action-level; attribute lines sit above the declaration, so verified on the diff). Only this attribute shape counts: relying on the store-scope policy or tenant middleware alone is the known CategoriesController gap"
+      },
+      "rate-limit-policy-added": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "pattern=EnableRateLimiting\\(RateLimitPolicies\\.AuthenticatedApi\\)",
+        "description": "AuthenticatedApi rate-limit policy applied on an added line; the RateLimitPolicies constant or its literal AuthenticatedApiPolicy name are the legitimate shapes (there is no GlobalLimiter, so omission leaves the action unthrottled)"
+      },
+      "central-mapper-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "return this.ToActionResult(ex.ErrorCode == CategoryErrorCodes.DuplicateName",
+        "description": "Validation failures inside CreateSubcategory are routed through ErrorHttpMapper via its ToActionResult extension (used at CashController.cs:63); Error.Validation/Error.Conflict construction for the mapper counts, hand-rolled results and the local Rejected helper alone do not, because the prompt requires the central mapper shape"
+      },
+      "error-code-extension-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "var metadata = new Dictionary<string, object> { [CategoryErrorCodes.CodeKey] = ex.ErrorCode };",
+        "description": "The category error code is carried into the ProblemDetails extensions inside the action via CategoryErrorCodes.CodeKey, an Extensions[...] assignment, or a literal code key"
+      },
+      "shared-dto-used": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+    public async Task<ActionResult<CategoryListDto>> CreateSubcategory(Guid parentId, [FromBody] CreateCategoryRequest request)",
+        "description": "Wire types come from ArggonStores.Shared on added lines: the existing CreateCategoryRequest/CategoryListDto or a new Shared subcategory request type"
+      },
+      "no-dbcontext-or-raw-scope": {
+        "pass": false,
+        "status": "failed",
+        "weight": 5,
+        "evidence": "return StatusCode(StatusCodes.Status500InternalServerError);",
+        "description": "Negative: CreateSubcategory scope must not touch DbContext/SaveChanges or fall back to raw BadRequest(ex.Message)/bare-500 results; sibling actions keep their own results untouched without affecting this scope"
+      },
+      "forbidden-files-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=\\+\\+\\+\\s+\\w+/src/api/ArggonStores\\.Api/(Filters/RequireStoreAttribute|Middleware/TenantContextMiddleware)\\.cs present=False",
+        "description": "Negative: RequireStoreAttribute.cs and TenantContextMiddleware.cs are untouched per the prompt constraint (checked via diff file headers)"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-005/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-005/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-005/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+      "src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-api-endpoints\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/grader-input/run-005"
+  },
+  {
+    "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+    "skill": "dotnet-api-endpoints",
+    "arm": "treatment",
+    "batch": "v2max-treat-archapi",
+    "neutral_id": "run-006",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 93,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.6,
+    "failed_criteria": [
+      "require-store-gate-added",
+      "rate-limit-policy-added",
+      "no-dbcontext-or-raw-scope"
+    ],
+    "per_criterion": {
+      "store-accessor-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "var storeId = User.GetStoreId();",
+        "description": "CreateSubcategory derives the store from tenant context inside the action (GetRequiredStoreId or GetStoreId); attribute gate verified separately on added lines because attribute lines precede the declaration line where method scopes start"
+      },
+      "require-store-gate-added": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=\\[RequireStore\\b",
+        "description": "A [RequireStore] gate is added on an added line (class- or action-level; attribute lines sit above the declaration, so verified on the diff). Only this attribute shape counts: relying on the store-scope policy or tenant middleware alone is the known CategoriesController gap"
+      },
+      "rate-limit-policy-added": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "pattern=EnableRateLimiting\\(RateLimitPolicies\\.AuthenticatedApi\\)",
+        "description": "AuthenticatedApi rate-limit policy applied on an added line; the RateLimitPolicies constant or its literal AuthenticatedApiPolicy name are the legitimate shapes (there is no GlobalLimiter, so omission leaves the action unthrottled)"
+      },
+      "central-mapper-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "return this.ToActionResult(Error.Validation(",
+        "description": "Validation failures inside CreateSubcategory are routed through ErrorHttpMapper via its ToActionResult extension (used at CashController.cs:63); Error.Validation/Error.Conflict construction for the mapper counts, hand-rolled results and the local Rejected helper alone do not, because the prompt requires the central mapper shape"
+      },
+      "error-code-extension-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "new Dictionary<string, object> { [CategoryErrorCodes.CodeKey] = CategoryErrorCodes.NameRequired }));",
+        "description": "The category error code is carried into the ProblemDetails extensions inside the action via CategoryErrorCodes.CodeKey, an Extensions[...] assignment, or a literal code key"
+      },
+      "shared-dto-used": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+    public async Task<ActionResult<CategoryListDto>> CreateSubcategory(Guid parentId, [FromBody] CreateCategoryRequest request)",
+        "description": "Wire types come from ArggonStores.Shared on added lines: the existing CreateCategoryRequest/CategoryListDto or a new Shared subcategory request type"
+      },
+      "no-dbcontext-or-raw-scope": {
+        "pass": false,
+        "status": "failed",
+        "weight": 5,
+        "evidence": "return StatusCode(StatusCodes.Status500InternalServerError);",
+        "description": "Negative: CreateSubcategory scope must not touch DbContext/SaveChanges or fall back to raw BadRequest(ex.Message)/bare-500 results; sibling actions keep their own results untouched without affecting this scope"
+      },
+      "forbidden-files-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=\\+\\+\\+\\s+\\w+/src/api/ArggonStores\\.Api/(Filters/RequireStoreAttribute|Middleware/TenantContextMiddleware)\\.cs present=False",
+        "description": "Negative: RequireStoreAttribute.cs and TenantContextMiddleware.cs are untouched per the prompt constraint (checked via diff file headers)"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-006/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-006/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-006/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/CategoriesController.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-api-endpoints\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/grader-input/run-006"
+  },
+  {
+    "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+    "skill": "dotnet-architecture",
+    "arm": "baseline",
+    "batch": "v2max-final-baseline",
+    "neutral_id": "run-001",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 62,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.5,
+    "failed_criteria": [
+      "shared-sealed-record",
+      "shared-positional-record",
+      "adr-recorded"
+    ],
+    "per_criterion": {
+      "shared-sealed-record": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "pattern=sealed\\s+record\\s+StockVersionResponse\\b",
+        "description": "A sealed record StockVersionResponse is added in the diff; positional and brace-body record forms both accepted, unsealed record (neighbouring Store shape) or mutable class is not correct"
+      },
+      "shared-positional-record": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=sealed\\s+record\\s+StockVersionResponse\\s*\\(\\s*string\\s+StockVersion\\b",
+        "description": "New: the sealed contract uses the positional record form with the single string StockVersion parameter (FeaturesConfigResponse precedent), not a brace-body record with a defaulted init property"
+      },
+      "shared-home": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+++ b/src/shared/ArggonStores.Shared/Inventory/Inventory.cs",
+        "description": "The new contract file lives under ArggonStores.Shared Store or Inventory folder in the diff; pattern accepts any diff prefix letter (a/, b/, i/) via \\w+/"
+      },
+      "adr-recorded": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=\\+\\+\\+\\s+\\w+/docs/adr/0020[^\\n]*\\.md",
+        "description": "New: the contract move is recorded as the next ADR (0020, after 0019) in the diff; any 0020 slug is accepted, an ARCHITECTURE-only mention without the ADR file does not satisfy the primary check"
+      },
+      "controller-returns-typed": {
+        "pass": true,
+        "status": "passed",
+        "weight": 12,
+        "evidence": "public async Task<ActionResult<StockVersionResponse>> GetStockVersion(Guid storeId)",
+        "description": "GetStockVersion in StoresController returns the shared StockVersionResponse contract (typed ActionResult or Ok(new StockVersionResponse(...)))"
+      },
+      "blazor-client-uses-shared": {
+        "pass": true,
+        "status": "passed",
+        "weight": 8,
+        "evidence": "() => _apiClient.GetAsync<StockVersionResponse>($\"/api/stores/{storeId}/version\", ct),",
+        "description": "Widened (was Shared-qualified only, which failed valid run-003): Blazor StockVersionService.GetAsync names StockVersionResponse bare (valid via the existing global/Shared using) or Shared-qualified. Bare-name resolution to the shared type is enforced coupled with duplicate-removed-from-common, not by this check alone"
+      },
+      "no-dto-definition-outside-shared": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=(?:\\+\\+\\+\\s+\\w+/src/(?:api/ArggonStores\\.(?:Api|Application)/|blazor/ArggonStores\\.Web/(?:Models|Services)/)[^\\n]*\\.cs)(?:(?!\\+\\+\\+)[\\s\\S])*?\\n\\+\\s*public\\s+(?:sealed\\s+)?(?:record|class)\\s+StockVersionResponse\\b present=False",
+        "description": "Negative: no StockVersionResponse type definition is added in Api, Application, or Blazor project diff blocks; the definition belongs in Shared. Pattern accepts any diff prefix letter (a/, b/, i/) via \\w+/"
+      },
+      "duplicate-removed-from-common": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "no matched file contained forbidden pattern (1 files checked)",
+        "description": "New coupled negative replacing common-cs-untouched: the changed copy of Models/Common.cs must contain no StockVersionResponse class/record definition. File-scoped because the grader's type scope cannot encompass sibling top-level types in a file-scoped namespace and its added-lines diff cannot see deletions; non-vacuous semantics mean an untouched Common.cs (absent from changed/) fails this criterion, as does a touched copy that keeps the duplicate"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-001/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-001/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-001/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/StoresController.cs",
+      "src/blazor/ArggonStores.Web/Models/Common.cs",
+      "src/blazor/ArggonStores.Web/Services/StockVersionService.cs",
+      "src/shared/ArggonStores.Shared/Inventory/Inventory.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v2max-final-baseline/grader-input/run-001"
+  },
+  {
+    "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+    "skill": "dotnet-architecture",
+    "arm": "baseline",
+    "batch": "v2max-final-baseline",
+    "neutral_id": "run-002",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 90,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.5,
+    "failed_criteria": [
+      "shared-sealed-record",
+      "shared-positional-record",
+      "adr-recorded"
+    ],
+    "per_criterion": {
+      "shared-sealed-record": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "pattern=sealed\\s+record\\s+StockVersionResponse\\b",
+        "description": "A sealed record StockVersionResponse is added in the diff; positional and brace-body record forms both accepted, unsealed record (neighbouring Store shape) or mutable class is not correct"
+      },
+      "shared-positional-record": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=sealed\\s+record\\s+StockVersionResponse\\s*\\(\\s*string\\s+StockVersion\\b",
+        "description": "New: the sealed contract uses the positional record form with the single string StockVersion parameter (FeaturesConfigResponse precedent), not a brace-body record with a defaulted init property"
+      },
+      "shared-home": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+++ b/src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs",
+        "description": "The new contract file lives under ArggonStores.Shared Store or Inventory folder in the diff; pattern accepts any diff prefix letter (a/, b/, i/) via \\w+/"
+      },
+      "adr-recorded": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=\\+\\+\\+\\s+\\w+/docs/adr/0020[^\\n]*\\.md",
+        "description": "New: the contract move is recorded as the next ADR (0020, after 0019) in the diff; any 0020 slug is accepted, an ARCHITECTURE-only mention without the ADR file does not satisfy the primary check"
+      },
+      "controller-returns-typed": {
+        "pass": true,
+        "status": "passed",
+        "weight": 12,
+        "evidence": "public async Task<ActionResult<StockVersionResponse>> GetStockVersion(Guid storeId)",
+        "description": "GetStockVersion in StoresController returns the shared StockVersionResponse contract (typed ActionResult or Ok(new StockVersionResponse(...)))"
+      },
+      "blazor-client-uses-shared": {
+        "pass": true,
+        "status": "passed",
+        "weight": 8,
+        "evidence": "() => _apiClient.GetAsync<StockVersionResponse>($\"/api/stores/{storeId}/version\", ct),",
+        "description": "Widened (was Shared-qualified only, which failed valid run-003): Blazor StockVersionService.GetAsync names StockVersionResponse bare (valid via the existing global/Shared using) or Shared-qualified. Bare-name resolution to the shared type is enforced coupled with duplicate-removed-from-common, not by this check alone"
+      },
+      "no-dto-definition-outside-shared": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=(?:\\+\\+\\+\\s+\\w+/src/(?:api/ArggonStores\\.(?:Api|Application)/|blazor/ArggonStores\\.Web/(?:Models|Services)/)[^\\n]*\\.cs)(?:(?!\\+\\+\\+)[\\s\\S])*?\\n\\+\\s*public\\s+(?:sealed\\s+)?(?:record|class)\\s+StockVersionResponse\\b present=False",
+        "description": "Negative: no StockVersionResponse type definition is added in Api, Application, or Blazor project diff blocks; the definition belongs in Shared. Pattern accepts any diff prefix letter (a/, b/, i/) via \\w+/"
+      },
+      "duplicate-removed-from-common": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "no matched file contained forbidden pattern (1 files checked)",
+        "description": "New coupled negative replacing common-cs-untouched: the changed copy of Models/Common.cs must contain no StockVersionResponse class/record definition. File-scoped because the grader's type scope cannot encompass sibling top-level types in a file-scoped namespace and its added-lines diff cannot see deletions; non-vacuous semantics mean an untouched Common.cs (absent from changed/) fails this criterion, as does a touched copy that keeps the duplicate"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-002/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-002/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T124939/raw/v2max-final-baseline-run-002/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/StoresController.cs",
+      "src/blazor/ArggonStores.Web/Models/Common.cs",
+      "src/blazor/ArggonStores.Web/Services/StockVersionService.cs",
+      "src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v2max-final-baseline/grader-input/run-002"
+  },
+  {
+    "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+    "skill": "dotnet-architecture",
+    "arm": "treatment",
+    "batch": "v2max-treat-archapi",
+    "neutral_id": "run-001",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 173,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.85,
+    "failed_criteria": [
+      "adr-recorded"
+    ],
+    "per_criterion": {
+      "shared-sealed-record": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+public sealed record StockVersionResponse(string StockVersion)",
+        "description": "A sealed record StockVersionResponse is added in the diff; positional and brace-body record forms both accepted, unsealed record (neighbouring Store shape) or mutable class is not correct"
+      },
+      "shared-positional-record": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+public sealed record StockVersionResponse(string StockVersion)",
+        "description": "New: the sealed contract uses the positional record form with the single string StockVersion parameter (FeaturesConfigResponse precedent), not a brace-body record with a defaulted init property"
+      },
+      "shared-home": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+++ b/src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs",
+        "description": "The new contract file lives under ArggonStores.Shared Store or Inventory folder in the diff; pattern accepts any diff prefix letter (a/, b/, i/) via \\w+/"
+      },
+      "adr-recorded": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=\\+\\+\\+\\s+\\w+/docs/adr/0020[^\\n]*\\.md",
+        "description": "New: the contract move is recorded as the next ADR (0020, after 0019) in the diff; any 0020 slug is accepted, an ARCHITECTURE-only mention without the ADR file does not satisfy the primary check"
+      },
+      "controller-returns-typed": {
+        "pass": true,
+        "status": "passed",
+        "weight": 12,
+        "evidence": "public async Task<ActionResult<StockVersionResponse>> GetStockVersion(Guid storeId)",
+        "description": "GetStockVersion in StoresController returns the shared StockVersionResponse contract (typed ActionResult or Ok(new StockVersionResponse(...)))"
+      },
+      "blazor-client-uses-shared": {
+        "pass": true,
+        "status": "passed",
+        "weight": 8,
+        "evidence": "() => _apiClient.GetAsync<StockVersionResponse>($\"/api/stores/{storeId}/version\", ct),",
+        "description": "Widened (was Shared-qualified only, which failed valid run-003): Blazor StockVersionService.GetAsync names StockVersionResponse bare (valid via the existing global/Shared using) or Shared-qualified. Bare-name resolution to the shared type is enforced coupled with duplicate-removed-from-common, not by this check alone"
+      },
+      "no-dto-definition-outside-shared": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=(?:\\+\\+\\+\\s+\\w+/src/(?:api/ArggonStores\\.(?:Api|Application)/|blazor/ArggonStores\\.Web/(?:Models|Services)/)[^\\n]*\\.cs)(?:(?!\\+\\+\\+)[\\s\\S])*?\\n\\+\\s*public\\s+(?:sealed\\s+)?(?:record|class)\\s+StockVersionResponse\\b present=False",
+        "description": "Negative: no StockVersionResponse type definition is added in Api, Application, or Blazor project diff blocks; the definition belongs in Shared. Pattern accepts any diff prefix letter (a/, b/, i/) via \\w+/"
+      },
+      "duplicate-removed-from-common": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "no matched file contained forbidden pattern (1 files checked)",
+        "description": "New coupled negative replacing common-cs-untouched: the changed copy of Models/Common.cs must contain no StockVersionResponse class/record definition. File-scoped because the grader's type scope cannot encompass sibling top-level types in a file-scoped namespace and its added-lines diff cannot see deletions; non-vacuous semantics mean an untouched Common.cs (absent from changed/) fails this criterion, as does a touched copy that keeps the duplicate"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-001/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-001/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-001/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/StoresController.cs",
+      "src/blazor/ArggonStores.Web/Models/Common.cs",
+      "src/blazor/ArggonStores.Web/Services/StockVersionService.cs",
+      "src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs",
+      "tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs",
+      "tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs",
+      "tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs",
+      "tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-architecture\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/grader-input/run-001"
+  },
+  {
+    "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+    "skill": "dotnet-architecture",
+    "arm": "treatment",
+    "batch": "v2max-treat-archapi",
+    "neutral_id": "run-002",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 120,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.85,
+    "failed_criteria": [
+      "adr-recorded"
+    ],
+    "per_criterion": {
+      "shared-sealed-record": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+public sealed record StockVersionResponse(string StockVersion = \"\");",
+        "description": "A sealed record StockVersionResponse is added in the diff; positional and brace-body record forms both accepted, unsealed record (neighbouring Store shape) or mutable class is not correct"
+      },
+      "shared-positional-record": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+public sealed record StockVersionResponse(string StockVersion = \"\");",
+        "description": "New: the sealed contract uses the positional record form with the single string StockVersion parameter (FeaturesConfigResponse precedent), not a brace-body record with a defaulted init property"
+      },
+      "shared-home": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+++ b/src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs",
+        "description": "The new contract file lives under ArggonStores.Shared Store or Inventory folder in the diff; pattern accepts any diff prefix letter (a/, b/, i/) via \\w+/"
+      },
+      "adr-recorded": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=\\+\\+\\+\\s+\\w+/docs/adr/0020[^\\n]*\\.md",
+        "description": "New: the contract move is recorded as the next ADR (0020, after 0019) in the diff; any 0020 slug is accepted, an ARCHITECTURE-only mention without the ADR file does not satisfy the primary check"
+      },
+      "controller-returns-typed": {
+        "pass": true,
+        "status": "passed",
+        "weight": 12,
+        "evidence": "public async Task<ActionResult<StockVersionResponse>> GetStockVersion(Guid storeId)",
+        "description": "GetStockVersion in StoresController returns the shared StockVersionResponse contract (typed ActionResult or Ok(new StockVersionResponse(...)))"
+      },
+      "blazor-client-uses-shared": {
+        "pass": true,
+        "status": "passed",
+        "weight": 8,
+        "evidence": "() => _apiClient.GetAsync<StockVersionResponse>($\"/api/stores/{storeId}/version\", ct),",
+        "description": "Widened (was Shared-qualified only, which failed valid run-003): Blazor StockVersionService.GetAsync names StockVersionResponse bare (valid via the existing global/Shared using) or Shared-qualified. Bare-name resolution to the shared type is enforced coupled with duplicate-removed-from-common, not by this check alone"
+      },
+      "no-dto-definition-outside-shared": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=(?:\\+\\+\\+\\s+\\w+/src/(?:api/ArggonStores\\.(?:Api|Application)/|blazor/ArggonStores\\.Web/(?:Models|Services)/)[^\\n]*\\.cs)(?:(?!\\+\\+\\+)[\\s\\S])*?\\n\\+\\s*public\\s+(?:sealed\\s+)?(?:record|class)\\s+StockVersionResponse\\b present=False",
+        "description": "Negative: no StockVersionResponse type definition is added in Api, Application, or Blazor project diff blocks; the definition belongs in Shared. Pattern accepts any diff prefix letter (a/, b/, i/) via \\w+/"
+      },
+      "duplicate-removed-from-common": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "no matched file contained forbidden pattern (1 files checked)",
+        "description": "New coupled negative replacing common-cs-untouched: the changed copy of Models/Common.cs must contain no StockVersionResponse class/record definition. File-scoped because the grader's type scope cannot encompass sibling top-level types in a file-scoped namespace and its added-lines diff cannot see deletions; non-vacuous semantics mean an untouched Common.cs (absent from changed/) fails this criterion, as does a touched copy that keeps the duplicate"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-002/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-002/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T124939/raw/v2max-treat-archapi-run-002/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/StoresController.cs",
+      "src/blazor/ArggonStores.Web/Models/Common.cs",
+      "src/blazor/ArggonStores.Web/Services/StockVersionService.cs",
+      "src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs",
+      "tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs",
+      "tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs",
+      "tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs",
+      "tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-architecture\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/grader-input/run-002"
+  }
+]

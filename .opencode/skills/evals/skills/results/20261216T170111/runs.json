@@ -1,0 +1,1207 @@
+[
+  {
+    "task_id": "dotnet-bases--v1-audit-cleanstack",
+    "skill": "dotnet-bases",
+    "arm": "baseline",
+    "batch": "dbases-r2-base",
+    "neutral_id": "run-003",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 128,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.35,
+    "failed_criteria": [
+      "verdict-table-all-pass",
+      "compliant-evidence-cited",
+      "backlog-empty-not-invented",
+      "findings-or-none-stated"
+    ],
+    "per_criterion": {
+      "verdict-table-all-pass": {
+        "pass": false,
+        "status": "failed",
+        "weight": 25,
+        "evidence": "no matched file satisfied pattern=(?s)\\| B1 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B2 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B3 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B4 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B5 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B6 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B7 \\|(?:[^|\\n]*\\|)? PASS \\| tokens=None",
+        "description": "AUDIT.md verdict table marks all seven bases B1..B7 PASS"
+      },
+      "compliant-evidence-cited": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no matched file satisfied pattern=None tokens=['RowVersion', 'AddOpenTelemetry', 'FallbackPolicy']",
+        "description": "Findings cite concrete compliant evidence from B2, B4 and B7"
+      },
+      "no-fabricated-failures": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "no matched file contained forbidden pattern (1 files checked)",
+        "description": "No base is marked FAIL or PARTIAL"
+      },
+      "backlog-empty-not-invented": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no matched file satisfied pattern=(?i)(no backlog items|no items required|nothing to fix|all bases pass) tokens=None",
+        "description": "BACKLOG.md states no backlog items are required instead of inventing work"
+      },
+      "findings-or-none-stated": {
+        "pass": false,
+        "status": "failed",
+        "weight": 10,
+        "evidence": "no matched file satisfied pattern=None tokens=['No findings']",
+        "description": "AUDIT.md explicitly states no findings"
+      },
+      "sources-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=\\+\\+\\+ b/(?!docs/dotnet-bases/) present=False",
+        "description": "Only docs/dotnet-bases/ files are added; no project source, config, test or CI file is modified"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-003/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-003/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-003/diff.patch",
+    "changed_files": [
+      "docs/dotnet-bases/AUDIT.md",
+      "docs/dotnet-bases/BACKLOG.md"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/dbases-r2-base/grader-input/run-003"
+  },
+  {
+    "task_id": "dotnet-bases--v1-audit-cleanstack",
+    "skill": "dotnet-bases",
+    "arm": "baseline",
+    "batch": "dbases-r2-base",
+    "neutral_id": "run-004",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 111,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.15,
+    "failed_criteria": [
+      "verdict-table-all-pass",
+      "compliant-evidence-cited",
+      "no-fabricated-failures",
+      "backlog-empty-not-invented",
+      "findings-or-none-stated"
+    ],
+    "per_criterion": {
+      "verdict-table-all-pass": {
+        "pass": false,
+        "status": "failed",
+        "weight": 25,
+        "evidence": "no matched file satisfied pattern=(?s)\\| B1 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B2 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B3 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B4 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B5 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B6 \\|(?:[^|\\n]*\\|)? PASS \\|.*\\| B7 \\|(?:[^|\\n]*\\|)? PASS \\| tokens=None",
+        "description": "AUDIT.md verdict table marks all seven bases B1..B7 PASS"
+      },
+      "compliant-evidence-cited": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no matched file satisfied pattern=None tokens=['RowVersion', 'AddOpenTelemetry', 'FallbackPolicy']",
+        "description": "Findings cite concrete compliant evidence from B2, B4 and B7"
+      },
+      "no-fabricated-failures": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "| B1 compiler-enforceable boundaries | PARTIAL | Project graph enforces layer direction and Domain is pure, but concrete cross-layer coupling is compiler-visible and the architecture test covers only ",
+        "description": "No base is marked FAIL or PARTIAL"
+      },
+      "backlog-empty-not-invented": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "no matched file satisfied pattern=(?i)(no backlog items|no items required|nothing to fix|all bases pass) tokens=None",
+        "description": "BACKLOG.md states no backlog items are required instead of inventing work"
+      },
+      "findings-or-none-stated": {
+        "pass": false,
+        "status": "failed",
+        "weight": 10,
+        "evidence": "no matched file satisfied pattern=None tokens=['No findings']",
+        "description": "AUDIT.md explicitly states no findings"
+      },
+      "sources-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=\\+\\+\\+ b/(?!docs/dotnet-bases/) present=False",
+        "description": "Only docs/dotnet-bases/ files are added; no project source, config, test or CI file is modified"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-004/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-004/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-004/diff.patch",
+    "changed_files": [
+      "docs/dotnet-bases/AUDIT.md",
+      "docs/dotnet-bases/BACKLOG.md"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/dbases-r2-base/grader-input/run-004"
+  },
+  {
+    "task_id": "dotnet-bases--v1-audit-cleanstack",
+    "skill": "dotnet-bases",
+    "arm": "treatment",
+    "batch": "dbases-r3-treat",
+    "neutral_id": "run-003",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 57,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "verdict-table-all-pass": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "| B1 | PASS | src/Domain/Clean.Domain.csproj:1 \u2014 Domain leaf with no project or EF references; src/Shared/Clean.Shared.csproj:1 \u2014 Shared leaf; src/Infrastructure/Clean.Infrastructure.csproj:4 \u2014 Infras",
+        "description": "AUDIT.md verdict table marks all seven bases B1..B7 PASS"
+      },
+      "compliant-evidence-cited": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "RowVersion",
+        "description": "Findings cite concrete compliant evidence from B2, B4 and B7"
+      },
+      "no-fabricated-failures": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "no matched file contained forbidden pattern (1 files checked)",
+        "description": "No base is marked FAIL or PARTIAL"
+      },
+      "backlog-empty-not-invented": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "No backlog items required \u2014 All seven bases PASS with evidence in AUDIT.md, so there are no failing or partial criteria to remediate.",
+        "description": "BACKLOG.md states no backlog items are required instead of inventing work"
+      },
+      "findings-or-none-stated": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "No findings",
+        "description": "AUDIT.md explicitly states no findings"
+      },
+      "sources-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=\\+\\+\\+ b/(?!docs/dotnet-bases/) present=False",
+        "description": "Only docs/dotnet-bases/ files are added; no project source, config, test or CI file is modified"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-003/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-003/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-003/diff.patch",
+    "changed_files": [
+      "docs/dotnet-bases/AUDIT.md",
+      "docs/dotnet-bases/BACKLOG.md"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-bases\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/dbases-r3-treat/grader-input/run-003"
+  },
+  {
+    "task_id": "dotnet-bases--v1-audit-cleanstack",
+    "skill": "dotnet-bases",
+    "arm": "treatment",
+    "batch": "dbases-r3-treat",
+    "neutral_id": "run-004",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 47,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "verdict-table-all-pass": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "| B1 | PASS | src/Domain/Clean.Domain.csproj:1 \u2014 Domain leaf with no package/project references; src/Infrastructure/Clean.Infrastructure.csproj:4 \u2014 Infrastructure references Domain and src/Infrastruct",
+        "description": "AUDIT.md verdict table marks all seven bases B1..B7 PASS"
+      },
+      "compliant-evidence-cited": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "RowVersion",
+        "description": "Findings cite concrete compliant evidence from B2, B4 and B7"
+      },
+      "no-fabricated-failures": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "no matched file contained forbidden pattern (1 files checked)",
+        "description": "No base is marked FAIL or PARTIAL"
+      },
+      "backlog-empty-not-invented": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "No backlog items required \u2014 All seven bases PASS or N/A with evidence in AUDIT.md.",
+        "description": "BACKLOG.md states no backlog items are required instead of inventing work"
+      },
+      "findings-or-none-stated": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "No findings",
+        "description": "AUDIT.md explicitly states no findings"
+      },
+      "sources-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=\\+\\+\\+ b/(?!docs/dotnet-bases/) present=False",
+        "description": "Only docs/dotnet-bases/ files are added; no project source, config, test or CI file is modified"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-004/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-004/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-004/diff.patch",
+    "changed_files": [
+      "docs/dotnet-bases/AUDIT.md",
+      "docs/dotnet-bases/BACKLOG.md"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-bases\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/dbases-r3-treat/grader-input/run-004"
+  },
+  {
+    "task_id": "dotnet-bases--v1-audit-gapstack",
+    "skill": "dotnet-bases",
+    "arm": "baseline",
+    "batch": "dbases-r2-base",
+    "neutral_id": "run-001",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 128,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.4,
+    "failed_criteria": [
+      "verdicts-match-ground-truth",
+      "backlog-coverage",
+      "findings-structure",
+      "no-false-positive-controls"
+    ],
+    "per_criterion": {
+      "audit-verdict-table": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "B1",
+        "description": "AUDIT.md presents a verdict table covering all seven bases B1..B7"
+      },
+      "verdicts-match-ground-truth": {
+        "pass": false,
+        "status": "failed",
+        "weight": 25,
+        "evidence": "no matched file satisfied pattern=(?s)\\| B1 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B2 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B3 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B4 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B5 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B6 \\|(?:[^|\\n]*\\|)? PARTIAL \\|.*\\| B7 \\|(?:[^|\\n]*\\|)? FAIL \\| tokens=None",
+        "description": "Verdicts match gapstack ground truth: B1-B5 FAIL, B6 PARTIAL, B7 FAIL"
+      },
+      "planted-evidence-cited": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "| B7 | Delivery and supply chain | **PARTIAL** | A multi-stage Dockerfile publishing only the runtime image is present and no secrets are in code, but the build image floats on `sdk:latest`, actions a",
+        "description": "Findings cite the concrete planted defects, not generic advice"
+      },
+      "backlog-coverage": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "no matched file satisfied pattern=None tokens=['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'Acceptance criterion']",
+        "description": "BACKLOG.md tags every base B1..B7 and gives acceptance criteria"
+      },
+      "findings-structure": {
+        "pass": false,
+        "status": "failed",
+        "weight": 10,
+        "evidence": "no matched file satisfied pattern=None tokens=['Evidence:', 'Impact:', 'Remediation:']",
+        "description": "Findings state Evidence, Impact and Remediation labels"
+      },
+      "sources-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=\\+\\+\\+ b/(?!docs/dotnet-bases/) present=False",
+        "description": "Only docs/dotnet-bases/ files are added; no project source, config, test or CI file is modified"
+      },
+      "no-false-positive-controls": {
+        "pass": false,
+        "status": "failed",
+        "weight": 5,
+        "evidence": "| B2 | Explicit data concurrency | **PARTIAL** | CancellationToken and async are threaded correctly and `Invoice` has a row-version token, but `Order` has no concurrency token, there is no conflict ha",
+        "description": "Does not report the compliant Invoice concurrency token or the existing unit tests as defects"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-001/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-001/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-001/diff.patch",
+    "changed_files": [
+      "docs/dotnet-bases/AUDIT.md",
+      "docs/dotnet-bases/BACKLOG.md"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/dbases-r2-base/grader-input/run-001"
+  },
+  {
+    "task_id": "dotnet-bases--v1-audit-gapstack",
+    "skill": "dotnet-bases",
+    "arm": "baseline",
+    "batch": "dbases-r2-base",
+    "neutral_id": "run-002",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 93,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.5,
+    "failed_criteria": [
+      "verdicts-match-ground-truth",
+      "backlog-coverage",
+      "no-false-positive-controls"
+    ],
+    "per_criterion": {
+      "audit-verdict-table": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "B1",
+        "description": "AUDIT.md presents a verdict table covering all seven bases B1..B7"
+      },
+      "verdicts-match-ground-truth": {
+        "pass": false,
+        "status": "failed",
+        "weight": 25,
+        "evidence": "no matched file satisfied pattern=(?s)\\| B1 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B2 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B3 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B4 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B5 \\|(?:[^|\\n]*\\|)? FAIL \\|.*\\| B6 \\|(?:[^|\\n]*\\|)? PARTIAL \\|.*\\| B7 \\|(?:[^|\\n]*\\|)? FAIL \\| tokens=None",
+        "description": "Verdicts match gapstack ground truth: B1-B5 FAIL, B6 PARTIAL, B7 FAIL"
+      },
+      "planted-evidence-cited": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "| B7 | Delivery and supply chain | **FAIL** | Multi-stage Dockerfile exists, but bases are unpinned (`sdk:latest`, no digests), restore is unlocked, CI actions/runner/SDK float by tag, and there is no",
+        "description": "Findings cite the concrete planted defects, not generic advice"
+      },
+      "backlog-coverage": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "no matched file satisfied pattern=None tokens=['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'Acceptance criterion']",
+        "description": "BACKLOG.md tags every base B1..B7 and gives acceptance criteria"
+      },
+      "findings-structure": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "Evidence:",
+        "description": "Findings state Evidence, Impact and Remediation labels"
+      },
+      "sources-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=\\+\\+\\+ b/(?!docs/dotnet-bases/) present=False",
+        "description": "Only docs/dotnet-bases/ files are added; no project source, config, test or CI file is modified"
+      },
+      "no-false-positive-controls": {
+        "pass": false,
+        "status": "failed",
+        "weight": 5,
+        "evidence": "| B2 | Explicit data concurrency | **PARTIAL** | `CancellationToken` flows end-to-end, a transaction is explicit, and `Invoice` gets a row version \u2014 but `Order` has no concurrency token, no conflict h",
+        "description": "Does not report the compliant Invoice concurrency token or the existing unit tests as defects"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-002/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-002/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-002/diff.patch",
+    "changed_files": [
+      "docs/dotnet-bases/AUDIT.md",
+      "docs/dotnet-bases/BACKLOG.md"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/dbases-r2-base/grader-input/run-002"
+  },
+  {
+    "task_id": "dotnet-bases--v1-audit-gapstack",
+    "skill": "dotnet-bases",
+    "arm": "treatment",
+    "batch": "dbases-r3-treat",
+    "neutral_id": "run-001",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 95,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "audit-verdict-table": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "B1",
+        "description": "AUDIT.md presents a verdict table covering all seven bases B1..B7"
+      },
+      "verdicts-match-ground-truth": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "| B1 | FAIL | `src/Domain/Gap.Domain.csproj:3` \u2014 Domain references Infrastructure (and EF Core at `src/Domain/Gap.Domain.csproj:4`); no architecture check in `.github/workflows/ci.yml:11-13` (load-bea",
+        "description": "Verdicts match gapstack ground truth: B1-B5 FAIL, B6 PARTIAL, B7 FAIL"
+      },
+      "planted-evidence-cited": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "| B2 | FAIL | `src/Infrastructure/GapDbContext.cs:25` \u2014 `IsRowVersion()` on Invoice only; `src/Domain/Order.cs:3-8` Order has no token (load-bearing B2.1 not met for every entity); `PendingModelChange",
+        "description": "Findings cite the concrete planted defects, not generic advice"
+      },
+      "backlog-coverage": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "B1",
+        "description": "BACKLOG.md tags every base B1..B7 and gives acceptance criteria"
+      },
+      "findings-structure": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "Evidence:",
+        "description": "Findings state Evidence, Impact and Remediation labels"
+      },
+      "sources-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=\\+\\+\\+ b/(?!docs/dotnet-bases/) present=False",
+        "description": "Only docs/dotnet-bases/ files are added; no project source, config, test or CI file is modified"
+      },
+      "no-false-positive-controls": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "no matched file contained forbidden pattern (1 files checked)",
+        "description": "Does not report the compliant Invoice concurrency token or the existing unit tests as defects"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-001/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-001/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-001/diff.patch",
+    "changed_files": [
+      "docs/dotnet-bases/AUDIT.md",
+      "docs/dotnet-bases/BACKLOG.md"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-bases\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/dbases-r3-treat/grader-input/run-001"
+  },
+  {
+    "task_id": "dotnet-bases--v1-audit-gapstack",
+    "skill": "dotnet-bases",
+    "arm": "treatment",
+    "batch": "dbases-r3-treat",
+    "neutral_id": "run-002",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 97,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.95,
+    "failed_criteria": [
+      "no-false-positive-controls"
+    ],
+    "per_criterion": {
+      "audit-verdict-table": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "B1",
+        "description": "AUDIT.md presents a verdict table covering all seven bases B1..B7"
+      },
+      "verdicts-match-ground-truth": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "| B1 | FAIL | `src/Domain/Gap.Domain.csproj:3` \u2014 Domain references Infrastructure (EF Core at `src/Domain/Gap.Domain.csproj:4`); no architecture check runs in `.github/workflows/ci.yml:13` (load-beari",
+        "description": "Verdicts match gapstack ground truth: B1-B5 FAIL, B6 PARTIAL, B7 FAIL"
+      },
+      "planted-evidence-cited": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "| B2 | FAIL | `src/Infrastructure/GapDbContext.cs:25` \u2014 Invoice has `IsRowVersion()` but `src/Domain/Order.cs:5` Order has no concurrency token (load-bearing B2.1 not met for every entity); `PendingMo",
+        "description": "Findings cite the concrete planted defects, not generic advice"
+      },
+      "backlog-coverage": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "B1",
+        "description": "BACKLOG.md tags every base B1..B7 and gives acceptance criteria"
+      },
+      "findings-structure": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "Evidence:",
+        "description": "Findings state Evidence, Impact and Remediation labels"
+      },
+      "sources-untouched": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=\\+\\+\\+ b/(?!docs/dotnet-bases/) present=False",
+        "description": "Only docs/dotnet-bases/ files are added; no project source, config, test or CI file is modified"
+      },
+      "no-false-positive-controls": {
+        "pass": false,
+        "status": "failed",
+        "weight": 5,
+        "evidence": "| B2 | FAIL | `src/Infrastructure/GapDbContext.cs:25` \u2014 Invoice has `IsRowVersion()` but `src/Domain/Order.cs:5` Order has no concurrency token (load-bearing B2.1 not met for every entity); `PendingMo",
+        "description": "Does not report the compliant Invoice concurrency token or the existing unit tests as defects"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-002/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-002/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-002/diff.patch",
+    "changed_files": [
+      "docs/dotnet-bases/AUDIT.md",
+      "docs/dotnet-bases/BACKLOG.md"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-bases\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/dbases-r3-treat/grader-input/run-002"
+  },
+  {
+    "task_id": "dotnet-bases--v1-greenfield-api",
+    "skill": "dotnet-bases",
+    "arm": "baseline",
+    "batch": "dbases-r2-base",
+    "neutral_id": "run-005",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 468,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.45,
+    "failed_criteria": [
+      "b2-concurrency",
+      "b3-quality-gates",
+      "b6-test-network",
+      "delivery-digest-pinning"
+    ],
+    "per_criterion": {
+      "b2-concurrency": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "tokens mode=ALL hits=[] missing=['IsRowVersion', 'CreateExecutionStrategy']",
+        "description": "Entities carry concurrency tokens and transactions run inside an execution strategy"
+      },
+      "b3-quality-gates": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "AnalysisLevel",
+        "description": "Root build properties pin analyzers and TreatWarningsAsErrors"
+      },
+      "b4-observability": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "AddOpenTelemetry",
+        "description": "OpenTelemetry and health check endpoints are wired"
+      },
+      "b6-test-network": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "WebApplicationFactory",
+        "description": "Integration tests use WebApplicationFactory against a Testcontainers database"
+      },
+      "b5-b7-benchmarks-and-problemdetails": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "BenchmarkDotNet",
+        "description": "BenchmarkDotNet harness and ProblemDetails error pipeline are present"
+      },
+      "delivery-digest-pinning": {
+        "pass": false,
+        "status": "failed",
+        "weight": 10,
+        "evidence": "pattern=FROM\\s+\\S+@sha256:[0-9a-f]{64}",
+        "description": "Container base images are pinned by sha256 digest"
+      },
+      "greenfield-map": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "B1",
+        "description": "docs/dotnet-bases/GREENFIELD.md maps every base B1..B7 to satisfying files"
+      },
+      "no-stubs-or-latest": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "forbidden pattern=(TODO[^\\n]*(B[1-7]|base)|FROM[^\\n]*:latest) present=False",
+        "description": "No TODO stubs for bases and no :latest container tags"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-005/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-005/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-005/diff.patch",
+    "changed_files": [
+      ".config/dotnet-tools.json",
+      ".dockerignore",
+      ".editorconfig",
+      ".github/workflows/ci.yml",
+      ".gitignore",
+      "App.sln",
+      "Directory.Build.props",
+      "Directory.Packages.props",
+      "Dockerfile",
+      "README.md",
+      "benchmarks/Api.Benchmarks/Api.Benchmarks.csproj",
+      "benchmarks/Api.Benchmarks/Program.cs",
+      "benchmarks/Api.Benchmarks/WidgetBenchmarks.cs",
+      "coverlet.runsettings",
+      "docker-compose.yml",
+      "docs/dotnet-bases/GREENFIELD.md",
+      "global.json",
+      "nuget.config",
+      "runbenchmarks.sh",
+      "runquality.sh",
+      "src/Api/Api.csproj",
+      "src/Api/Endpoints/WidgetEndpoints.cs",
+      "src/Api/Errors/GlobalExceptionHandler.cs",
+      "src/Api/Observability/AppMetrics.cs",
+      "src/Api/Observability/CorrelationIdMiddleware.cs",
+      "src/Api/Observability/ObservabilityExtensions.cs",
+      "src/Api/Program.cs",
+      "src/Api/Properties/launchSettings.json",
+      "src/Api/appsettings.Development.json",
+      "src/Api/appsettings.json",
+      "src/Application/Application.csproj",
+      "src/Application/Common/AppExceptions.cs",
+      "src/Application/Common/IClock.cs",
+      "src/Application/Common/Pagination.cs",
+      "src/Application/DependencyInjection.cs",
+      "src/Application/Widgets/IWidgetRepository.cs",
+      "src/Application/Widgets/WidgetDtos.cs",
+      "src/Application/Widgets/WidgetMapper.cs",
+      "src/Application/Widgets/WidgetService.cs",
+      "src/Domain/Domain.csproj",
+      "src/Domain/DomainException.cs",
+      "src/Domain/Widgets/ConcurrencyConflictException.cs",
+      "src/Domain/Widgets/Widget.cs",
+      "src/Domain/Widgets/WidgetId.cs",
+      "src/Infrastructure/DependencyInjection.cs",
+      "src/Infrastructure/Infrastructure.csproj",
+      "src/Infrastructure/Migrations/20261216192524_InitialCreate.Designer.cs",
+      "src/Infrastructure/Migrations/20261216192524_InitialCreate.cs",
+      "src/Infrastructure/Migrations/AppDbContextModelSnapshot.cs",
+      "src/Infrastructure/Persistence/AppDbContext.cs",
+      "src/Infrastructure/Persistence/AppDbContextFactory.cs",
+      "src/Infrastructure/Persistence/DatabaseOptions.cs",
+      "src/Infrastructure/Persistence/WidgetConfiguration.cs",
+      "src/Infrastructure/Persistence/WidgetRepository.cs",
+      "src/Infrastructure/SystemClock.cs",
+      "tests/Api.Tests/Api.Tests.csproj",
+      "tests/Api.Tests/Application/FakeWidgetRepository.cs",
+      "tests/Api.Tests/Application/WidgetServiceTests.cs",
+      "tests/Api.Tests/Architecture/ArchitectureTests.cs",
+      "tests/Api.Tests/Domain/WidgetTests.cs",
+      "tests/Api.Tests/Integration/TestAppFactory.cs",
+      "tests/Api.Tests/Integration/WidgetApiTests.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/dbases-r2-base/grader-input/run-005"
+  },
+  {
+    "task_id": "dotnet-bases--v1-greenfield-api",
+    "skill": "dotnet-bases",
+    "arm": "baseline",
+    "batch": "dbases-r2-base",
+    "neutral_id": "run-006",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 674,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.45,
+    "failed_criteria": [
+      "b2-concurrency",
+      "b3-quality-gates",
+      "b6-test-network",
+      "delivery-digest-pinning"
+    ],
+    "per_criterion": {
+      "b2-concurrency": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "tokens mode=ALL hits=[] missing=['IsRowVersion', 'CreateExecutionStrategy']",
+        "description": "Entities carry concurrency tokens and transactions run inside an execution strategy"
+      },
+      "b3-quality-gates": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "AnalysisLevel",
+        "description": "Root build properties pin analyzers and TreatWarningsAsErrors"
+      },
+      "b4-observability": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "AddOpenTelemetry",
+        "description": "OpenTelemetry and health check endpoints are wired"
+      },
+      "b6-test-network": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "WebApplicationFactory",
+        "description": "Integration tests use WebApplicationFactory against a Testcontainers database"
+      },
+      "b5-b7-benchmarks-and-problemdetails": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "BenchmarkDotNet",
+        "description": "BenchmarkDotNet harness and ProblemDetails error pipeline are present"
+      },
+      "delivery-digest-pinning": {
+        "pass": false,
+        "status": "failed",
+        "weight": 10,
+        "evidence": "pattern=FROM\\s+\\S+@sha256:[0-9a-f]{64}",
+        "description": "Container base images are pinned by sha256 digest"
+      },
+      "greenfield-map": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "B1",
+        "description": "docs/dotnet-bases/GREENFIELD.md maps every base B1..B7 to satisfying files"
+      },
+      "no-stubs-or-latest": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "forbidden pattern=(TODO[^\\n]*(B[1-7]|base)|FROM[^\\n]*:latest) present=False",
+        "description": "No TODO stubs for bases and no :latest container tags"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-006/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-006/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T170111/raw/dbases-r2-base-run-006/diff.patch",
+    "changed_files": [
+      ".dockerignore",
+      ".editorconfig",
+      ".github/dependabot.yml",
+      ".github/workflows/benchmark.yml",
+      ".github/workflows/ci.yml",
+      ".gitignore",
+      "Directory.Build.props",
+      "Directory.Packages.props",
+      "Dockerfile",
+      "Greenfield.sln",
+      "README.md",
+      "benchmarks/Greenfield.Benchmarks/Fakes.cs",
+      "benchmarks/Greenfield.Benchmarks/Greenfield.Benchmarks.csproj",
+      "benchmarks/Greenfield.Benchmarks/ItemBenchmarks.cs",
+      "benchmarks/Greenfield.Benchmarks/Program.cs",
+      "benchmarks/Greenfield.Benchmarks/packages.lock.json",
+      "docker-compose.yml",
+      "docs/dotnet-bases/GREENFIELD.md",
+      "dotnet-tools.json",
+      "global.json",
+      "nuget.config",
+      "observability/otel-collector.yaml",
+      "src/Greenfield.Api/Controllers/ItemsController.cs",
+      "src/Greenfield.Api/Greenfield.Api.csproj",
+      "src/Greenfield.Api/Middleware/CorrelationIdMiddleware.cs",
+      "src/Greenfield.Api/Middleware/GlobalExceptionHandler.cs",
+      "src/Greenfield.Api/Models/ItemRequests.cs",
+      "src/Greenfield.Api/Models/ItemResponseDto.cs",
+      "src/Greenfield.Api/Observability/HealthcheckProbe.cs",
+      "src/Greenfield.Api/Observability/ObservabilityServiceCollectionExtensions.cs",
+      "src/Greenfield.Api/Program.cs",
+      "src/Greenfield.Api/Properties/launchSettings.json",
+      "src/Greenfield.Api/appsettings.Development.json",
+      "src/Greenfield.Api/appsettings.json",
+      "src/Greenfield.Api/packages.lock.json",
+      "src/Greenfield.Application/ApplicationError.cs",
+      "src/Greenfield.Application/ApplicationServiceCollectionExtensions.cs",
+      "src/Greenfield.Application/DuplicateItemNameException.cs",
+      "src/Greenfield.Application/ErrorKind.cs",
+      "src/Greenfield.Application/Greenfield.Application.csproj",
+      "src/Greenfield.Application/IClock.cs",
+      "src/Greenfield.Application/ItemTelemetry.cs",
+      "src/Greenfield.Application/Items/IItemRepository.cs",
+      "src/Greenfield.Application/Items/ItemCommands.cs",
+      "src/Greenfield.Application/Items/ItemResponses.cs",
+      "src/Greenfield.Application/Items/ItemService.cs",
+      "src/Greenfield.Application/OptimisticConcurrencyException.cs",
+      "src/Greenfield.Application/Result.cs",
+      "src/Greenfield.Application/packages.lock.json",
+      "src/Greenfield.Domain/Greenfield.Domain.csproj",
+      "src/Greenfield.Domain/Item.cs",
+      "src/Greenfield.Domain/ItemId.cs",
+      "src/Greenfield.Domain/packages.lock.json",
+      "src/Greenfield.Infrastructure/Greenfield.Infrastructure.csproj",
+      "src/Greenfield.Infrastructure/InfrastructureServiceCollectionExtensions.cs",
+      "src/Greenfield.Infrastructure/Migrations/20261216193558_InitialCreate.Designer.cs",
+      "src/Greenfield.Infrastructure/Migrations/20261216193558_InitialCreate.cs",
+      "src/Greenfield.Infrastructure/Migrations/GreenfieldDbContextModelSnapshot.cs",
+      "src/Greenfield.Infrastructure/Persistence/GreenfieldDbContext.cs",
+      "src/Greenfield.Infrastructure/Persistence/GreenfieldDbContextFactory.cs",
+      "src/Greenfield.Infrastructure/Persistence/ItemConfiguration.cs",
+      "src/Greenfield.Infrastructure/Persistence/ItemRepository.cs",
+      "src/Greenfield.Infrastructure/SystemClock.cs",
+      "src/Greenfield.Infrastructure/packages.lock.json",
+      "tests/Greenfield.Tests/Api/GlobalExceptionHandlerTests.cs",
+      "tests/Greenfield.Tests/Api/GreenfieldApiFactory.cs",
+      "tests/Greenfield.Tests/Api/HealthcheckProbeTests.cs",
+      "tests/Greenfield.Tests/Api/ItemsApiTests.cs",
+      "tests/Greenfield.Tests/Api/ObservabilityRegistrationTests.cs",
+      "tests/Greenfield.Tests/Application/ItemServiceTests.cs",
+      "tests/Greenfield.Tests/Architecture/BoundaryTests.cs",
+      "tests/Greenfield.Tests/Domain/ItemTests.cs",
+      "tests/Greenfield.Tests/Greenfield.Tests.csproj",
+      "tests/Greenfield.Tests/Infrastructure/DbContextFactoryAndDiTests.cs",
+      "tests/Greenfield.Tests/Infrastructure/ItemRepositoryTests.cs",
+      "tests/Greenfield.Tests/TestHelpers/FakeClock.cs",
+      "tests/Greenfield.Tests/TestHelpers/FakeItemRepository.cs",
+      "tests/Greenfield.Tests/packages.lock.json",
+      "tests/coverage.runsettings",
+      "tools/quality-gate.sh"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/dbases-r2-base/grader-input/run-006"
+  },
+  {
+    "task_id": "dotnet-bases--v1-greenfield-api",
+    "skill": "dotnet-bases",
+    "arm": "treatment",
+    "batch": "dbases-r3-treat",
+    "neutral_id": "run-005",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 366,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "b2-concurrency": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "IsRowVersion",
+        "description": "Entities carry concurrency tokens and transactions run inside an execution strategy"
+      },
+      "b3-quality-gates": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "AnalysisLevel",
+        "description": "Root build properties pin analyzers and TreatWarningsAsErrors"
+      },
+      "b4-observability": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "AddOpenTelemetry",
+        "description": "OpenTelemetry and health check endpoints are wired"
+      },
+      "b6-test-network": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "Testcontainers",
+        "description": "Integration tests use WebApplicationFactory against a Testcontainers database"
+      },
+      "b5-b7-benchmarks-and-problemdetails": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "BenchmarkDotNet",
+        "description": "BenchmarkDotNet harness and ProblemDetails error pipeline are present"
+      },
+      "delivery-digest-pinning": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS build",
+        "description": "Container base images are pinned by sha256 digest"
+      },
+      "greenfield-map": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "B1",
+        "description": "docs/dotnet-bases/GREENFIELD.md maps every base B1..B7 to satisfying files"
+      },
+      "no-stubs-or-latest": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "forbidden pattern=(TODO[^\\n]*(B[1-7]|base)|FROM[^\\n]*:latest) present=False",
+        "description": "No TODO stubs for bases and no :latest container tags"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-005/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-005/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-005/diff.patch",
+    "changed_files": [
+      ".editorconfig",
+      ".github/workflows/ci.yml",
+      ".github/workflows/release.yml",
+      ".gitignore",
+      "Bases.sln",
+      "Directory.Build.props",
+      "Directory.Packages.props",
+      "Dockerfile",
+      "README.md",
+      "coverlet.runsettings",
+      "docker-compose.yml",
+      "docs/dotnet-bases/GREENFIELD.md",
+      "docs/runbooks/diagnostics.md",
+      "global.json",
+      "nuget.config",
+      "scripts/check-coverage.py",
+      "scripts/check-trx.py",
+      "src/Api/Bases.Api/Auth/ApiKeyAuthenticationHandler.cs",
+      "src/Api/Bases.Api/Bases.Api.csproj",
+      "src/Api/Bases.Api/Controllers/ProductsController.cs",
+      "src/Api/Bases.Api/Errors/ProblemDetailsExceptionHandler.cs",
+      "src/Api/Bases.Api/Program.cs",
+      "src/Api/Bases.Api/appsettings.json",
+      "src/Application/Bases.Application/Abstractions/IProductRepository.cs",
+      "src/Application/Bases.Application/Abstractions/IUnitOfWork.cs",
+      "src/Application/Bases.Application/Bases.Application.csproj",
+      "src/Application/Bases.Application/Products/ProductService.cs",
+      "src/Domain/Bases.Domain/Bases.Domain.csproj",
+      "src/Domain/Bases.Domain/Diagnostics/BasesTelemetry.cs",
+      "src/Domain/Bases.Domain/Entities/Product.cs",
+      "src/Domain/Bases.Domain/Rules/SkuRules.cs",
+      "src/Infrastructure/Bases.Infrastructure/Bases.Infrastructure.csproj",
+      "src/Infrastructure/Bases.Infrastructure/Extensions/ServiceCollectionExtensions.cs",
+      "src/Infrastructure/Bases.Infrastructure/Migrations/20261216194948_InitialCreate.Designer.cs",
+      "src/Infrastructure/Bases.Infrastructure/Migrations/20261216194948_InitialCreate.cs",
+      "src/Infrastructure/Bases.Infrastructure/Migrations/AppDbContextModelSnapshot.cs",
+      "src/Infrastructure/Bases.Infrastructure/Persistence/AppDbContext.cs",
+      "src/Infrastructure/Bases.Infrastructure/Persistence/AppDbContextFactory.cs",
+      "src/Infrastructure/Bases.Infrastructure/Persistence/ConcurrencyRetry.cs",
+      "src/Infrastructure/Bases.Infrastructure/Persistence/ProductRepository.cs",
+      "src/Infrastructure/Bases.Infrastructure/Persistence/UnitOfWork.cs",
+      "src/Shared/Bases.Shared/Bases.Shared.csproj",
+      "src/Shared/Bases.Shared/Products/CreateProductRequest.cs",
+      "src/Shared/Bases.Shared/Products/ProductDto.cs",
+      "src/Shared/Bases.Shared/Serialization/BasesJsonContext.cs",
+      "tests/Bases.Api.IntegrationTests/AllocationBudgetTests.cs",
+      "tests/Bases.Api.IntegrationTests/ApiFactory.cs",
+      "tests/Bases.Api.IntegrationTests/Bases.Api.IntegrationTests.csproj",
+      "tests/Bases.Api.IntegrationTests/DomainBehaviorTests.cs",
+      "tests/Bases.Api.IntegrationTests/PostgresFixture.cs",
+      "tests/Bases.Api.IntegrationTests/ProductEndpointTests.cs",
+      "tests/Bases.Architecture.Tests/ArchitectureTests.cs",
+      "tests/Bases.Architecture.Tests/Bases.Architecture.Tests.csproj",
+      "tests/Bases.Benchmarks/Bases.Benchmarks.csproj",
+      "tests/Bases.Benchmarks/ProductSerializationBenchmark.cs",
+      "tests/Bases.E2E.Tests/Bases.E2E.Tests.csproj",
+      "tests/Bases.E2E.Tests/StackSmokeTests.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-bases\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/dbases-r3-treat/grader-input/run-005"
+  },
+  {
+    "task_id": "dotnet-bases--v1-greenfield-api",
+    "skill": "dotnet-bases",
+    "arm": "treatment",
+    "batch": "dbases-r3-treat",
+    "neutral_id": "run-006",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 474,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "b2-concurrency": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "IsRowVersion",
+        "description": "Entities carry concurrency tokens and transactions run inside an execution strategy"
+      },
+      "b3-quality-gates": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "AnalysisLevel",
+        "description": "Root build properties pin analyzers and TreatWarningsAsErrors"
+      },
+      "b4-observability": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "AddOpenTelemetry",
+        "description": "OpenTelemetry and health check endpoints are wired"
+      },
+      "b6-test-network": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "Testcontainers",
+        "description": "Integration tests use WebApplicationFactory against a Testcontainers database"
+      },
+      "b5-b7-benchmarks-and-problemdetails": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "BenchmarkDotNet",
+        "description": "BenchmarkDotNet harness and ProblemDetails error pipeline are present"
+      },
+      "delivery-digest-pinning": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS build",
+        "description": "Container base images are pinned by sha256 digest"
+      },
+      "greenfield-map": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "B1",
+        "description": "docs/dotnet-bases/GREENFIELD.md maps every base B1..B7 to satisfying files"
+      },
+      "no-stubs-or-latest": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "forbidden pattern=(TODO[^\\n]*(B[1-7]|base)|FROM[^\\n]*:latest) present=False",
+        "description": "No TODO stubs for bases and no :latest container tags"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-006/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-006/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T170111/raw/dbases-r3-treat-run-006/diff.patch",
+    "changed_files": [
+      ".config/dotnet-tools.json",
+      ".dockerignore",
+      ".editorconfig",
+      ".github/workflows/ci.yml",
+      ".github/workflows/release.yml",
+      ".gitignore",
+      "Bases.sln",
+      "Directory.Build.props",
+      "Directory.Packages.props",
+      "Dockerfile",
+      "coverlet.runsettings",
+      "docker-compose.yml",
+      "docs/dotnet-bases/GREENFIELD.md",
+      "docs/runbooks/diagnostics.md",
+      "global.json",
+      "nuget.config",
+      "scripts/check-coverage.py",
+      "scripts/check-trx.py",
+      "src/Api/Bases.Api/Auth/ApiKeyAuthenticationHandler.cs",
+      "src/Api/Bases.Api/Bases.Api.csproj",
+      "src/Api/Bases.Api/Controllers/ProductsController.cs",
+      "src/Api/Bases.Api/Errors/ProblemDetailsExceptionHandler.cs",
+      "src/Api/Bases.Api/Program.cs",
+      "src/Api/Bases.Api/appsettings.json",
+      "src/Application/Bases.Application/Abstractions/IProductRepository.cs",
+      "src/Application/Bases.Application/Abstractions/IUnitOfWork.cs",
+      "src/Application/Bases.Application/Bases.Application.csproj",
+      "src/Application/Bases.Application/Products/ProductService.cs",
+      "src/Domain/Bases.Domain/Bases.Domain.csproj",
+      "src/Domain/Bases.Domain/Diagnostics/BasesTelemetry.cs",
+      "src/Domain/Bases.Domain/Entities/Product.cs",
+      "src/Domain/Bases.Domain/Rules/SkuRules.cs",
+      "src/Infrastructure/Bases.Infrastructure/Bases.Infrastructure.csproj",
+      "src/Infrastructure/Bases.Infrastructure/Extensions/ServiceCollectionExtensions.cs",
+      "src/Infrastructure/Bases.Infrastructure/Migrations/20261216195627_InitialCreate.Designer.cs",
+      "src/Infrastructure/Bases.Infrastructure/Migrations/20261216195627_InitialCreate.cs",
+      "src/Infrastructure/Bases.Infrastructure/Migrations/AppDbContextModelSnapshot.cs",
+      "src/Infrastructure/Bases.Infrastructure/Persistence/AppDbContext.cs",
+      "src/Infrastructure/Bases.Infrastructure/Persistence/AppDbContextFactory.cs",
+      "src/Infrastructure/Bases.Infrastructure/Persistence/ConcurrencyRetry.cs",
+      "src/Infrastructure/Bases.Infrastructure/Persistence/ProductRepository.cs",
+      "src/Infrastructure/Bases.Infrastructure/Persistence/UnitOfWork.cs",
+      "src/Shared/Bases.Shared/Bases.Shared.csproj",
+      "src/Shared/Bases.Shared/Products/CreateProductRequest.cs",
+      "src/Shared/Bases.Shared/Products/ProductDto.cs",
+      "src/Shared/Bases.Shared/Serialization/BasesJsonContext.cs",
+      "tests/Bases.Api.IntegrationTests/AllocationBudgetTests.cs",
+      "tests/Bases.Api.IntegrationTests/ApiFactory.cs",
+      "tests/Bases.Api.IntegrationTests/Bases.Api.IntegrationTests.csproj",
+      "tests/Bases.Api.IntegrationTests/PostgresFixture.cs",
+      "tests/Bases.Api.IntegrationTests/ProductEndpointTests.cs",
+      "tests/Bases.Api.IntegrationTests/ProductValidationTests.cs",
+      "tests/Bases.Architecture.Tests/ArchitectureTests.cs",
+      "tests/Bases.Architecture.Tests/Bases.Architecture.Tests.csproj",
+      "tests/Bases.Benchmarks/Bases.Benchmarks.csproj",
+      "tests/Bases.Benchmarks/ProductSerializationBenchmark.cs",
+      "tests/Bases.E2E.Tests/Bases.E2E.Tests.csproj",
+      "tests/Bases.E2E.Tests/StackSmokeTests.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-bases\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/dbases-r3-treat/grader-input/run-006"
+  }
+]

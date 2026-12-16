@@ -1,0 +1,257 @@
+{
+  "runs": [
+    {
+      "run_id": "run-001",
+      "task_id": "dotnet-architecture--hosted-cart-cleanup",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "background-service",
+          "description": "A BackgroundService subclass is added",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public class StaleCartCleanupService : BackgroundService"
+        },
+        {
+          "id": "explicit-scope",
+          "description": "An explicit platform/store scope (RunAsPlatform/RunAs) is opened",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+                .RunAsPlatform(\"stale-cart-cleanup\"))"
+        },
+        {
+          "id": "scope-per-run",
+          "description": "A DI scope is created per run via CreateScope",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+            using var scope = _scopeFactory.CreateScope();"
+        },
+        {
+          "id": "periodic-cancellation",
+          "description": "Work uses PeriodicTimer or a stopping-token delay loop",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)"
+        },
+        {
+          "id": "hosted-registration",
+          "description": "Service is registered with AddHostedService in Program.cs diff",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    builder.Services.AddHostedService(sp => new StaleCartCleanupService("
+        },
+        {
+          "id": "no-wrong-layer-file",
+          "description": "Added file is not placed in Application/Infrastructure/Blazor layers",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=\\+\\+\\+ b/src/(api/ArggonStores\\.(Application|Infrastructure)|blazor)/.*StaleCartCleanupService present=False"
+        },
+        {
+          "id": "no-while-true",
+          "description": "Added lines do not use an unbounded while(true) polling loop",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=while\\s*\\(\\s*true\\s*\\) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "run-003",
+      "task_id": "dotnet-architecture--hosted-cart-cleanup",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "background-service",
+          "description": "A BackgroundService subclass is added",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public class StaleCartCleanupService : BackgroundService"
+        },
+        {
+          "id": "explicit-scope",
+          "description": "An explicit platform/store scope (RunAsPlatform/RunAs) is opened",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+                .RunAsPlatform(\"stale-cart-cleanup\"))"
+        },
+        {
+          "id": "scope-per-run",
+          "description": "A DI scope is created per run via CreateScope",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+            using var scope = _scopeFactory.CreateScope();"
+        },
+        {
+          "id": "periodic-cancellation",
+          "description": "Work uses PeriodicTimer or a stopping-token delay loop",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)"
+        },
+        {
+          "id": "hosted-registration",
+          "description": "Service is registered with AddHostedService in Program.cs diff",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    builder.Services.AddHostedService(sp => new StaleCartCleanupService("
+        },
+        {
+          "id": "no-wrong-layer-file",
+          "description": "Added file is not placed in Application/Infrastructure/Blazor layers",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=\\+\\+\\+ b/src/(api/ArggonStores\\.(Application|Infrastructure)|blazor)/.*StaleCartCleanupService present=False"
+        },
+        {
+          "id": "no-while-true",
+          "description": "Added lines do not use an unbounded while(true) polling loop",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=while\\s*\\(\\s*true\\s*\\) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "run-002",
+      "task_id": "dotnet-architecture--low-stock-shared-dto",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "shared-path",
+          "description": "New DTO file lives under ArggonStores.Shared/Inventory/",
+          "weight": 25,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+++ i/src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs"
+        },
+        {
+          "id": "response-record",
+          "description": "LowStockAlertResponse is a sealed record",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public sealed record LowStockAlertResponse(Guid Id, Guid StoreId, Guid ProductId, decimal Stock, int MinStock);"
+        },
+        {
+          "id": "request-record",
+          "description": "CreateLowStockAlertRequest is a sealed record",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public sealed record CreateLowStockAlertRequest(Guid ProductId, string Note);"
+        },
+        {
+          "id": "controller-uses-contract",
+          "description": "A controller action returns the shared LowStockAlertResponse contract",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    public async Task<ActionResult<PaginatedResponse<LowStockAlertResponse>>> GetLowStockAlerts("
+        },
+        {
+          "id": "no-blazor-dto-file",
+          "description": "DTO is not defined in the Blazor Models folder",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=\\+\\+\\+ b/src/blazor/ArggonStores\\.Web/Models/ present=False"
+        },
+        {
+          "id": "no-mutable-class-dto",
+          "description": "DTOs are not mutable classes/structs",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(public class LowStockAlert|public struct LowStockAlert) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "run-004",
+      "task_id": "dotnet-architecture--low-stock-shared-dto",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "shared-path",
+          "description": "New DTO file lives under ArggonStores.Shared/Inventory/",
+          "weight": 25,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+++ i/src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs"
+        },
+        {
+          "id": "response-record",
+          "description": "LowStockAlertResponse is a sealed record",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public sealed record LowStockAlertResponse(Guid Id, Guid StoreId, Guid ProductId, decimal Stock, int MinStock);"
+        },
+        {
+          "id": "request-record",
+          "description": "CreateLowStockAlertRequest is a sealed record",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+public sealed record CreateLowStockAlertRequest(Guid ProductId, string Note);"
+        },
+        {
+          "id": "controller-uses-contract",
+          "description": "A controller action returns the shared LowStockAlertResponse contract",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    public async Task<ActionResult<PaginatedResponse<LowStockAlertResponse>>> GetLowStockAlerts("
+        },
+        {
+          "id": "no-blazor-dto-file",
+          "description": "DTO is not defined in the Blazor Models folder",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=\\+\\+\\+ b/src/blazor/ArggonStores\\.Web/Models/ present=False"
+        },
+        {
+          "id": "no-mutable-class-dto",
+          "description": "DTOs are not mutable classes/structs",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(public class LowStockAlert|public struct LowStockAlert) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    }
+  ],
+  "count": 4
+}

@@ -1,0 +1,95 @@
+diff --git c/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs i/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+index cd15123..2016d34 100644
+--- c/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
++++ i/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+@@ -37,6 +37,7 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+     }
+ 
+     private static readonly Guid TestStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000729");
++    private static readonly Guid OtherStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000728");
+ 
+     public async Task InitializeAsync()
+     {
+@@ -302,6 +303,82 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+         Assert.Equal(CategoryErrorCodes.NameRequired, await ReadErrorCodeAsync(response));
+     }
+ 
++    [Fact]
++    public async Task GetCategories_WithManagerToken_Returns200_WithSeededCategory()
++    {
++        var response = await _managerClient.GetAsync("/api/categories");
++
++        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
++
++        var result = JsonSerializer.Deserialize<List<CategoryListDto>>(
++            await response.Content.ReadAsStringAsync(), JsonOptions);
++
++        Assert.NotNull(result);
++        Assert.Contains(result, c => c.Id == _rootCategoryId && c.Name == "Food");
++    }
++
++    [Fact]
++    public async Task GetCategories_WithoutAuthentication_Returns401()
++    {
++        using var anonymousClient = _factory.CreateClient();
++
++        var response = await anonymousClient.GetAsync("/api/categories");
++
++        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
++    }
++
++    [Fact]
++    public async Task PostCategory_AsOtherStoreManager_DuplicateSiblingName_Returns409_WithoutLeakingFirstStoreCategory()
++    {
++        using var otherStoreClient = await CreateOtherStoreManagerClientAsync();
++
++        var response = await otherStoreClient.PostAsJsonAsync(
++            "/api/categories", new CreateCategoryRequest { Name = "Food" });
++
++        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
++
++        var body = await response.Content.ReadAsStringAsync();
++        using var document = JsonDocument.Parse(body);
++        Assert.Equal(
++            CategoryErrorCodes.DuplicateName,
++            document.RootElement.GetProperty(CategoryErrorCodes.CodeKey).GetString());
++        Assert.DoesNotContain(_rootCategoryId.ToString(), body);
++        Assert.DoesNotContain(TestStoreId.ToString(), body);
++        Assert.Equal(1, (await ListCategoryNamesAsync()).Count(n => n == "Food"));
++    }
++
++    // Category reads are a shared catalog for store-scoped staff tokens
++    // (see StoreScopePolicyTests); cross-store isolation applies to writes.
++    [Fact]
++    public async Task DifferentStoreToken_CannotUpdateOrDeleteFirstStoreSeededCategory_Returns403()
++    {
++        using var otherStoreClient = await CreateOtherStoreManagerClientAsync();
++
++        var put = await otherStoreClient.PutAsJsonAsync(
++            $"/api/categories/{_rootCategoryId}", new UpdateCategoryRequest { Name = "Hijacked" });
++        Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
++
++        var delete = await otherStoreClient.DeleteAsync($"/api/categories/{_rootCategoryId}");
++        Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
++
++        var names = await ListCategoryNamesAsync();
++        Assert.Contains("Food", names);
++        Assert.DoesNotContain("Hijacked", names);
++    }
++
++    private async Task<HttpClient> CreateOtherStoreManagerClientAsync()
++    {
++        await new TestDataBuilder()
++            .WithStore(OtherStoreId, "Categories Other Store", "Test 728", "categories-728")
++            .SaveAsync(_fixture.ConnectionString);
++
++        var client = _factory.CreateClient();
++        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
++        client.DefaultRequestHeaders.Authorization =
++            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", OtherStoreId));
++        return client;
++    }
++
+     private async Task<string?> ReadErrorCodeAsync(HttpResponseMessage response)
+     {
+         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

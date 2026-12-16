@@ -1,0 +1,295 @@
+[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor 
+> build · muse-ember-1.1
+[0m→ [0mSkill "blazor-wasm" 
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/wwwroot/index.html 
+[0m→ [0mRead src/blazor/ArggonStores.Web/package.json 
+[0m✱ [0mGrep "aspect-|line-clamp|text-pretty|text-wrap" [90min src/blazor · 7 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGlob "**/*ProductCard*" [90m4 matches[0m
+[0m✱ [0mGrep "ProductCard|storefront-product-media|line-clamp-3" [90m39 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Components/ProductCardTest.cs 
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor.cs 
+> build · muse-ember-1.1
+[0m$ [0mls src/blazor/ArggonStores.Web/ | head -n 100; ls src/blazor/ArggonStores.Web/node_modules 2>/dev/null | head; git status --short
+App.razor
+ArggonStores.Web.csproj
+Components
+docker
+Dockerfile
+Formatting.cs
+GlobalUsings.cs
+Helpers
+IconFont
+_Imports.razor
+KeyActivation.cs
+Layouts
+Models
+package.json
+package-lock.json
+Pages
+Program.cs
+Properties
+Serialization
+Services
+Styles
+wwwroot
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/ProductCard.razor
+Index: src/blazor/ArggonStores.Web/Components/ProductCard.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -34,9 +34,9 @@
+         ? "h-full p-5 sm:p-8 border-none"
+         : "h-full p-5 sm:p-8 border-none transition-transform duration-200 hover:-translate-y-1";
+ 
+     private RenderFragment ProductDetails => @<div>
+-        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
++        <div class="mb-4 aspect-[16/9] aspect-video w-full overflow-hidden rounded-2xl bg-surface-container"
+              data-testid="storefront-product-media-@Product.Id">
+             @if (PrimaryImage is not null)
+             {
+                 <img src="@PrimaryImage.Url"
+
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/ProductCard.razor
+Index: src/blazor/ArggonStores.Web/Components/ProductCard.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -52,9 +52,9 @@
+                     @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
+                 </div>
+             }
+         </div>
+-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
++        <h2 class="text-lg font-semibold font-headline text-on-surface text-pretty">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+             <p class="text-sm text-on-surface-variant">@Product.Description</p>
+         }
+
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/ProductCard.razor
+Index: src/blazor/ArggonStores.Web/Components/ProductCard.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -55,9 +55,9 @@
+         </div>
+         <h2 class="text-lg font-semibold font-headline text-on-surface text-pretty">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+-            <p class="text-sm text-on-surface-variant">@Product.Description</p>
++            <p class="text-sm text-on-surface-variant line-clamp-3" title="@Product.Description">@Product.Description</p>
+         }
+         @if (Product.Perishable)
+         {
+             <p data-testid="storefront-perishable-@Product.Id"
+
+> build · muse-ember-1.1
+[0m$ [0mnpm --prefix src/blazor/ArggonStores.Web run build:css
+> arggonstores.web@1.0.0 build:css
+> npx @tailwindcss/cli -i ./Styles/app.css -o ./wwwroot/css/app.css --minify --content './**/*.razor' --content './**/*.html'
+
+npm warn exec The following package was not found and will be installed: @tailwindcss/cli@4.3.5
+≈ tailwindcss v4.3.5
+
+[31mError:[39m
+[2m┌[22m
+[2m│[22m Error: Can't resolve 'tailwindcss' in '/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/src/blazor/ArggonStores.Web/Styles'
+[2m└[22m
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+> build · muse-ember-1.1
+[0m$ [0mnpm --prefix src/blazor/ArggonStores.Web install --ignore-scripts && npm --prefix src/blazor/ArggonStores.Web run build:css
+added 28 packages, and audited 35 packages in 554ms
+
+7 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+
+> arggonstores.web@1.0.0 build:css
+> npx @tailwindcss/cli -i ./Styles/app.css -o ./wwwroot/css/app.css --minify --content './**/*.razor' --content './**/*.html'
+
+≈ tailwindcss v4.3.5
+
+Done in 127ms
+> build · muse-ember-1.1
+[0m✱ [0mGrep "text-pretty|line-clamp-3|aspect-video" [90min src/blazor/ArggonStores.Web/wwwroot/css/app.css · 1 match[0m
+[0m$ [0mgit status --short; git diff --stat
+M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+ M src/blazor/ArggonStores.Web/wwwroot/css/app.css
+warning: in the working copy of 'src/blazor/ArggonStores.Web/wwwroot/css/app.css', LF will be replaced by CRLF the next time Git touches it
+ src/blazor/ArggonStores.Web/Components/ProductCard.razor | 6 +++---
+ src/blazor/ArggonStores.Web/wwwroot/css/app.css          | 2 +-
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+> build · muse-ember-1.1
+[0m$ [0mpython3 -c "
+import pathlib
+css=pathlib.Path('src/blazor/ArggonStores.Web/wwwroot/css/app.css').read_text()
+for t in ['.line-clamp-3{', '.text-pretty{', '.aspect-video{', r'.aspect-\[16\/9\]{', r'.aspect-\[4\/3\]']:
+    print(t, t in css)
+import re
+for pat in [r'\.line-clamp-3\{[^}]*\}', r'\.text-pretty\{[^}]*\}', r'\.aspect-video\{[^}]*\}', r'\.aspect-\\\[16\\/9\\\]\\\{[^}]*\}']:
+    m=re.search(pat, css)
+    print(m.group(0) if m else pat+' NOTFOUND')
+"
+git diff -- src/blazor/ArggonStores.Web/Components/ProductCard.razor
+.line-clamp-3{ True
+.text-pretty{ True
+.aspect-video{ True
+.aspect-\[16\/9\]{ True
+.aspect-\[4\/3\] False
+.line-clamp-3{-webkit-line-clamp:3;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden}
+.text-pretty{text-wrap:pretty}
+.aspect-video{aspect-ratio:var(--aspect-video)}
+\.aspect-\\[16\/9\\]\\{[^}]*\} NOTFOUND
+diff --git a/src/blazor/ArggonStores.Web/Components/ProductCard.razor b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+index 79ea9b0..d81b5ea 100644
+--- a/src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -35,7 +35,7 @@
+         : "h-full p-5 sm:p-8 border-none transition-transform duration-200 hover:-translate-y-1";
+ 
+     private RenderFragment ProductDetails => @<div>
+-        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
++        <div class="mb-4 aspect-[16/9] aspect-video w-full overflow-hidden rounded-2xl bg-surface-container"
+              data-testid="storefront-product-media-@Product.Id">
+             @if (PrimaryImage is not null)
+             {
+@@ -53,10 +53,10 @@
+                 </div>
+             }
+         </div>
+-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
++        <h2 class="text-lg font-semibold font-headline text-on-surface text-pretty">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+-            <p class="text-sm text-on-surface-variant">@Product.Description</p>
++            <p class="text-sm text-on-surface-variant line-clamp-3" title="@Product.Description">@Product.Description</p>
+         }
+         @if (Product.Perishable)
+         {
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/wwwroot/index.html
+Index: src/blazor/ArggonStores.Web/wwwroot/index.html
+===================================================================
+--- src/blazor/ArggonStores.Web/wwwroot/index.html
++++ src/blazor/ArggonStores.Web/wwwroot/index.html
+@@ -28,9 +28,9 @@
+     <script src="js/canonical-host.js"></script>
+     <link rel="preload" href="fonts/material-symbols-outlined.woff2?v=adced8e0" as="font" type="font/woff2" crossorigin />
+     <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+     <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
+-    <link rel="stylesheet" href="css/app.css?v=20261016b" />
++    <link rel="stylesheet" href="css/app.css?v=20261016c" />
+     <script src="js/iconFont.js?v=20261016b" defer></script>
+     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20260607" />
+     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+     <link rel="manifest" href="manifest.json" />
+
+> build · muse-ember-1.1
+[0m$ [0mdotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --filter ProductCard --nologo 2>&1 | tail -n 80
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(196,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(209,21): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(218,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(235,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerCrossTabRefreshRaceTests.cs(210,34): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Services/ProactiveTokenRefresherTest.cs(77,51): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(164,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(182,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(208,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(232,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(251,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontSubdomainChangeTest.cs(154,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(271,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(288,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(285,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(320,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(349,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontOrderTokenSweepTest.cs(126,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(376,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontOrderTokenSweepTest.cs(151,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontOrderTokenSweepTest.cs(171,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(424,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(487,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(518,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(653,24): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(551,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(570,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(726,53): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(728,23): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(754,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(756,68): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(773,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(775,53): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(621,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(792,22): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(653,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(816,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(820,13): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(682,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StoreDetailsPageTest.cs(327,25): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StoreDetailsPageTest.cs(332,23): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Services/StorefrontCartStateTest.cs(1734,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Services/StorefrontCartStateTest.cs(1734,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/CheckoutPageTest.cs(480,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/CheckoutPageTest.cs(501,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/CheckoutPageTest.cs(521,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/CheckoutPageTest.cs(543,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/CheckoutPageTest.cs(544,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductSearchTest.cs(433,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductSearchTest.cs(470,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(711,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(348,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Common/FakeReceptorBillingClient.cs(130,26): warning CS0067: The event 'FakeAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(710,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(347,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+  ArggonStores.Web.Tests -> /tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.79]     ArggonStores.Web.Tests.Components.ProductCardTest.WithHighPriority_RendersPrimaryImageEagerWithHighFetchPriority [FAIL]
+[xUnit.net 00:00:00.79]     ArggonStores.Web.Tests.Components.ProductCardTest.WithImages_RendersPrimaryImage_InAFullWidthMediaArea [FAIL]
+  Failed ArggonStores.Web.Tests.Components.ProductCardTest.WithHighPriority_RendersPrimaryImageEagerWithHighFetchPriority [4 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "mb-4 aspect-[16/9] aspect-video w-full ov"···
+Not found: "aspect-[4/3]"
+  Stack Trace:
+     at ArggonStores.Web.Tests.Components.ProductCardTest.WithHighPriority_RendersPrimaryImageEagerWithHighFetchPriority() in /tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductCardTest.cs:line 263
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed ArggonStores.Web.Tests.Components.ProductCardTest.WithImages_RendersPrimaryImage_InAFullWidthMediaArea [1 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "mb-4 aspect-[16/9] aspect-video w-full ov"···
+Not found: "aspect-[4/3]"
+  Stack Trace:
+     at ArggonStores.Web.Tests.Components.ProductCardTest.WithImages_RendersPrimaryImage_InAFullWidthMediaArea() in /tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductCardTest.cs:line 235
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Failed!  - Failed:     2, Passed:    23, Skipped:     0, Total:    25, Duration: 373 ms - ArggonStores.Web.Tests.dll (net11.0)
+> build · muse-ember-1.1
+[0m$ [0mgit status --short; git diff --stat
+M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+ M src/blazor/ArggonStores.Web/wwwroot/css/app.css
+ M src/blazor/ArggonStores.Web/wwwroot/index.html
+warning: in the working copy of 'src/blazor/ArggonStores.Web/wwwroot/css/app.css', LF will be replaced by CRLF the next time Git touches it
+ src/blazor/ArggonStores.Web/Components/ProductCard.razor | 6 +++---
+ src/blazor/ArggonStores.Web/wwwroot/css/app.css          | 2 +-
+ src/blazor/ArggonStores.Web/wwwroot/index.html           | 2 +-
+ 3 files changed, 5 insertions(+), 5 deletions(-)
+> build · muse-ember-1.1
+[0m$ [0mrm -rf src/blazor/ArggonStores.Web/node_modules && git status --short
+M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+ M src/blazor/ArggonStores.Web/wwwroot/css/app.css
+ M src/blazor/ArggonStores.Web/wwwroot/index.html
+> build · muse-ember-1.1

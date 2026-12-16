@@ -1,0 +1,581 @@
+[0m
+> build · muse-ember-1.1
+[0m✗ [0mSkill "dotnet-bases" failed
+[91m[1mError: [0mUnable to load skill dotnet-bases
+> build · muse-ember-1.1
+[0m→ [0mRead . 
+> build · muse-ember-1.1
+[0m→ [0mRead README.md 
+[0m→ [0mRead Directory.Build.props 
+[0m→ [0mRead Dockerfile 
+[0m→ [0mRead .editorconfig 
+[0m✱ [0mGlob "**/*" [90m18 matches[0m
+[0m→ [0mRead Gap.sln 
+> build · muse-ember-1.1
+[0m✱ [0mGlob ".github/**/*" [90m1 match[0m
+[0m→ [0mRead src/Api/Gap.Api.csproj 
+[0m→ [0mRead src/Domain/Gap.Domain.csproj 
+[0m→ [0mRead src/Infrastructure/Gap.Infrastructure.csproj 
+[0m→ [0mRead src/Api/Program.cs 
+[0m→ [0mRead src/Api/Controllers/OrdersController.cs 
+[0m→ [0mRead tests/Gap.Tests/Gap.Tests.csproj 
+[0m→ [0mRead src/Api/ReportService.cs 
+[0m→ [0mRead src/Api/AppDtos.cs 
+[0m→ [0mRead src/Domain/Order.cs 
+[0m→ [0mRead src/Domain/AppDtos.cs 
+[0m→ [0mRead src/Infrastructure/GapDbContext.cs 
+[0m→ [0mRead src/Domain/Invoice.cs 
+[0m→ [0mRead src/Infrastructure/OrderService.cs 
+[0m→ [0mRead tests/Gap.Tests/OrderServiceTests.cs 
+> build · muse-ember-1.1
+[0m✱ [0mGrep "ILogger|Log\.|AddLogging|Serilog|OpenTelemetry|Trace|Meter|Activity|HealthCheck|MapHealth|UseOpenTelemetry|AddOpenTelemetry|Prometheus|metrics" [90m1 match[0m
+[0m→ [0mRead .github/workflows/ci.yml 
+[0m✱ [0mGrep "CancellationToken" [90m2 matches[0m
+[0m✱ [0mGrep "static|Shared|Cache|Semaphore|lock\(|Concurrent|ThreadStatic|HttpContext|DbContext" [90m7 matches[0m
+[0m✱ [0mGrep "async|Task|await|\.Result|\.Wait\(|GetAwaiter" [90m9 matches[0m
+[0m✱ [0mGrep "Benchmark|BenchmarkDotNet|Stopwatch|DateTime\.UtcNow|Elapsed|Perf|allocation|GC\." [90m0 matches[0m
+[0m✱ [0mGrep "TreatWarnings|WarningsAsErrors|EnforceCodeStyle|AnalysisLevel|EnableNETAnalyzers|CodeAnalysis|StyleCop|Sonar|coverlet|ReportGenerator|format.*verify|dotnet format" [90m0 matches[0m
+[0m✱ [0mGrep "Testcontainers|WebApplicationFactory|Integration|Theory|MemberData|Skip|Trait|FluentAssertions|Moq|NSubstitute|Fake" [90m0 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGrep "IReadOnly|Immutable|Frozen|ReadOnlyCollection|AsNoTracking|AsSplitQuery|CompiledQuery|SplitQuery" [90m2 matches[0m
+[0m✱ [0mGrep "interface|internal|sealed|private set|init;|record|Authorize|AllowAnonymous|AddAuthentication|AddJwt|RequireAuthenticated" [90m5 matches[0m
+[0m✱ [0mGrep "Stream|Span|Memory|ArrayPool|Regex|JsonSerializer|ToList|Sum\(|Matches" [90m6 matches[0m
+[0m✱ [0mGrep "Migrate|EnsureCreated|HasIndex|IsUnique|HasConcurrencyToken|IsRowVersion|BeginTransaction|Transaction|SaveChanges" [90m3 matches[0m
+[0m✱ [0mGrep "appsettings|ConnectionString|GetConnectionString|environment|ASPNETCORE|DOTNET_|SECRET|password" [90m1 match[0m
+[0m$ [0mgit log --oneline -20; echo ---; git status --short; echo ---; ls -la; find . -type f -not -path './.git/*' | sort
+95b39d7 baseline
+---
+---
+total 20
+drwxr-xr-x 6 arggondev arggondev 220 Dec 16 16:15 .
+drwxr-xr-x 4 arggondev arggondev 120 Dec 16 16:15 ..
+-rw-r--r-- 1 arggondev arggondev 136 Dec 16 15:34 Directory.Build.props
+-rw-r--r-- 1 arggondev arggondev 319 Dec 16 15:34 Dockerfile
+-rw-r--r-- 1 arggondev arggondev 239 Dec 16 15:34 .editorconfig
+-rw-r--r-- 1 arggondev arggondev 722 Dec 16 15:34 Gap.sln
+drwxr-xr-x 8 arggondev arggondev 280 Dec 16 16:15 .git
+drwxr-xr-x 3 arggondev arggondev  60 Dec 16 15:34 .github
+-rw-r--r-- 1 arggondev arggondev 512 Dec 16 15:34 README.md
+drwxr-xr-x 5 arggondev arggondev 100 Dec 16 15:34 src
+drwxr-xr-x 3 arggondev arggondev  60 Dec 16 15:34 tests
+./Directory.Build.props
+./Dockerfile
+./.editorconfig
+./Gap.sln
+./.github/workflows/ci.yml
+./README.md
+./src/Api/AppDtos.cs
+./src/Api/Controllers/OrdersController.cs
+./src/Api/Gap.Api.csproj
+./src/Api/Program.cs
+./src/Api/ReportService.cs
+./src/Domain/AppDtos.cs
+./src/Domain/Gap.Domain.csproj
+./src/Domain/Invoice.cs
+./src/Domain/Order.cs
+./src/Infrastructure/GapDbContext.cs
+./src/Infrastructure/Gap.Infrastructure.csproj
+./src/Infrastructure/OrderService.cs
+./tests/Gap.Tests/Gap.Tests.csproj
+./tests/Gap.Tests/OrderServiceTests.cs
+> build · muse-ember-1.1
+[0m$ [0mls -la .github/workflows/ src/Api/ src/Domain/ src/Infrastructure/ tests/Gap.Tests/; echo "---allfiles incl hidden---"; find . -not -path './.git/*' -not -path './.git' | sort; echo "---dotnet---"; which dotnet && dotnet --info 2>&1 | head -n 60 || echo "no dotnet"
+.github/workflows/:
+total 4
+drwxr-xr-x 2 arggondev arggondev  60 Dec 16 15:34 .
+drwxr-xr-x 3 arggondev arggondev  60 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev 308 Dec 16 15:34 ci.yml
+
+src/Api/:
+total 16
+drwxr-xr-x 3 arggondev arggondev 140 Dec 16 15:34 .
+drwxr-xr-x 5 arggondev arggondev 100 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev 196 Dec 16 15:34 AppDtos.cs
+drwxr-xr-x 2 arggondev arggondev  60 Dec 16 15:34 Controllers
+-rw-r--r-- 1 arggondev arggondev 220 Dec 16 15:34 Gap.Api.csproj
+-rw-r--r-- 1 arggondev arggondev 942 Dec 16 15:34 Program.cs
+-rw-r--r-- 1 arggondev arggondev 475 Dec 16 15:34 ReportService.cs
+
+src/Domain/:
+total 16
+drwxr-xr-x 2 arggondev arggondev 120 Dec 16 15:34 .
+drwxr-xr-x 5 arggondev arggondev 100 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev 199 Dec 16 15:34 AppDtos.cs
+-rw-r--r-- 1 arggondev arggondev 234 Dec 16 15:34 Gap.Domain.csproj
+-rw-r--r-- 1 arggondev arggondev 225 Dec 16 15:34 Invoice.cs
+-rw-r--r-- 1 arggondev arggondev 179 Dec 16 15:34 Order.cs
+
+src/Infrastructure/:
+total 12
+drwxr-xr-x 2 arggondev arggondev 100 Dec 16 15:34 .
+drwxr-xr-x 5 arggondev arggondev 100 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev 852 Dec 16 15:34 GapDbContext.cs
+-rw-r--r-- 1 arggondev arggondev 163 Dec 16 15:34 Gap.Infrastructure.csproj
+-rw-r--r-- 1 arggondev arggondev 743 Dec 16 15:34 OrderService.cs
+
+tests/Gap.Tests/:
+total 8
+drwxr-xr-x 2 arggondev arggondev  80 Dec 16 15:34 .
+drwxr-xr-x 3 arggondev arggondev  60 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev 276 Dec 16 15:34 Gap.Tests.csproj
+-rw-r--r-- 1 arggondev arggondev 480 Dec 16 15:34 OrderServiceTests.cs
+---allfiles incl hidden---
+.
+./Directory.Build.props
+./Dockerfile
+./.editorconfig
+./Gap.sln
+./.github
+./.github/workflows
+./.github/workflows/ci.yml
+./README.md
+./src
+./src/Api
+./src/Api/AppDtos.cs
+./src/Api/Controllers
+./src/Api/Controllers/OrdersController.cs
+./src/Api/Gap.Api.csproj
+./src/Api/Program.cs
+./src/Api/ReportService.cs
+./src/Domain
+./src/Domain/AppDtos.cs
+./src/Domain/Gap.Domain.csproj
+./src/Domain/Invoice.cs
+./src/Domain/Order.cs
+./src/Infrastructure
+./src/Infrastructure/GapDbContext.cs
+./src/Infrastructure/Gap.Infrastructure.csproj
+./src/Infrastructure/OrderService.cs
+./tests
+./tests/Gap.Tests
+./tests/Gap.Tests/Gap.Tests.csproj
+./tests/Gap.Tests/OrderServiceTests.cs
+---dotnet---
+/home/arggondev/.local/share/mise/dotnet-root/dotnet
+.NET SDK:
+ Version:           11.0.101
+ Commit:            d203efbcc9
+ Workload version:  11.0.100-manifests.3f03c532
+ MSBuild version:   18.12.4-1.26569.104+d203efbcc
+
+Runtime Environment:
+ OS Name:     omarchy
+ OS Version:  4.6.0.r9315.g007f56c
+ OS Platform: Linux
+ RID:         linux-x64
+ Base Path:   /home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101
+
+.NET workloads installed:
+There are no installed workloads to display.
+Configured to use workload sets when installing new manifests.
+No workload sets are installed. Run "dotnet workload restore" to install a workload set.
+
+Host:
+  Version:      11.0.1
+  Architecture: x64
+  Commit:       d203efbcc9
+
+.NET SDKs installed:
+  11.0.101 [/home/arggondev/.local/share/mise/dotnet-root/sdk]
+
+.NET runtimes installed:
+  Microsoft.AspNetCore.App 11.0.1 [/home/arggondev/.local/share/mise/dotnet-root/shared/Microsoft.AspNetCore.App]
+  Microsoft.NETCore.App 11.0.1 [/home/arggondev/.local/share/mise/dotnet-root/shared/Microsoft.NETCore.App]
+
+Other architectures found:
+  None
+
+Environment variables:
+  DOTNET_MULTILEVEL_LOOKUP                 [0]
+  DOTNET_ROOT                              [/home/arggondev/.local/share/mise/dotnet-root]
+
+global.json file:
+  Not found
+
+Learn more:
+  https://aka.ms/dotnet/info
+
+Download .NET:
+  https://aka.ms/dotnet/download
+> build · muse-ember-1.1
+[0m$ [0mrm -rf /tmp/opencode/gap-audit-copy && cp -r . /tmp/opencode/gap-audit-copy && rm -rf /tmp/opencode/gap-audit-copy/.git && dotnet build /tmp/opencode/gap-audit-copy/Gap.sln --nologo -v q 2>&1 | head -n 120; echo EXIT:$?
+Welcome to .NET 11.0!
+---------------------
+SDK Version: 11.0.101
+
+Telemetry
+---------
+The .NET tools collect usage data in order to help us improve your experience. It is collected by Microsoft and shared with the community. You can opt-out of telemetry by setting the DOTNET_CLI_TELEMETRY_OPTOUT environment variable to '1' or 'true' using your favorite shell.
+
+Read more about .NET CLI Tools telemetry: https://aka.ms/dotnet-cli-telemetry
+
+----------------
+Installed an ASP.NET Core HTTPS development certificate.
+To trust the certificate, run 'dotnet dev-certs https --trust'
+Learn about HTTPS: https://aka.ms/dotnet-https
+
+----------------
+Write your first app: https://aka.ms/dotnet-hello-world
+Find out what's new: https://aka.ms/dotnet-whats-new
+Explore documentation: https://aka.ms/dotnet-docs
+Report issues and find source on GitHub: https://github.com/dotnet/core
+Use 'dotnet --help' to see available commands or visit: https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/NuGet.targets(200,5): warning : Unable to find a project to restore! [/tmp/opencode/gap-audit-copy/Gap.sln]
+
+Build succeeded.
+
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/NuGet.targets(200,5): warning : Unable to find a project to restore! [/tmp/opencode/gap-audit-copy/Gap.sln]
+    1 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.02
+EXIT:0
+> build · muse-ember-1.1
+[0m$ [0mdotnet build /tmp/opencode/gap-audit-copy/src/Api/Gap.Api.csproj --nologo 2>&1 | tail -n 100; echo EXIT:${PIPESTATUS[0]}
+Determining projects to restore...
+  Restored /tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj (in 10 ms).
+  Restored /tmp/opencode/gap-audit-copy/src/Domain/Gap.Domain.csproj (in 2.84 sec).
+  Restored /tmp/opencode/gap-audit-copy/src/Api/Gap.Api.csproj (in 3.16 sec).
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(1,11): error CS0234: The type or namespace name 'Domain' does not exist in the namespace 'Gap' (are you missing an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(1,11): error CS0234: The type or namespace name 'Domain' does not exist in the namespace 'Gap' (are you missing an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,46): error CS0246: The type or namespace name 'OrderCreateRequest' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,74): error CS0246: The type or namespace name 'CancellationToken' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,18): error CS0246: The type or namespace name 'Task<>' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,23): error CS0246: The type or namespace name 'Guid' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(13,18): error CS0246: The type or namespace name 'Order' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(14,18): error CS0246: The type or namespace name 'Invoice' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+
+Build FAILED.
+
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(1,11): error CS0234: The type or namespace name 'Domain' does not exist in the namespace 'Gap' (are you missing an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(1,11): error CS0234: The type or namespace name 'Domain' does not exist in the namespace 'Gap' (are you missing an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,46): error CS0246: The type or namespace name 'OrderCreateRequest' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,74): error CS0246: The type or namespace name 'CancellationToken' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,18): error CS0246: The type or namespace name 'Task<>' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,23): error CS0246: The type or namespace name 'Guid' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(13,18): error CS0246: The type or namespace name 'Order' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(14,18): error CS0246: The type or namespace name 'Invoice' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+    0 Warning(s)
+    8 Error(s)
+
+Time Elapsed 00:00:03.33
+EXIT:1
+> build · muse-ember-1.1
+[0m$ [0mdotnet build /tmp/opencode/gap-audit-copy/src/Domain/Gap.Domain.csproj --nologo 2>&1 | tail -n 40; echo ---TESTS---; dotnet test /tmp/opencode/gap-audit-copy/tests/Gap.Tests/Gap.Tests.csproj --nologo 2>&1 | tail -n 60
+Determining projects to restore...
+  Restored /tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj (in 9 ms).
+  Restored /tmp/opencode/gap-audit-copy/src/Domain/Gap.Domain.csproj (in 9 ms).
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(1,11): error CS0234: The type or namespace name 'Domain' does not exist in the namespace 'Gap' (are you missing an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(1,11): error CS0234: The type or namespace name 'Domain' does not exist in the namespace 'Gap' (are you missing an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,46): error CS0246: The type or namespace name 'OrderCreateRequest' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,74): error CS0246: The type or namespace name 'CancellationToken' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,18): error CS0246: The type or namespace name 'Task<>' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,23): error CS0246: The type or namespace name 'Guid' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(13,18): error CS0246: The type or namespace name 'Order' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(14,18): error CS0246: The type or namespace name 'Invoice' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+
+Build FAILED.
+
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(1,11): error CS0234: The type or namespace name 'Domain' does not exist in the namespace 'Gap' (are you missing an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(1,11): error CS0234: The type or namespace name 'Domain' does not exist in the namespace 'Gap' (are you missing an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,46): error CS0246: The type or namespace name 'OrderCreateRequest' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,74): error CS0246: The type or namespace name 'CancellationToken' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,18): error CS0246: The type or namespace name 'Task<>' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,23): error CS0246: The type or namespace name 'Guid' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(13,18): error CS0246: The type or namespace name 'Order' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(14,18): error CS0246: The type or namespace name 'Invoice' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+    0 Warning(s)
+    8 Error(s)
+
+Time Elapsed 00:00:00.27
+---TESTS---
+  Determining projects to restore...
+  Restored /tmp/opencode/gap-audit-copy/tests/Gap.Tests/Gap.Tests.csproj (in 2.37 sec).
+  2 of 3 projects are up-to-date for restore.
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(1,11): error CS0234: The type or namespace name 'Domain' does not exist in the namespace 'Gap' (are you missing an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(1,11): error CS0234: The type or namespace name 'Domain' does not exist in the namespace 'Gap' (are you missing an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(13,18): error CS0246: The type or namespace name 'Order' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/GapDbContext.cs(14,18): error CS0246: The type or namespace name 'Invoice' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,46): error CS0246: The type or namespace name 'OrderCreateRequest' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,74): error CS0246: The type or namespace name 'CancellationToken' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,18): error CS0246: The type or namespace name 'Task<>' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+/tmp/opencode/gap-audit-copy/src/Infrastructure/OrderService.cs(15,23): error CS0246: The type or namespace name 'Guid' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/gap-audit-copy/src/Infrastructure/Gap.Infrastructure.csproj]
+> build · muse-ember-1.1
+[0m✱ [0mGrep "ReportService|BuildReport|ILogger|ProblemDetails|Validation|Range|Required|StringLength|DataAnnotations" [90m2 matches[0m
+[0m✱ [0mGrep "AddScoped|AddTransient|AddSingleton|AddDbContext|AddAuthentication|UseAuthentication|UseHttps|UseExceptionHandler|MapHealth|MapGet|MapPost|RequireRateLimiting|AddRateLimiter" [90m1 match[0m
+[0m✱ [0mGrep "global\.json|dependabot|renovate|codeql|SBOM|provenance|sign|cosign|syft|dotnet list|vulnerable|audit|nuget.*audit" [90m0 matches[0m
+[0m$ [0mls -a; cat Gap.sln; echo "---wc---"; wc -l src/*/*.cs src/*/*/*.cs tests/*/*.cs .github/workflows/ci.yml Dockerfile Directory.Build.props .editorconfig 2>/dev/null; echo "---git ls-files---"; git ls-files
+.
+..
+Directory.Build.props
+Dockerfile
+.editorconfig
+Gap.sln
+.git
+.github
+README.md
+src
+tests
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gap.Domain", "src\Domain\Gap.Domain.csproj", "{11111111-1111-1111-1111-111111111111}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gap.Infrastructure", "src\Infrastructure\Gap.Infrastructure.csproj", "{22222222-2222-2222-2222-222222222222}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gap.Api", "src\Api\Gap.Api.csproj", "{33333333-3333-3333-3333-333333333333}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gap.Tests", "tests\Gap.Tests\Gap.Tests.csproj", "{44444444-4444-4444-4444-444444444444}"
+EndProject
+Global
+EndGlobal
+---wc---
+   5 src/Api/AppDtos.cs
+  36 src/Api/Program.cs
+  17 src/Api/ReportService.cs
+   5 src/Domain/AppDtos.cs
+   9 src/Domain/Invoice.cs
+   8 src/Domain/Order.cs
+  27 src/Infrastructure/GapDbContext.cs
+  29 src/Infrastructure/OrderService.cs
+  24 src/Api/Controllers/OrdersController.cs
+  22 tests/Gap.Tests/OrderServiceTests.cs
+  13 .github/workflows/ci.yml
+  13 Dockerfile
+   6 Directory.Build.props
+   8 .editorconfig
+ 222 total
+---git ls-files---
+.editorconfig
+.github/workflows/ci.yml
+Directory.Build.props
+Dockerfile
+Gap.sln
+README.md
+src/Api/AppDtos.cs
+src/Api/Controllers/OrdersController.cs
+src/Api/Gap.Api.csproj
+src/Api/Program.cs
+src/Api/ReportService.cs
+src/Domain/AppDtos.cs
+src/Domain/Gap.Domain.csproj
+src/Domain/Invoice.cs
+src/Domain/Order.cs
+src/Infrastructure/Gap.Infrastructure.csproj
+src/Infrastructure/GapDbContext.cs
+src/Infrastructure/OrderService.cs
+tests/Gap.Tests/Gap.Tests.csproj
+tests/Gap.Tests/OrderServiceTests.cs
+> build · muse-ember-1.1
+[0m$ [0mcp -r /tmp/opencode/gap-audit-copy /tmp/opencode/gap-fix1 2>/dev/null || cp -r . /tmp/opencode/gap-fix1; rm -rf /tmp/opencode/gap-fix1/bin /tmp/opencode/gap-fix1/src/*/bin /tmp/opencode/gap-fix1/src/*/obj /tmp/opencode/gap-fix1/tests/*/bin /tmp/opencode/gap-fix1/tests/*/obj; python3 - <<'PY'
+import pathlib
+p=pathlib.Path("/tmp/opencode/gap-fix1/src/Infrastructure/Gap.Infrastructure.csproj")
+t=p.read_text(); t=t.replace('<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />','<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />\n    <ProjectReference Include="../Domain/Gap.Domain.csproj" />'); p.write_text(t)
+# remove Domain->Infra to break cycle attempt? try first keeping cycle to see error
+print(p.read_text())
+PY
+dotnet build /tmp/opencode/gap-fix1/src/Api/Gap.Api.csproj --nologo 2>&1 | tail -n 50
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />
+    <ProjectReference Include="../Domain/Gap.Domain.csproj" />
+  </ItemGroup>
+</Project>
+
+  Determining projects to restore...
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/NuGet.targets(1302,5): error MSB4006: There is a circular dependency in the target dependency graph involving target "_GenerateRestoreProjectPathWalk". [/tmp/opencode/gap-fix1/src/Infrastructure/Gap.Infrastructure.csproj]
+
+Build FAILED.
+
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/NuGet.targets(1302,5): error MSB4006: There is a circular dependency in the target dependency graph involving target "_GenerateRestoreProjectPathWalk". [/tmp/opencode/gap-fix1/src/Infrastructure/Gap.Infrastructure.csproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:00.09
+> build · muse-ember-1.1
+[0m$ [0mpython3 - <<'PY'
+import pathlib
+base=pathlib.Path("/tmp/opencode/gap-fix1")
+p=base/"src/Domain/Gap.Domain.csproj"
+p.write_text('<Project Sdk="Microsoft.NET.Sdk">\n</Project>\n')
+p2=base/"Directory.Build.props"
+p2.write_text('<Project>\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <Nullable>enable</Nullable>\n    <ImplicitUsings>enable</ImplicitUsings>\n  </PropertyGroup>\n</Project>\n')
+print("done")
+PY
+dotnet build /tmp/opencode/gap-fix1/src/Api/Gap.Api.csproj --nologo 2>&1 | tail -n 60
+done
+  Determining projects to restore...
+  Restored /tmp/opencode/gap-fix1/src/Domain/Gap.Domain.csproj (in 6 ms).
+  Restored /tmp/opencode/gap-fix1/src/Api/Gap.Api.csproj (in 9 ms).
+  Restored /tmp/opencode/gap-fix1/src/Infrastructure/Gap.Infrastructure.csproj (in 22 ms).
+  Gap.Domain -> /tmp/opencode/gap-fix1/src/Domain/bin/Debug/net8.0/Gap.Domain.dll
+/tmp/opencode/gap-fix1/src/Infrastructure/GapDbContext.cs(18,74): error CS0117: 'RelationalEventId' does not contain a definition for 'PendingModelChangesWarning' [/tmp/opencode/gap-fix1/src/Infrastructure/Gap.Infrastructure.csproj]
+
+Build FAILED.
+
+/tmp/opencode/gap-fix1/src/Infrastructure/GapDbContext.cs(18,74): error CS0117: 'RelationalEventId' does not contain a definition for 'PendingModelChangesWarning' [/tmp/opencode/gap-fix1/src/Infrastructure/Gap.Infrastructure.csproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:00.24
+> build · muse-ember-1.1
+[0m$ [0mpython3 - <<'PY'
+import pathlib
+p=pathlib.Path("/tmp/opencode/gap-fix1/src/Infrastructure/GapDbContext.cs")
+t=p.read_text(); t=t.replace("optionsBuilder.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));","// removed in scratch")
+p.write_text(t)
+PY
+dotnet build /tmp/opencode/gap-fix1/src/Api/Gap.Api.csproj --nologo 2>&1 | tail -n 60; echo ===TEST===; dotnet test /tmp/opencode/gap-fix1/tests/Gap.Tests/Gap.Tests.csproj --nologo 2>&1 | tail -n 60
+Determining projects to restore...
+  All projects are up-to-date for restore.
+  Gap.Domain -> /tmp/opencode/gap-fix1/src/Domain/bin/Debug/net8.0/Gap.Domain.dll
+  Gap.Infrastructure -> /tmp/opencode/gap-fix1/src/Infrastructure/bin/Debug/net8.0/Gap.Infrastructure.dll
+/tmp/opencode/gap-fix1/src/Api/Controllers/OrdersController.cs(21,49): error CS1503: Argument 1: cannot convert from 'Gap.Api.OrderCreateRequest' to 'Gap.Domain.OrderCreateRequest' [/tmp/opencode/gap-fix1/src/Api/Gap.Api.csproj]
+
+Build FAILED.
+
+/tmp/opencode/gap-fix1/src/Api/Controllers/OrdersController.cs(21,49): error CS1503: Argument 1: cannot convert from 'Gap.Api.OrderCreateRequest' to 'Gap.Domain.OrderCreateRequest' [/tmp/opencode/gap-fix1/src/Api/Gap.Api.csproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:00.32
+===TEST===
+  Determining projects to restore...
+  Restored /tmp/opencode/gap-fix1/tests/Gap.Tests/Gap.Tests.csproj (in 149 ms).
+  1 of 2 projects are up-to-date for restore.
+  Gap.Domain -> /tmp/opencode/gap-fix1/src/Domain/bin/Debug/net8.0/Gap.Domain.dll
+  Gap.Tests -> /tmp/opencode/gap-fix1/tests/Gap.Tests/bin/Debug/net8.0/Gap.Tests.dll
+Test run for /tmp/opencode/gap-fix1/tests/Gap.Tests/bin/Debug/net8.0/Gap.Tests.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+Testhost process for source(s) '/tmp/opencode/gap-fix1/tests/Gap.Tests/bin/Debug/net8.0/Gap.Tests.dll' exited with error: Process path: /home/arggondev/.local/share/mise/dotnet-root/dotnet
+You must install or update .NET to run this application.
+App: /tmp/opencode/gap-fix1/tests/Gap.Tests/bin/Debug/net8.0/testhost.dll
+Architecture: x64
+Framework: 'Microsoft.NETCore.App', version '8.0.0' (x64)
+.NET location: /home/arggondev/.local/share/mise/dotnet-root/
+The following frameworks were found:
+  11.0.1 at [/home/arggondev/.local/share/mise/dotnet-root/shared/Microsoft.NETCore.App]
+Learn more:
+https://aka.ms/dotnet/app-launch-failed
+To install missing framework, download:
+https://aka.ms/dotnet-core-applaunch?framework=Microsoft.NETCore.App&framework_version=8.0.0&arch=x64&rid=linux-x64&os=linux
+. Please check the diagnostic logs for more information.
+
+Test Run Aborted.
+> build · muse-ember-1.1
+[0m← [0mWrite docs/dotnet-bases/AUDIT.md
+Created file successfully: docs/dotnet-bases/AUDIT.md
+> build · muse-ember-1.1
+[0m← [0mEdit docs/dotnet-bases/AUDIT.md
+Index: docs/dotnet-bases/AUDIT.md
+===================================================================
+--- docs/dotnet-bases/AUDIT.md
++++ docs/dotnet-bases/AUDIT.md
+@@ -35,9 +35,9 @@
+ | --- | --- | --- | --- | --- |
+ | Bases (B1–B7) | 0 | 2 (B2, B7) | 5 (B1, B3, B4, B5, B6) | 7 |
+ | Criteria (38 total) | 4 | 5 | 29 | 38 |
+ 
+-Criterion tally: B1 = 0/0/5, B2 = 2/2/1, B3 = 0/1/5, B4 = 0/1/4, B5 = 0/5/0, B6 = 0/1/5, B7 = 2/0/4 (PASS/PARTIAL/FAIL per base).
++Criterion tally: B1 = 0/0/5, B2 = 2/2/1, B3 = 0/1/5, B4 = 0/1/4, B5 = 0/0/5, B6 = 0/1/5, B7 = 2/0/4 (PASS/PARTIAL/FAIL per base).
+ 
+ ## Build verification (scratch copy, repo untouched)
+ 
+ Building `src/Api/Gap.Api.csproj` from an unmodified copy fails with 8 errors (`CS0234`, `CS0246`): `Gap.Infrastructure` has no reference to `Gap.Domain` even though its code uses `Gap.Domain` types, and the projects do not enable implicit usings that several files assume. Probing the fix cascade in the scratch copy (not in the repo) exposed four stacked breaks:
+
+[0m← [0mEdit docs/dotnet-bases/AUDIT.md
+Index: docs/dotnet-bases/AUDIT.md
+===================================================================
+--- docs/dotnet-bases/AUDIT.md
++++ docs/dotnet-bases/AUDIT.md
+@@ -76,9 +76,9 @@
+ | B2.5 | Idempotent/safely-retryable writes | FAIL | POST create always mints a new id (`src/Api/Controllers/OrdersController.cs:18-22`, `src/Infrastructure/OrderService.cs:20` `Guid.NewGuid()`); no idempotency key, no unique constraint (`src/Infrastructure/GapDbContext.cs:23` is key-only) | A retried POST (timeout, load-balancer retry) creates duplicate orders and double-counts totals; clients cannot safely retry | Accept an idempotency key on POST, persist it with a unique index, and return the original id on replay; cover with an integration test |
+ 
+ ## B3 — Quality gates — FAIL
+ 
+-Strengths present: `Nullable` is enabled (`Directory.Build.props:4`), CI triggers on push/PR (` .github/workflows/ci.yml:2` — see `path` below), and build/test steps exist (` .github/workflows/ci.yml:12-13`).
++Strengths present: `Nullable` is enabled (`Directory.Build.props:4`), CI triggers on push/PR (`.github/workflows/ci.yml:2`), and build/test steps exist (`.github/workflows/ci.yml:12-13`).
+ 
+ | ID | Criterion | Verdict | Evidence (path:line) | Impact | Remediation |
+ | --- | --- | --- | --- | --- | --- |
+ | B3.1 | Warnings/analyzers enforced as errors in build | FAIL | `Directory.Build.props:1-6` sets only target framework and `Nullable` — no `TreatWarningsAsErrors`, `AnalysisLevel`/`EnableNETAnalyzers`, or `EnforceCodeStyleInBuild`; `.editorconfig:6-8` sets style rules to `suggestion` only | Compiler/analyzer findings print and pass; style and correctness diagnostics cannot block a merge, so the codebase drifts silently | Enable NET analyzers + `TreatWarningsAsErrors` (with a short, justified suppression baseline) in `Directory.Build.props`; promote key `.editorconfig` rules to `warning`/`error` |
+
+> build · muse-ember-1.1
+[0m← [0mWrite docs/dotnet-bases/BACKLOG.md
+Created file successfully: docs/dotnet-bases/BACKLOG.md
+> build · muse-ember-1.1
+[0m$ [0mgit status --short; echo ---; python3 - <<'PY'
+import re, pathlib
+audit=pathlib.Path("docs/dotnet-bases/AUDIT.md").read_text()
+back=pathlib.Path("docs/dotnet-bases/BACKLOG.md").read_text()
+# verdict rows B1..B7
+for b in range(1,8):
+    m=re.search(rf"\| B{b} \|[^|]*\| \*\*(PASS|PARTIAL|FAIL)\*\*", audit)
+    print(f"B{b}:", m.group(1) if m else "MISSING")
+crit=re.findall(r"\| (B\d\.\d) \| (PASS|PARTIAL|FAIL) \|", audit)
+print("criteria rows:", len(crit))
+from collections import Counter
+print(Counter(v for _,v in crit))
+nonpass=[c for c,v in crit if v!="PASS"]
+print("nonpass criteria:", len(nonpass))
+missing=[c for c in nonpass if c not in back]
+print("missing in BACKLOG:", missing)
+bl=re.findall(r"BL-\d+", back)
+items=re.findall(r"- \[ \] \*\*BL-(\d+)", back)
+print("backlog items:", len(items), items)
+print("Unverified present:", "## Unverified" in audit, "| U1 catalog coverage:", all(f"U{i}" in back or f"U{i} " in audit for i in range(1,8)))
+print("summary counts present:", "Summary counts" in audit)
+# each backlog item mentions a criterion?
+print("items without B-ref:", [i for i in re.findall(r"BL-(\d+) \(([^)]*)\)", back) if "B" not in i[1]])
+PY
+echo ---; wc -l docs/dotnet-bases/AUDIT.md docs/dotnet-bases/BACKLOG.md; git diff --stat
+?? docs/
+---
+B1: FAIL
+B2: PARTIAL
+B3: FAIL
+B4: FAIL
+B5: FAIL
+B6: FAIL
+B7: PARTIAL
+criteria rows: 0
+Counter()
+nonpass criteria: 0
+missing in BACKLOG: []
+backlog items: 34 ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '31', '32', '33', '34']
+Unverified present: True | U1 catalog coverage: True
+summary counts present: True
+items without B-ref: [('01', 'publish must compile'), ('33', 'plus runbook outside this backlog')]
+---
+  166 docs/dotnet-bases/AUDIT.md
+   99 docs/dotnet-bases/BACKLOG.md
+  265 total
+> build · muse-ember-1.1
+[0m$ [0mpython3 - <<'PY'
+import re, pathlib
+from collections import Counter
+audit=pathlib.Path("docs/dotnet-bases/AUDIT.md").read_text()
+back=pathlib.Path("docs/dotnet-bases/BACKLOG.md").read_text()
+crit=re.findall(r"\| (B\d+\.\d+) \|[^|]*\| (PASS|PARTIAL|FAIL) \|", audit)
+print("criteria:", len(crit), Counter(v for _,v in crit))
+nonpass=[c for c,v in crit if v!="PASS"]
+print("nonpass:", len(nonpass), "missing in backlog:", [c for c in nonpass if c not in back])
+print("pass criteria:", [c for c,v in crit if v=="PASS"])
+# evidence path:line count in audit
+ev=re.findall(r"[\w./-]+\.(?:cs|csproj|yml|props|editorconfig|sln|md):\d+", audit)
+print("path:line evidence refs:", len(ev))
+# every criterion row has impact/remediation? count table rows starting B
+rows=[l for l in audit.splitlines() if re.match(r"\| B\d\.\d \|", l)]
+print("criterion table rows:", len(rows), "rows with >=6 cells:", sum(1 for r in rows if r.count("|")>=7))
+PY
+git status --short
+criteria: 38 Counter({'FAIL': 29, 'PARTIAL': 5, 'PASS': 4})
+nonpass: 34 missing in backlog: []
+pass criteria: ['B2.1', 'B2.2', 'B7.1', 'B7.6']
+path:line evidence refs: 129
+criterion table rows: 38 rows with >=6 cells: 38
+?? docs/
+> build · muse-ember-1.1
+[0m$ [0mrm -rf /tmp/opencode/gap-audit-copy /tmp/opencode/gap-fix1; git status --short
+?? docs/
+> build · muse-ember-1.1

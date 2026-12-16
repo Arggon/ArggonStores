@@ -1,0 +1,68 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mSkill "blazor-wasm" 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/Pages/CashShifts.razor 
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Pages/CashShifts.razor
+Index: src/blazor/ArggonStores.Web/Pages/CashShifts.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Pages/CashShifts.razor
++++ src/blazor/ArggonStores.Web/Pages/CashShifts.razor
+@@ -15,10 +15,10 @@
+             <p class="text-on-surface-variant">Historial de turnos de caja y reportes.</p>
+         </div>
+         <div class="grid grid-cols-1 items-center gap-4">
+             <div class="flex justify-center items-center gap-2">
+-                <label class="text-sm text-on-surface-variant">Desde:</label>
+-                <input type="date" @bind="fromDate" @bind:after="LoadShifts" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
++                <label for="cash-shift-from" class="text-sm text-on-surface-variant">Desde:</label>
++                <input id="cash-shift-from" type="date" @bind="fromDate" @bind:after="LoadShifts" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
+             </div>
+             <div class="flex justify-center items-center gap-2">
+                 <label class="text-sm text-on-surface-variant">Hasta:</label>
+                 <input type="date" @bind="toDate" @bind:after="LoadShifts" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
+
+[0m← [0mEdit src/blazor/ArggonStores.Web/Pages/CashShifts.razor
+Index: src/blazor/ArggonStores.Web/Pages/CashShifts.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Pages/CashShifts.razor
++++ src/blazor/ArggonStores.Web/Pages/CashShifts.razor
+@@ -19,10 +19,10 @@
+                 <label for="cash-shift-from" class="text-sm text-on-surface-variant">Desde:</label>
+                 <input id="cash-shift-from" type="date" @bind="fromDate" @bind:after="LoadShifts" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
+             </div>
+             <div class="flex justify-center items-center gap-2">
+-                <label class="text-sm text-on-surface-variant">Hasta:</label>
+-                <input type="date" @bind="toDate" @bind:after="LoadShifts" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
++                <label for="cash-shift-to" class="text-sm text-on-surface-variant">Hasta:</label>
++                <input id="cash-shift-to" type="date" @bind="toDate" @bind:after="LoadShifts" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
+             </div>
+         </div>
+     </div>
+ 
+
+> build · muse-ember-1.1-free
+[0m$ [0mgit diff --check && git diff
+diff --git a/src/blazor/ArggonStores.Web/Pages/CashShifts.razor b/src/blazor/ArggonStores.Web/Pages/CashShifts.razor
+index d2c1483..472168b 100644
+--- a/src/blazor/ArggonStores.Web/Pages/CashShifts.razor
++++ b/src/blazor/ArggonStores.Web/Pages/CashShifts.razor
+@@ -16,12 +16,12 @@
+         </div>
+         <div class="grid grid-cols-1 items-center gap-4">
+             <div class="flex justify-center items-center gap-2">
+-                <label class="text-sm text-on-surface-variant">Desde:</label>
+-                <input type="date" @bind="fromDate" @bind:after="LoadShifts" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
++                <label for="cash-shift-from" class="text-sm text-on-surface-variant">Desde:</label>
++                <input id="cash-shift-from" type="date" @bind="fromDate" @bind:after="LoadShifts" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
+             </div>
+             <div class="flex justify-center items-center gap-2">
+-                <label class="text-sm text-on-surface-variant">Hasta:</label>
+-                <input type="date" @bind="toDate" @bind:after="LoadShifts" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
++                <label for="cash-shift-to" class="text-sm text-on-surface-variant">Hasta:</label>
++                <input id="cash-shift-to" type="date" @bind="toDate" @bind:after="LoadShifts" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
+             </div>
+         </div>
+     </div>
+> build · muse-ember-1.1-free

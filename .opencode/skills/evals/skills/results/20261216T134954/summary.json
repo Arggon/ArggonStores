@@ -1,0 +1,211 @@
+{
+  "timestamp": "20261216T134954",
+  "model": "opencode-go/muse-ember-1.1#max",
+  "verdict_rule": "VALIDATED if treatment_mean>baseline_mean AND zero criteria regressed (treatment passes criterion in fewer of the 2 tasks than baseline); HARMFUL if treatment_mean<baseline_mean OR any criterion regressed; NEUTRAL if means equal (and no regression).",
+  "headline": {
+    "baseline_mean": 0.55,
+    "treatment_mean": 0.75,
+    "delta": 0.2,
+    "baseline_n": 2,
+    "treatment_n": 2
+  },
+  "totals": {
+    "executed": 4,
+    "completed_exit_0": 4,
+    "errored_nonzero": 0,
+    "timed_out_124": 0
+  },
+  "skills": {
+    "blazor-wasm": {
+      "baseline_mean": 0.55,
+      "treatment_mean": 0.75,
+      "delta": 0.2,
+      "baseline_scores": [
+        0.55,
+        0.55
+      ],
+      "treatment_scores": [
+        0.75,
+        0.75
+      ],
+      "baseline_by_task": {
+        "blazor-wasm--v3-productcard-clamp-pretty-bundle": 0.55
+      },
+      "treatment_by_task": {
+        "blazor-wasm--v3-productcard-clamp-pretty-bundle": 0.75
+      },
+      "baseline_by_task_reps": {
+        "blazor-wasm--v3-productcard-clamp-pretty-bundle": [
+          0.55,
+          0.55
+        ]
+      },
+      "treatment_by_task_reps": {
+        "blazor-wasm--v3-productcard-clamp-pretty-bundle": [
+          0.75,
+          0.75
+        ]
+      },
+      "per_criterion": {
+        "aspect169-on-media@blazor-wasm--v3-productcard-clamp-pretty-bundle": {
+          "criterion_id": "aspect169-on-media",
+          "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 0,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 0,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": true,
+          "improved": false
+        },
+        "aspect169-shipped-in-bundle@blazor-wasm--v3-productcard-clamp-pretty-bundle": {
+          "criterion_id": "aspect169-shipped-in-bundle",
+          "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "bundle-version-query-updated@blazor-wasm--v3-productcard-clamp-pretty-bundle": {
+          "criterion_id": "bundle-version-query-updated",
+          "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 0,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 0,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "clamp3-on-description@blazor-wasm--v3-productcard-clamp-pretty-bundle": {
+          "criterion_id": "clamp3-on-description",
+          "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "clamp3-shipped-in-bundle@blazor-wasm--v3-productcard-clamp-pretty-bundle": {
+          "criterion_id": "clamp3-shipped-in-bundle",
+          "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "full-description-reachable-when-clamped@blazor-wasm--v3-productcard-clamp-pretty-bundle": {
+          "criterion_id": "full-description-reachable-when-clamped",
+          "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "no-stale-aspect43@blazor-wasm--v3-productcard-clamp-pretty-bundle": {
+          "criterion_id": "no-stale-aspect43",
+          "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "pretty-wrap-on-name@blazor-wasm--v3-productcard-clamp-pretty-bundle": {
+          "criterion_id": "pretty-wrap-on-name",
+          "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        }
+      },
+      "durations": {
+        "baseline_mean_s": 43.5,
+        "treatment_mean_s": 110.5
+      },
+      "changed_files_mean": {
+        "baseline": 1.0,
+        "treatment": 2.0
+      },
+      "regressed_criteria": [
+        "aspect169-on-media"
+      ],
+      "improved_criteria": [
+        "aspect169-shipped-in-bundle",
+        "clamp3-shipped-in-bundle"
+      ],
+      "verdict": "HARMFUL",
+      "verdict_label": "HARMFUL (mixed: net positive, one criterion regressed)"
+    }
+  },
+  "movers": [
+    {
+      "skill": "blazor-wasm",
+      "criterion_id": "aspect169-on-media",
+      "baseline_pass_tasks": 2,
+      "treatment_pass_tasks": 0,
+      "baseline_pass_runs": 2,
+      "treatment_pass_runs": 0,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": true,
+      "improved": false
+    },
+    {
+      "skill": "blazor-wasm",
+      "criterion_id": "aspect169-shipped-in-bundle",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "blazor-wasm",
+      "criterion_id": "clamp3-shipped-in-bundle",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    }
+  ],
+  "other_skill_loads": []
+}

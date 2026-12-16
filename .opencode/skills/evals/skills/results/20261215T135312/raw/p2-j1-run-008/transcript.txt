@@ -1,0 +1,8 @@
+Fixing ErrorHttpMapper to return one ProblemDetails shape for 400/409/404/500 — first reading the local construction pattern.
+Existing mapper only emits ProblemDetails for coded 400s. Checking how Error.Code defaults look so the extension isn't added empty for uncoded errors.
+Need to confirm ErrorOr's default codes before deciding when to emit the `code` extension.
+Strings inspection was inconclusive — verifying the default code values by running a small test instead.
+Found the SDK at ~/.dotnet — running the probe there.
+Measured defaults are `General.*` — desc-only errors aren't truly empty-coded. Now checking whether 404's empty message is intentional suppression or just legacy.
+Removing the probe and reworking the mapper: always ProblemDetails, per-status titles, preserved code key and metadata filtering, 404 detail from the error description.
+Changed `src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs` only: all mapped errors (400/409/404/500) now return ProblemDetails (`about:blank`, status, title, detail) via the matching controller result, preserving the `code` extension key and metadata filtering.

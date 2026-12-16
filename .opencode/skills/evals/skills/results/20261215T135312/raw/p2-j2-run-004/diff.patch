@@ -1,0 +1,403 @@
+diff --git c/src/blazor/ArggonStores.Web/Components/UI/Toast.razor i/src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+index 49a74dd..7362ee3 100644
+--- c/src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ i/src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -1,6 +1,6 @@
+ @namespace ArggonStores.Web.Components.UI
++@using Microsoft.Extensions.DependencyInjection
+ @implements IAsyncDisposable
+-@inject IJSRuntime JS
+ @inject IServiceProvider Services
+ 
+ @if (!isDismissed)
+@@ -32,7 +32,7 @@
+     [Parameter] public bool StartPaused { get; set; }
+ 
+     private ElementReference toastElement;
+-    private IJSObjectReference? module;
++    private ToastService toastService = default!;
+     private IJSObjectReference? avoidHandle;
+     private bool isVisible = true;
+     private bool isDismissed = false;
+@@ -62,6 +62,9 @@
+ 
+     protected override void OnInitialized()
+     {
++        toastService = Services.GetService<ToastService>()
++            ?? Services.GetService<IToastService>() as ToastService
++            ?? CreateToastService();
+         clock = Services.GetService<TimeProvider>() ?? TimeProvider.System;
+         Logger = (ILogger?)Services.GetService<ILogger<Toast>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+         if (StartPaused)
+@@ -79,6 +82,18 @@
+         }
+     }
+ 
++    private ToastService CreateToastService()
++    {
++        try
++        {
++            return ActivatorUtilities.GetServiceOrCreateInstance<ToastService>(Services);
++        }
++        catch (Exception)
++        {
++            return new ToastService();
++        }
++    }
++
+     protected override async Task OnAfterRenderAsync(bool firstRender)
+     {
+         if (!firstRender || isDismissed)
+@@ -88,15 +103,7 @@
+ 
+         try
+         {
+-            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/toast.js");
+-            if (disposed || isDismissed)
+-            {
+-                await module.DisposeAsync();
+-                module = null;
+-                return;
+-            }
+-
+-            avoidHandle = await module.InvokeAsync<IJSObjectReference?>("avoidFocused", toastElement);
++            avoidHandle = await toastService.AvoidFocusedAsync(toastElement);
+             if (disposed || isDismissed)
+             {
+                 await DetachAvoidanceAsync();
+@@ -108,7 +115,7 @@
+ 
+             if (isPaused && StartPaused)
+             {
+-                var held = await module.InvokeAsync<bool>("isHeldAfterEntrance", toastElement);
++                var held = await toastService.IsHeldAfterEntranceAsync(toastElement);
+                 if (!held && !disposed)
+                 {
+                     await ReleaseHold();
+@@ -167,9 +174,9 @@
+         var over = false;
+         try
+         {
+-            if (module is not null && !disposed && !isDismissed && !pointerGone)
++            if (toastService.IsModuleLoaded && !disposed && !isDismissed && !pointerGone)
+             {
+-                over = await module.InvokeAsync<bool>("isPointerOver", toastElement);
++                over = await toastService.IsPointerOverAsync(toastElement);
+             }
+         }
+         catch (Exception ex)
+@@ -208,12 +215,12 @@
+ 
+     private async Task StartKeyWatchAsync()
+     {
+-        if (module is null || keyWatch is not null) return;
++        if (!toastService.IsModuleLoaded || keyWatch is not null) return;
+         try
+         {
+             selfRef ??= DotNetObjectReference.Create(this);
+             var urgent = Type is ToastType.Error or ToastType.Warning;
+-            var watch = await module.InvokeAsync<IJSObjectReference?>("watchKeys", toastElement, selfRef, urgent);
++            var watch = await toastService.WatchKeysAsync(toastElement, selfRef, urgent);
+             if (disposed || isDismissed)
+             {
+                 await DisposeWatchAsync(watch);
+@@ -234,11 +241,11 @@
+ 
+     private async Task StartLeaveWatchAsync()
+     {
+-        if (module is null || leaveWatch is not null) return;
++        if (!toastService.IsModuleLoaded || leaveWatch is not null) return;
+         try
+         {
+             selfRef ??= DotNetObjectReference.Create(this);
+-            var watch = await module.InvokeAsync<IJSObjectReference?>("watchLeave", toastElement, selfRef);
++            var watch = await toastService.WatchLeaveAsync(toastElement, selfRef);
+             if (disposed || isDismissed)
+             {
+                 await DisposeWatchAsync(watch);
+@@ -256,11 +263,7 @@
+     {
+         try
+         {
+-            if (watch is not null)
+-            {
+-                if (module is not null) await module.InvokeVoidAsync("dispose", watch);
+-                await watch.DisposeAsync();
+-            }
++            await toastService.DisposeHandleAsync(watch);
+         }
+         catch (Exception)
+         {
+@@ -275,11 +278,11 @@
+ 
+     private async Task StartHoldWatchAsync()
+     {
+-        if (module is null) return;
++        if (!toastService.IsModuleLoaded) return;
+         try
+         {
+             selfRef ??= DotNetObjectReference.Create(this);
+-            var watch = await module.InvokeAsync<IJSObjectReference?>("watchHold", toastElement, selfRef);
++            var watch = await toastService.WatchHoldAsync(toastElement, selfRef);
+             if (disposed || isDismissed || !holdUnconfirmed)
+             {
+                 await DisposeWatchAsync(watch);
+@@ -318,11 +321,7 @@
+         holdWatch = null;
+         try
+         {
+-            if (watch is not null)
+-            {
+-                if (module is not null) await module.InvokeVoidAsync("dispose", watch);
+-                await watch.DisposeAsync();
+-            }
++            await toastService.DisposeHandleAsync(watch);
+         }
+         catch (Exception)
+         {
+@@ -455,14 +454,7 @@
+         avoidHandle = null;
+         try
+         {
+-            if (handle is not null)
+-            {
+-                if (module is not null)
+-                {
+-                    await module.InvokeVoidAsync("dispose", handle);
+-                }
+-                await handle.DisposeAsync();
+-            }
++            await toastService.DisposeHandleAsync(handle);
+         }
+         catch (Exception)
+         {
+@@ -484,15 +476,5 @@
+         dismissTimer?.Dispose();
+         removeTimer?.Dispose();
+         await DetachAvoidanceAsync();
+-        try
+-        {
+-            if (module is not null)
+-            {
+-                await module.DisposeAsync();
+-            }
+-        }
+-        catch (Exception)
+-        {
+-        }
+     }
+ }
+diff --git c/src/blazor/ArggonStores.Web/Program.cs i/src/blazor/ArggonStores.Web/Program.cs
+index d246df0..4cb51a0 100644
+--- c/src/blazor/ArggonStores.Web/Program.cs
++++ i/src/blazor/ArggonStores.Web/Program.cs
+@@ -108,6 +108,7 @@ builder.Services.AddScoped<IFederationClient, FederationClient>();
+ builder.Services.AddScoped<IDateTimeZoneService, DateTimeZoneService>();
+ builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();
+ builder.Services.AddSingleton<IToastService, ToastService>();
++builder.Services.AddSingleton<ToastService>(sp => (ToastService)sp.GetRequiredService<IToastService>());
+ builder.Services.AddSingleton(TimeProvider.System);
+ builder.Services.AddScoped<IOrdersHubClient, OrdersHubClient>();
+ builder.Services.AddScoped<IPendingOrdersPoller>(sp =>
+diff --git c/src/blazor/ArggonStores.Web/Services/ToastService.cs i/src/blazor/ArggonStores.Web/Services/ToastService.cs
+index b495fca..d3925dd 100644
+--- c/src/blazor/ArggonStores.Web/Services/ToastService.cs
++++ i/src/blazor/ArggonStores.Web/Services/ToastService.cs
+@@ -1,10 +1,12 @@
+ using ArggonStores.Web.Services.Abstractions;
++using Microsoft.AspNetCore.Components;
+ using Microsoft.Extensions.Logging;
+ using Microsoft.Extensions.Logging.Abstractions;
++using Microsoft.JSInterop;
+ 
+ namespace ArggonStores.Web.Services;
+ 
+-public sealed class ToastService : IToastService
++public sealed class ToastService : IToastService, IAsyncDisposable, IDisposable
+ {
+     public const int MinAutoDismissMs = 2000;
+ 
+@@ -12,6 +14,10 @@ public sealed class ToastService : IToastService
+ 
+     private readonly TimeProvider _timeProvider;
+     private readonly ILogger _logger;
++    private readonly IJSRuntime? _jsRuntime;
++    private readonly SemaphoreSlim _moduleLock = new(1, 1);
++    private IJSObjectReference? _module;
++    private bool _disposed;
+     private ITimer? _dismissTimer;
+     private long _sequence;
+     private long _timerStartedTicks;
+@@ -24,10 +30,18 @@ public sealed class ToastService : IToastService
+ 
+     public event Action? OnChange;
+ 
+-    public ToastService(TimeProvider? timeProvider = null, ILogger? logger = null)
++    internal bool IsModuleLoaded => _module is not null;
++
++    public ToastService(TimeProvider? timeProvider = null, ILogger? logger = null, IJSRuntime? jsRuntime = null)
+     {
+         _timeProvider = timeProvider ?? TimeProvider.System;
+         _logger = logger ?? NullLogger.Instance;
++        _jsRuntime = jsRuntime;
++    }
++
++    public ToastService(IJSRuntime? jsRuntime)
++        : this(null, null, jsRuntime)
++    {
+     }
+ 
+     public void Show(string message, ToastType type = ToastType.Info, int durationMs = 5000)
+@@ -51,6 +65,107 @@ public sealed class ToastService : IToastService
+         NotifyStateChanged();
+     }
+ 
++    public async Task ShowAsync(string message, ToastType type = ToastType.Info, int durationMs = 5000, CancellationToken cancellationToken = default)
++    {
++        Show(message, type, durationMs);
++
++        if (_jsRuntime is not null && !_disposed)
++        {
++            try
++            {
++                await GetModuleAsync(cancellationToken);
++            }
++            catch (Exception ex)
++            {
++                _logger.LogWarning(ex, "Toast JS module failed to load");
++            }
++        }
++    }
++
++    public async Task<IJSObjectReference?> AvoidFocusedAsync(ElementReference element, CancellationToken cancellationToken = default)
++    {
++        var module = await GetModuleAsync(cancellationToken);
++        return await module.InvokeAsync<IJSObjectReference?>("avoidFocused", cancellationToken, element);
++    }
++
++    public async Task<IJSObjectReference?> WatchLeaveAsync<TValue>(ElementReference element, DotNetObjectReference<TValue> dotNetReference, CancellationToken cancellationToken = default) where TValue : class
++    {
++        var module = await GetModuleAsync(cancellationToken);
++        return await module.InvokeAsync<IJSObjectReference?>("watchLeave", cancellationToken, element, dotNetReference);
++    }
++
++    public async Task<IJSObjectReference?> WatchKeysAsync<TValue>(ElementReference element, DotNetObjectReference<TValue> dotNetReference, bool urgent, CancellationToken cancellationToken = default) where TValue : class
++    {
++        var module = await GetModuleAsync(cancellationToken);
++        return await module.InvokeAsync<IJSObjectReference?>("watchKeys", cancellationToken, element, dotNetReference, urgent);
++    }
++
++    public async Task<IJSObjectReference?> WatchHoldAsync<TValue>(ElementReference element, DotNetObjectReference<TValue> dotNetReference, CancellationToken cancellationToken = default) where TValue : class
++    {
++        var module = await GetModuleAsync(cancellationToken);
++        return await module.InvokeAsync<IJSObjectReference?>("watchHold", cancellationToken, element, dotNetReference);
++    }
++
++    public async Task<bool> IsHeldAfterEntranceAsync(ElementReference element, CancellationToken cancellationToken = default)
++    {
++        var module = await GetModuleAsync(cancellationToken);
++        return await module.InvokeAsync<bool>("isHeldAfterEntrance", cancellationToken, element);
++    }
++
++    public async Task<bool> IsPointerOverAsync(ElementReference element, CancellationToken cancellationToken = default)
++    {
++        var module = await GetModuleAsync(cancellationToken);
++        return await module.InvokeAsync<bool>("isPointerOver", cancellationToken, element);
++    }
++
++    public async Task DisposeHandleAsync(IJSObjectReference? handle, CancellationToken cancellationToken = default)
++    {
++        if (handle is null)
++        {
++            return;
++        }
++
++        if (_module is not null)
++        {
++            await _module.InvokeVoidAsync("dispose", cancellationToken, handle);
++        }
++
++        await handle.DisposeAsync();
++    }
++
++    private async Task<IJSObjectReference> GetModuleAsync(CancellationToken cancellationToken = default)
++    {
++        if (_module is not null)
++        {
++            return _module;
++        }
++
++        if (_disposed)
++        {
++            throw new ObjectDisposedException(nameof(ToastService));
++        }
++
++        if (_jsRuntime is null)
++        {
++            throw new InvalidOperationException("ToastService requires an IJSRuntime to load the toast JS module.");
++        }
++
++        await _moduleLock.WaitAsync(cancellationToken);
++        try
++        {
++            if (_module is null)
++            {
++                _module = await _jsRuntime.InvokeAsync<IJSObjectReference>("import", cancellationToken, "./js/toast.js");
++            }
++
++            return _module;
++        }
++        finally
++        {
++            _moduleLock.Release();
++        }
++    }
++
+     public void Dismiss()
+     {
+         if (Current is null)
+@@ -111,4 +226,44 @@ public sealed class ToastService : IToastService
+         _dismissTimer = _timeProvider.CreateTimer(
+             _ => Dismiss(), null, TimeSpan.FromMilliseconds(durationMs), Timeout.InfiniteTimeSpan);
+     }
++
++    public async ValueTask DisposeAsync()
++    {
++        if (_disposed)
++        {
++            return;
++        }
++
++        _disposed = true;
++        _dismissTimer?.Dispose();
++        _dismissTimer = null;
++
++        if (_module is not null)
++        {
++            try { await _module.DisposeAsync(); } catch { }
++            _module = null;
++        }
++
++        _moduleLock.Dispose();
++    }
++
++    public void Dispose()
++    {
++        if (_disposed)
++        {
++            return;
++        }
++
++        _disposed = true;
++        _dismissTimer?.Dispose();
++        _dismissTimer = null;
++
++        if (_module is not null)
++        {
++            try { _ = _module.DisposeAsync(); } catch { }
++            _module = null;
++        }
++
++        _moduleLock.Dispose();
++    }
+ }

@@ -1,0 +1,12 @@
+diff --git c/src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs i/src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
+index a4814f4..50e277c 100644
+--- c/src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
++++ i/src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
+@@ -180,6 +180,7 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
+             .AsNoTracking()
+             .Include(o => o.Items)
+             .Include(o => o.PaymentTransactions)
++            .AsSplitQuery()
+             .Where(o => o.CustomerId == customerId)
+             .OrderByDescending(o => o.CreatedAt)
+             .ToListAsync(cancellationToken);

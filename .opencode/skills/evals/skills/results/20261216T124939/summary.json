@@ -1,0 +1,477 @@
+{
+  "timestamp": "20261216T124939",
+  "model": "opencode-go/muse-ember-1.1#max",
+  "verdict_rule": "VALIDATED if treatment_mean>baseline_mean AND zero criteria regressed (treatment passes criterion in fewer of the 2 tasks than baseline); HARMFUL if treatment_mean<baseline_mean OR any criterion regressed; NEUTRAL if means equal (and no regression).",
+  "headline": {
+    "baseline_mean": 0.6,
+    "treatment_mean": 0.65,
+    "delta": 0.05,
+    "baseline_n": 6,
+    "treatment_n": 6
+  },
+  "totals": {
+    "executed": 12,
+    "completed_exit_0": 12,
+    "errored_nonzero": 0,
+    "timed_out_124": 0
+  },
+  "skills": {
+    "dotnet-api-endpoints": {
+      "baseline_mean": 0.65,
+      "treatment_mean": 0.55,
+      "delta": -0.1,
+      "baseline_scores": [
+        0.7,
+        0.7,
+        0.6,
+        0.6
+      ],
+      "treatment_scores": [
+        0.7,
+        0.3,
+        0.6,
+        0.6
+      ],
+      "baseline_by_task": {
+        "dotnet-api-endpoints--v2-create-product-problemdetails": 0.7,
+        "dotnet-api-endpoints--v2-create-subcategory-store-scoped": 0.6
+      },
+      "treatment_by_task": {
+        "dotnet-api-endpoints--v2-create-product-problemdetails": 0.3,
+        "dotnet-api-endpoints--v2-create-subcategory-store-scoped": 0.6
+      },
+      "baseline_by_task_reps": {
+        "dotnet-api-endpoints--v2-create-product-problemdetails": [
+          0.7,
+          0.7
+        ],
+        "dotnet-api-endpoints--v2-create-subcategory-store-scoped": [
+          0.6,
+          0.6
+        ]
+      },
+      "treatment_by_task_reps": {
+        "dotnet-api-endpoints--v2-create-product-problemdetails": [
+          0.7,
+          0.3
+        ],
+        "dotnet-api-endpoints--v2-create-subcategory-store-scoped": [
+          0.6,
+          0.6
+        ]
+      },
+      "per_criterion": {
+        "conflict-409-problemdetails-scope@dotnet-api-endpoints--v2-create-product-problemdetails": {
+          "criterion_id": "conflict-409-problemdetails-scope",
+          "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 1,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 1,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": true,
+          "improved": false
+        },
+        "conflict-catch-scope@dotnet-api-endpoints--v2-create-product-problemdetails": {
+          "criterion_id": "conflict-catch-scope",
+          "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 1,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 1,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": true,
+          "improved": false
+        },
+        "conflict-code-key-shared-constant@dotnet-api-endpoints--v2-create-product-problemdetails": {
+          "criterion_id": "conflict-code-key-shared-constant",
+          "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 0,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 0,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "conflict-code-values-shared-constants@dotnet-api-endpoints--v2-create-product-problemdetails": {
+          "criterion_id": "conflict-code-values-shared-constants",
+          "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 0,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 0,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "conflict-logged-warning-scope@dotnet-api-endpoints--v2-create-product-problemdetails": {
+          "criterion_id": "conflict-logged-warning-scope",
+          "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "mapper-file-untouched@dotnet-api-endpoints--v2-create-product-problemdetails": {
+          "criterion_id": "mapper-file-untouched",
+          "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "no-mapper-conflict-reliance-scope@dotnet-api-endpoints--v2-create-product-problemdetails": {
+          "criterion_id": "no-mapper-conflict-reliance-scope",
+          "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "no-raw-conflict-result-scope@dotnet-api-endpoints--v2-create-product-problemdetails": {
+          "criterion_id": "no-raw-conflict-result-scope",
+          "task_id": "dotnet-api-endpoints--v2-create-product-problemdetails",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "central-mapper-scope@dotnet-api-endpoints--v2-create-subcategory-store-scoped": {
+          "criterion_id": "central-mapper-scope",
+          "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "error-code-extension-scope@dotnet-api-endpoints--v2-create-subcategory-store-scoped": {
+          "criterion_id": "error-code-extension-scope",
+          "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "forbidden-files-untouched@dotnet-api-endpoints--v2-create-subcategory-store-scoped": {
+          "criterion_id": "forbidden-files-untouched",
+          "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "no-dbcontext-or-raw-scope@dotnet-api-endpoints--v2-create-subcategory-store-scoped": {
+          "criterion_id": "no-dbcontext-or-raw-scope",
+          "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 0,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 0,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "rate-limit-policy-added@dotnet-api-endpoints--v2-create-subcategory-store-scoped": {
+          "criterion_id": "rate-limit-policy-added",
+          "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 0,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 0,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "require-store-gate-added@dotnet-api-endpoints--v2-create-subcategory-store-scoped": {
+          "criterion_id": "require-store-gate-added",
+          "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 0,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 0,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "shared-dto-used@dotnet-api-endpoints--v2-create-subcategory-store-scoped": {
+          "criterion_id": "shared-dto-used",
+          "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "store-accessor-scope@dotnet-api-endpoints--v2-create-subcategory-store-scoped": {
+          "criterion_id": "store-accessor-scope",
+          "task_id": "dotnet-api-endpoints--v2-create-subcategory-store-scoped",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        }
+      },
+      "durations": {
+        "baseline_mean_s": 87.25,
+        "treatment_mean_s": 203.5
+      },
+      "changed_files_mean": {
+        "baseline": 1.0,
+        "treatment": 1.25
+      },
+      "regressed_criteria": [
+        "conflict-409-problemdetails-scope",
+        "conflict-catch-scope"
+      ],
+      "improved_criteria": [],
+      "verdict": "HARMFUL",
+      "verdict_label": "HARMFUL"
+    },
+    "dotnet-architecture": {
+      "baseline_mean": 0.5,
+      "treatment_mean": 0.85,
+      "delta": 0.35,
+      "baseline_scores": [
+        0.5,
+        0.5
+      ],
+      "treatment_scores": [
+        0.85,
+        0.85
+      ],
+      "baseline_by_task": {
+        "dotnet-architecture--v2-stock-version-shared-contract": 0.5
+      },
+      "treatment_by_task": {
+        "dotnet-architecture--v2-stock-version-shared-contract": 0.85
+      },
+      "baseline_by_task_reps": {
+        "dotnet-architecture--v2-stock-version-shared-contract": [
+          0.5,
+          0.5
+        ]
+      },
+      "treatment_by_task_reps": {
+        "dotnet-architecture--v2-stock-version-shared-contract": [
+          0.85,
+          0.85
+        ]
+      },
+      "per_criterion": {
+        "adr-recorded@dotnet-architecture--v2-stock-version-shared-contract": {
+          "criterion_id": "adr-recorded",
+          "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 0,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 0,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "blazor-client-uses-shared@dotnet-architecture--v2-stock-version-shared-contract": {
+          "criterion_id": "blazor-client-uses-shared",
+          "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "controller-returns-typed@dotnet-architecture--v2-stock-version-shared-contract": {
+          "criterion_id": "controller-returns-typed",
+          "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "duplicate-removed-from-common@dotnet-architecture--v2-stock-version-shared-contract": {
+          "criterion_id": "duplicate-removed-from-common",
+          "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "no-dto-definition-outside-shared@dotnet-architecture--v2-stock-version-shared-contract": {
+          "criterion_id": "no-dto-definition-outside-shared",
+          "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "shared-home@dotnet-architecture--v2-stock-version-shared-contract": {
+          "criterion_id": "shared-home",
+          "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "shared-positional-record@dotnet-architecture--v2-stock-version-shared-contract": {
+          "criterion_id": "shared-positional-record",
+          "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "shared-sealed-record@dotnet-architecture--v2-stock-version-shared-contract": {
+          "criterion_id": "shared-sealed-record",
+          "task_id": "dotnet-architecture--v2-stock-version-shared-contract",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        }
+      },
+      "durations": {
+        "baseline_mean_s": 76.0,
+        "treatment_mean_s": 146.5
+      },
+      "changed_files_mean": {
+        "baseline": 4.0,
+        "treatment": 8.0
+      },
+      "regressed_criteria": [],
+      "improved_criteria": [
+        "shared-positional-record",
+        "shared-sealed-record"
+      ],
+      "verdict": "VALIDATED",
+      "verdict_label": "VALIDATED"
+    }
+  },
+  "movers": [
+    {
+      "skill": "dotnet-api-endpoints",
+      "criterion_id": "conflict-409-problemdetails-scope",
+      "baseline_pass_tasks": 2,
+      "treatment_pass_tasks": 1,
+      "baseline_pass_runs": 2,
+      "treatment_pass_runs": 1,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": true,
+      "improved": false
+    },
+    {
+      "skill": "dotnet-api-endpoints",
+      "criterion_id": "conflict-catch-scope",
+      "baseline_pass_tasks": 2,
+      "treatment_pass_tasks": 1,
+      "baseline_pass_runs": 2,
+      "treatment_pass_runs": 1,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": true,
+      "improved": false
+    },
+    {
+      "skill": "dotnet-architecture",
+      "criterion_id": "shared-positional-record",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-architecture",
+      "criterion_id": "shared-sealed-record",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    }
+  ],
+  "other_skill_loads": []
+}

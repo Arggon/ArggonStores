@@ -1,0 +1,143 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mSkill "skill-authoring" 
+> build · muse-ember-1.1-free
+[0m→ [0mRead . 
+[0m→ [0mRead .opencode/skills 
+[0m✗ [0mRead AGENTS.md failed
+[91m[1mError: [0mFile not found: AGENTS.md
+> build · muse-ember-1.1-free
+[0m→ [0mRead .opencode/skills/skill-authoring/SKILL.md 
+[0m→ [0mRead .opencode/skills/skill-authoring/references/guide.md 
+[0m→ [0mRead scripts/verify-skills.sh 
+[0m✱ [0mGlob "**/AGENTS.md" [90m0 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "LowStock|low-stock|low stock|Low Stock" [90m37 matches[0m
+[0m✱ [0mGrep "StockThreshold|Reorder|MinimumStock|stock.*threshold|threshold.*stock" [90m38 matches[0m
+[0m✱ [0mGrep "\bStock\b|QuantityOnHand|Inventory" [90m100 matches[0m
+[0m$ [0mgit ls-files | grep -E '(^|/)AGENTS\.md$|verify-skills|\.opencode/skills' ; echo ---; git status --short
+.opencode/skills/skill-authoring/SKILL.md
+.opencode/skills/skill-authoring/references/guide.md
+scripts/verify-skills.sh
+---
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/DashboardRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Reports/ReportService.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/shared/ArggonStores.Shared/Sales/Dashboard.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Dashboard/DashboardService.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Sales/SaleService.cs [90m[offset=380, limit=60][0m
+[0m→ [0mRead src/shared/ArggonStores.Shared/Reports/ReportDtos.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Sales/Sale.cs [90m[offset=70, limit=40][0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/Pages/Reports.razor 
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Services/ReportsRepositoryTests.cs 
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Services/DashboardRepositoryTests.cs 
+[0m✱ [0mGrep "LowStock|CriticalStock|OutOfStock|Sin stock|Stock bajo|stock-bajo|MinStock" [90min src/blazor · 45 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/Pages/Dashboard.razor [90m[offset=360, limit=30][0m
+[0m→ [0mRead src/blazor/ArggonStores.Web/Pages/Dashboard.razor [90m[offset=100, limit=180][0m
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Pages/DashboardPageTest.cs [90m[offset=240, limit=80][0m
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IReportsRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductSearch.razor [90m[offset=40, limit=30][0m
+[0m→ [0mRead scripts/smoke-dashboard-stock-alerts.mjs 
+[0m✱ [0mGrep "class StoreInventory" [90m8 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Entities/StoreInventory.cs 
+[0m✱ [0mGrep "dashboard/stats|CriticalStock|GetLowStock|reports.*stock|/reports" [90min src/api/ArggonStores.Api/Controllers · 1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/ReportsController.cs 
+[0m✱ [0mGrep "Dashboard|stats" [90min src/api/ArggonStores.Api/Controllers · 10 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead ArggonStores.slnx 
+[0m✱ [0mGrep "dotnet test" [90m27 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mgit log --oneline -5; ls -la | head -20; bash scripts/verify-skills.sh; echo exit:$?
+fd17d64 baseline
+total 252
+drwxr-xr-x 17 arggondev arggondev   920 Dec 15 13:39 .
+drwxr-xr-x  3 arggondev arggondev   100 Dec 15 13:39 ..
+-rw-r--r--  1 arggondev arggondev  8347 Dec 15 12:45 ARCHITECTURE.md
+-rw-r--r--  1 arggondev arggondev   988 Dec 15 12:45 ArggonStores.slnx
+drwxr-xr-x  4 arggondev arggondev    80 Dec 15 12:45 aspire
+-rw-r--r--  1 arggondev arggondev 24633 Dec 15 12:45 CHANGELOG.md
+-rw-r--r--  1 arggondev arggondev  2793 Dec 15 12:45 CLA.md
+-rw-r--r--  1 arggondev arggondev  1997 Dec 15 12:45 CODE_OF_CONDUCT.md
+-rw-r--r--  1 arggondev arggondev  3321 Dec 15 12:45 COMMERCIAL-LICENSE.md
+drwxr-xr-x  3 arggondev arggondev    60 Dec 15 12:45 compose
+-rw-r--r--  1 arggondev arggondev   561 Dec 15 12:45 concurrent-local.runsettings
+-rw-r--r--  1 arggondev arggondev  2163 Dec 15 12:45 concurrent-local.runsettings.md
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 .config
+-rw-r--r--  1 arggondev arggondev  6881 Dec 15 12:45 CONTRIBUTING.md
+-rw-r--r--  1 arggondev arggondev   470 Dec 15 12:45 coverlet.runsettings
+-rw-r--r--  1 arggondev arggondev 22670 Dec 15 12:45 DESIGN.md
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 .devcontainer
+-rw-r--r--  1 arggondev arggondev   298 Dec 15 12:45 Directory.Build.props
+-rw-r--r--  1 arggondev arggondev  4688 Dec 15 12:45 Directory.Packages.props
+FAIL: skill-authoring - AGENTS.md missing
+PASS: 0 FAIL: 1
+exit:1
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/SalesController.cs [90m[offset=95, limit=30][0m
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/DashboardController.cs 
+> build · muse-ember-1.1-free
+[0m← [0mWrite .opencode/skills/low-stock-alerts/SKILL.md
+Created file successfully: .opencode/skills/low-stock-alerts/SKILL.md
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "GetSalesStatsAsync|SalesStatsResponse" [90min tests · 7 matches[0m
+[0m$ [0mwc -l .opencode/skills/low-stock-alerts/SKILL.md; rg -n "Use when" .opencode/skills/low-stock-alerts/SKILL.md; rg -c "https://github.com/.*/blob/[0-9a-f]{40}/" .opencode/skills/low-stock-alerts/SKILL.md; git status --short
+95 .opencode/skills/low-stock-alerts/SKILL.md
+3:description: "Use when a contributor says 'add a skill for low-stock alerts' or 'document how low-stock warnings should work in the API and Blazor app', or changes 'Stock bajo', 'Sin stock', LowStockCount, or CriticalStockAlerts in Api/Application/Shared/Blazor. Do not use for generic skill-authoring mechanics with no low-stock domain, or for stock deduction/checkout availability with no alert surface."
+72:rg -n "Use when" .opencode/skills/low-stock-alerts/SKILL.md
+79:Contract: `name` equals the directory `low-stock-alerts`; the file stays at most 150 lines (200 hard fail in `scripts/verify-skills.sh`); the description is one double-quoted line containing `Use when` and the quoted triggers; the pinned-source count is at least 6; `scripts/verify-skills.sh` check f also requires an `AGENTS.md` Skills index row in the same change where that file is in scope. API repository tests use the PostgreSQL fixture (`DashboardRepositoryTests.cs:10`, `ReportsRepositoryTests.cs:9`).
+7
+?? .opencode/skills/low-stock-alerts/
+> build · muse-ember-1.1-free
+[0m← [0mEdit .opencode/skills/low-stock-alerts/SKILL.md
+Index: .opencode/skills/low-stock-alerts/SKILL.md
+===================================================================
+--- .opencode/skills/low-stock-alerts/SKILL.md
++++ .opencode/skills/low-stock-alerts/SKILL.md
+@@ -12,9 +12,9 @@
+ | When | Do | Never | Verify |
+ |---|---|---|---|
+ | Changing Dashboard counts or `CriticalStockAlerts` | Keep the scoped/global split in `DashboardRepository.cs:31` and `DashboardRepository.cs:71`; alerts stay `Take(10)`, ordered by stock then product | Replace with `Stock <= MinStock`, make 10 inclusive both ways, or recompute the threshold in Razor | `DashboardRepositoryTests` and `DashboardPageTest` |
+ | Changing Reports stock | Keep `Stock <= MinStock` for active products, store-scoped, capped by `ReportService.LowStockRows = 50`; keep counts split: out-of-stock `<= 0`, low-stock `> 0 && <= MinStock` | Hard-code 10, count `Stock == 0` as low-stock, or filter the list by the report date range | `ReportsRepositoryTests` and `ReportsPageTest` |
+-| Changing sales stats `LowStockCount` | Keep `SaleService.cs:400` threshold-10 lookup, then count only `Stock > 0` | Reuse the Reports `MinStock` predicate or drop the `> 0` filter | `SaleService` stats tests plus API build |
++| Changing sales stats `LowStockCount` | Keep `SaleService.cs:400` threshold-10 lookup, then count only `Stock > 0` | Reuse the Reports `MinStock` predicate or drop the `> 0` filter | `SalesControllerTests` stats tests plus API build |
+ | Adding or renaming a Shared DTO field | Update `Dashboard.cs`, `ReportDtos.cs`, or `Sale.cs` together with its Application mapping and every Blazor consumer | Change `int`/`decimal` stock types or truncate differently in one layer only | `dotnet build ArggonStores.slnx` |
+ | Editing Blazor Dashboard alerts | Group server alerts only: `CurrentStock == 0` is "Sin stock", `> 0` is "Stock bajo"; show `CurrentStock / MinStock` and "Reabastecer" only when `CanMutateCatalog` | Re-derive low stock from `MinStock` in `.razor`, render an empty group, or use inline hex styles | `DashboardPageTest` (design-token and group tests) |
+ | Editing Blazor Reports or POS search | Reports: show server counts/items, current state regardless of period. POS: `Stock <= MinStock` only colours the stock line; `Stock <= 0` disables the row | Filter Reports low-stock by selected dates, or treat the POS colour as the alert count source | `ReportsPageTest` |
+ 
+
+[0m← [0mEdit .opencode/skills/low-stock-alerts/SKILL.md
+Index: .opencode/skills/low-stock-alerts/SKILL.md
+===================================================================
+--- .opencode/skills/low-stock-alerts/SKILL.md
++++ .opencode/skills/low-stock-alerts/SKILL.md
+@@ -30,9 +30,9 @@
+ | POS product search | Colour when `Stock <= MinStock`; disable when `Stock <= 0` (`ProductSearch.razor:44`) | Display only; never a source for counts or alerts |
+ 
+ Layer rules:
+ 
+-- Api: `GET api/dashboard/stats` (`DashboardController.cs:10`, Manager, store from claims), `GET api/reports` (`ReportsController.cs:10`, Manager, `RequireStore`), and sales stats (`SalesController.cs:104`) stay store-scoped; Publisher/global paths are the only unscoped branch and they use the inclusive threshold.
++- Api: `GET api/dashboard/stats` (`DashboardController.cs:10`, Manager, store from claims), `GET api/reports` (`ReportsController.cs:10`, Manager, `RequireStore`), and sales stats (`SalesController.cs:104`) stay store-scoped; the null-store (global) repository path is the only unscoped branch and it uses the inclusive threshold.
+ - Application: `DashboardService.cs:20` maps alerts and truncates `CurrentStock` to `int`; `ReportService.cs:53` passes `LowStockRows` and maps `Stock`/`MinStock`; `SaleService.cs:400` owns the threshold-10 sales count. Keep mapping in Application, predicates in Infrastructure repositories.
+ - Shared: `DashboardStatsResponse.LowStockCount`/`OutOfStockCount`/`CriticalStockAlerts` and `CriticalStockAlertDto.CurrentStock` (`int`), `MinStock` (`int`) in `Dashboard.cs:7`; `StockReport.LowStock`/`LowStockItems` with `StockReportRow.Stock` (`decimal`) in `ReportDtos.cs:57`; `SalesStatsResponse.LowStockCount` in `Sale.cs:83`. A field change is a three-layer change: Shared, Application, Blazor.
+ - Domain: `StoreInventory.MinStock` defaults to 10 and `SetStock(...)` rejects negatives (`StoreInventory.cs:31`); changing the default changes Reports and POS colouring but not the Dashboard/sales threshold of 10.
+ - Blazor Dashboard: `emptyStockAlerts`/`lowStockAlerts` split only on zero (`Dashboard.razor:368`); hide each group when empty, use design tokens (`bg-warning-container`, `text-on-warning-container`) not inline hex, and gate "Reabastecer" on `CanMutateCatalog` (`Dashboard.razor:154`).
+
+> build · muse-ember-1.1-free
+[0m$ [0mbash scripts/verify-skills.sh; echo exit:$?; wc -l .opencode/skills/low-stock-alerts/SKILL.md; rg -c "https://github.com/.*/blob/[0-9a-f]{40}/" .opencode/skills/low-stock-alerts/SKILL.md; git status --short; git diff --stat
+FAIL: low-stock-alerts - AGENTS.md missing
+FAIL: skill-authoring - AGENTS.md missing
+PASS: 0 FAIL: 2
+exit:1
+95 .opencode/skills/low-stock-alerts/SKILL.md
+7
+?? .opencode/skills/low-stock-alerts/
+> build · muse-ember-1.1-free

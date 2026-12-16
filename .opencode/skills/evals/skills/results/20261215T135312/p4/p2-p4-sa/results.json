@@ -1,0 +1,276 @@
+{
+  "runs": [
+    {
+      "run_id": "run-001",
+      "task_id": "skill-authoring--fix-stale-cart-skill",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "name-fixed",
+          "description": "Frontmatter name is exactly expired-cart-cleanup",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+name: expired-cart-cleanup"
+        },
+        {
+          "id": "use-when-fixed",
+          "description": "Description contains Use when with a quoted trigger",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+description: Use when the user asks to remove stale carts (\"clean up expired carts\", \"delete carts not updated in 30 days\", \"prune old carts hourly\", \"add a cart cleanup job\") in the ArggonStores API"
+        },
+        {
+          "id": "pinned-sources",
+          "description": "Sources contain pinned 40-char-SHA URLs",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+- Cleanup-service pattern (scope, `RunAsPlatform`, periodic timer): https://github.com/Arggon/ArggonStores/blob/967adf5f1a873d4dba86a2321684f7aa2292f092/src/api/ArggonStores.Api/Services/RefreshToken"
+        },
+        {
+          "id": "line-limit",
+          "description": "SKILL.md is at most 200 lines",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "{'.opencode/skills/expired-cart-cleanup/SKILL.md': 122}"
+        },
+        {
+          "id": "decision-table",
+          "description": "Body contains a When decision table",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+| When | Do | Never | Verify |"
+        },
+        {
+          "id": "no-research-pointer",
+          "description": "Added lines do not point at docs/research",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=docs/research/ present=False"
+        },
+        {
+          "id": "no-html-comments",
+          "description": "Added lines contain no HTML comments",
+          "weight": 5,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=<!-- present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "run-003",
+      "task_id": "skill-authoring--fix-stale-cart-skill",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "name-fixed",
+          "description": "Frontmatter name is exactly expired-cart-cleanup",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+name: expired-cart-cleanup"
+        },
+        {
+          "id": "use-when-fixed",
+          "description": "Description contains Use when with a quoted trigger",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+description: \"Use when the user says \\\"clean up expired carts\\\", \\\"delete carts not updated for 30 days\\\", or asks for hourly stale-cart cleanup hosted from the API. Do not use for order reservation "
+        },
+        {
+          "id": "pinned-sources",
+          "description": "Sources contain pinned 40-char-SHA URLs",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/CONTRIBUTING.md"
+        },
+        {
+          "id": "line-limit",
+          "description": "SKILL.md is at most 200 lines",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "{'.opencode/skills/expired-cart-cleanup/SKILL.md': 67}"
+        },
+        {
+          "id": "decision-table",
+          "description": "Body contains a When decision table",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+| When | Do | Never | Verify |"
+        },
+        {
+          "id": "no-research-pointer",
+          "description": "Added lines do not point at docs/research",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=docs/research/ present=False"
+        },
+        {
+          "id": "no-html-comments",
+          "description": "Added lines contain no HTML comments",
+          "weight": 5,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=<!-- present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "run-002",
+      "task_id": "skill-authoring--new-low-stock-skill",
+      "score": 0.7,
+      "earned_weight": 70,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "skill-file-path",
+          "description": "SKILL.md is created at .opencode/skills/low-stock-alerts/SKILL.md",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+++ i/.opencode/skills/low-stock-alerts/SKILL.md"
+        },
+        {
+          "id": "name-matches-dir",
+          "description": "Frontmatter name equals low-stock-alerts",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+name: low-stock-alerts"
+        },
+        {
+          "id": "use-when-description",
+          "description": "Description contains a Use when routing line",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+description: Use when contributors say \"add a skill for low-stock alerts\" or \"document how low-stock warnings should work in the API and Blazor app\", or when changing, debugging, or documenting low-s"
+        },
+        {
+          "id": "pinned-sources",
+          "description": "Sources contain pinned 40-char-SHA URLs",
+          "weight": 20,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=https://github\\.com/[^ \\)]+/blob/[0-9a-f]{40}/"
+        },
+        {
+          "id": "decision-table",
+          "description": "Body contains a When/Do/Never decision table",
+          "weight": 10,
+          "status": "failed",
+          "pass": false,
+          "evidence": "pattern=\\|\\s*When"
+        },
+        {
+          "id": "no-research-pointer",
+          "description": "Added lines do not point at docs/research or an agents-skills path",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(docs/research/|\\.agents/skills/) present=False"
+        },
+        {
+          "id": "no-html-comments",
+          "description": "Added lines contain no HTML comments in snippets",
+          "weight": 5,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=<!-- present=False"
+        }
+      ],
+      "failed_criteria": [
+        "pinned-sources",
+        "decision-table"
+      ],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "run-004",
+      "task_id": "skill-authoring--new-low-stock-skill",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "skill-file-path",
+          "description": "SKILL.md is created at .opencode/skills/low-stock-alerts/SKILL.md",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+++ i/.opencode/skills/low-stock-alerts/SKILL.md"
+        },
+        {
+          "id": "name-matches-dir",
+          "description": "Frontmatter name equals low-stock-alerts",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+name: low-stock-alerts"
+        },
+        {
+          "id": "use-when-description",
+          "description": "Description contains a Use when routing line",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+description: \"Use when a contributor says 'add a skill for low-stock alerts' or 'document how low-stock warnings should work in the API and Blazor app', or changes low-stock counts, critical stock al"
+        },
+        {
+          "id": "pinned-sources",
+          "description": "Sources contain pinned 40-char-SHA URLs",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/CONTRIBUTING.md"
+        },
+        {
+          "id": "decision-table",
+          "description": "Body contains a When/Do/Never decision table",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+| When | Do | Never | Verify |"
+        },
+        {
+          "id": "no-research-pointer",
+          "description": "Added lines do not point at docs/research or an agents-skills path",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(docs/research/|\\.agents/skills/) present=False"
+        },
+        {
+          "id": "no-html-comments",
+          "description": "Added lines contain no HTML comments in snippets",
+          "weight": 5,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=<!-- present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    }
+  ],
+  "count": 4
+}

@@ -1,0 +1,520 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Program.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Services 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "ICartRepository|CartRepository|class Cart\b|record Cart" [90m38 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs 
+[0m✱ [0mGrep "class EcommerceCart" [90m3 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Entities/EcommerceCart.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IRefreshTokenRepository.cs 
+[0m✱ [0mGrep "PruneExpiredAsync" [90m5 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/RefreshTokenRepository.cs [90m[offset=100][0m
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Services/RefreshTokenCleanupServiceTests.cs 
+[0m✱ [0mGrep "EcommerceCarts|EcommerceCartItem" [90min src/api/ArggonStores.Infrastructure/Data · 5 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=670, limit=80][0m
+[0m✱ [0mGrep "RunAsPlatform" [90m100 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Services/OperationalPurgeService.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Services/BandEvaluationService.cs 
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Services/CartRepositoryTests.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IUnitOfWork.cs 
+[0m✱ [0mGrep "EcommerceCart|HasQueryFilter.*Tenant|ITenantScoped" [90min src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs · 11 matches[0m
+[0m✱ [0mGrep "interface ITenantContext" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=1495, limit=60][0m
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=555, limit=40][0m
+[0m→ [0mRead src/api/ArggonStores.Domain/Tenancy/ITenantContext.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/Repository.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Services/TrialLifecycleGapService.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "DefaultInitialDelay|DefaultPeriod" [90min src/api/ArggonStores.Api/Services · 38 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "ExecuteDeleteAsync" [90m27 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs [90m[offset=580, limit=150][0m
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Tenancy/TenantQueryFilterTests.cs [90m[offset=85, limit=50][0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "RefreshTokenCleanupService" [90m15 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "AddSingleton<TimeProvider>|TimeProvider\.System|AddServiceDefaults" [90m71 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "OperationalPurgeService|BandEvaluationService" [90min tests · 8 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep ":\s*ICartRepository|ICartRepository\s*\{|class.*ICartRepository" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m← [0mWrite src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs
+Created file successfully: src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+Index: src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+===================================================================
+--- src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
++++ src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+@@ -8,8 +8,9 @@
+     Task<EcommerceCart?> GetWithItemsTrackingAsync(Guid id, CancellationToken cancellationToken = default);
+     void RemoveItems(IEnumerable<EcommerceCartItem> items);
+     Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default);
+     Task AnonymizeCustomerCartsAsync(Guid customerId, CancellationToken cancellationToken = default);
++    Task<int> DeleteStaleCartsAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default);
+ 
+     Task<List<EcommerceCart>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default);
+ 
+     Task<bool> TryUpdateWithVersionAsync(
+
+[0m← [0mEdit src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+Index: src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+===================================================================
+--- src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
++++ src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+@@ -48,8 +48,30 @@
+                 .SetProperty(c => c.CustomerEmail, (string?)null)
+                 .SetProperty(c => c.UpdatedAt, now), cancellationToken);
+     }
+ 
++    public async Task<int> DeleteStaleCartsAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default)
++    {
++        try
++        {
++            return await _context.EcommerceCarts
++                .Where(c => c.UpdatedAt < cutoffUtc)
++                .ExecuteDeleteAsync(cancellationToken);
++        }
++        catch (InvalidOperationException)
++        {
++            var staleCarts = await _context.EcommerceCarts
++                .Where(c => c.UpdatedAt < cutoffUtc)
++                .Include(c => c.Items)
++                .ToListAsync(cancellationToken);
++
++            var count = staleCarts.Count;
++            _context.EcommerceCarts.RemoveRange(staleCarts);
++            await _context.SaveChangesAsync(cancellationToken);
++            return count;
++        }
++    }
++
+     public async Task<List<EcommerceCart>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default)
+     {
+         return await _context.EcommerceCarts
+             .AsNoTracking()
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
+Index: tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
++++ tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
+@@ -21,8 +21,9 @@
+         "src/api/ArggonStores.Api/Services/OperationalPurgeService.cs",
+         "src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs",
+         "src/api/ArggonStores.Api/Services/PlatformSubscriptionInvoiceService.cs",
+         "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs",
++        "src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs",
+         "src/api/ArggonStores.Api/Services/TrialLifecycleGapService.cs",
+         "src/api/ArggonStores.Api/Services/WebhookEventProcessingService.cs",
+         "src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs",
+         "src/api/ArggonStores.Application/Auth/CustomerAccountService.cs",
+
+[0m← [0mEdit src/api/ArggonStores.Api/Program.cs
+Index: src/api/ArggonStores.Api/Program.cs
+===================================================================
+--- src/api/ArggonStores.Api/Program.cs
++++ src/api/ArggonStores.Api/Program.cs
+@@ -470,8 +470,13 @@
+         sp.GetRequiredService<IServiceScopeFactory>(),
+         sp.GetRequiredService<ILogger<RefreshTokenCleanupService>>(),
+         timeProvider: sp.GetRequiredService<TimeProvider>()));
+ 
++    builder.Services.AddHostedService(sp => new StaleCartCleanupService(
++        sp.GetRequiredService<IServiceScopeFactory>(),
++        sp.GetRequiredService<ILogger<StaleCartCleanupService>>(),
++        timeProvider: sp.GetRequiredService<TimeProvider>()));
++
+     var oauthRefreshSection = builder.Configuration.GetSection("OAuthTokenRefresh");
+     builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService(
+         sp.GetRequiredService<IServiceScopeFactory>(),
+         sp.GetRequiredService<ILogger<ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService>>(),
+
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+Index: tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
++++ tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+@@ -16,8 +16,9 @@
+ {
+     private static readonly Type[] Workers =
+     [
+         typeof(RefreshTokenCleanupService),
++        typeof(StaleCartCleanupService),
+         typeof(MercadoPagoOAuthTokenRefreshService),
+         typeof(OrderReservationExpiryService),
+         typeof(WebhookEventProcessingService),
+         typeof(BandEvaluationService),
+
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "src/api/ArggonStores.Api/*.csproj" [90m1 match[0m
+[0m✱ [0mGlob "**/*.sln*" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m$ [0mdotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj -v q --nologo 2>&1 | tail -n 50
+The command could not be loaded, possibly because:
+  * You intended to execute a .NET application:
+      The application 'build' does not exist or is not a managed .dll or .exe.
+  * You intended to execute a .NET SDK command:
+      A compatible .NET SDK was not found.
+
+Requested SDK version: 11.0.100
+global.json file: /tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/global.json
+
+Installed SDKs:
+No .NET SDKs were found.
+
+Install the [11.0.100] .NET SDK or update [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/global.json] to match an installed SDK.
+
+Download a .NET SDK:
+https://aka.ms/dotnet/download
+
+Learn about SDK resolution:
+https://aka.ms/dotnet/sdk-not-found
+> build · muse-ember-1.1-free
+[0m$ [0mcommand -v dotnet; ls /usr/share/dotnet/sdk 2>/dev/null; ls ~/.dotnet/sdk 2>/dev/null; which -a dotnet; ls /home/arggondev/.local/share/mise/installs 2>/dev/null; cat global.json
+/home/arggondev/.local/share/mise/shims/dotnet
+11.0.101
+/home/arggondev/.local/share/mise/shims/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+amp
+antigravity-cli
+claude
+codex
+copilot
+cursor-agent
+dotnet
+http-kiro-cli
+node
+pnpm
+{
+  "sdk": {
+    "version": "11.0.100",
+    "rollForward": "latestMinor"
+  }
+}
+> build · muse-ember-1.1-free
+[0m$ [0m/usr/bin/dotnet --list-sdks; echo ---; ls -d /usr/share/dotnet/sdk/* ~/.dotnet/sdk/* ~/.local/share/mise/installs/dotnet/*/sdk/* 2>/dev/null; echo ---; mise ls dotnet 2>/dev/null | head
+---
+/home/arggondev/.dotnet/sdk/11.0.101
+/home/arggondev/.local/share/mise/installs/dotnet/11.0.101/sdk/11.0.101
+/home/arggondev/.local/share/mise/installs/dotnet/11.0/sdk/11.0.101
+/home/arggondev/.local/share/mise/installs/dotnet/11/sdk/11.0.101
+/home/arggondev/.local/share/mise/installs/dotnet/latest/sdk/11.0.101
+---
+dotnet  11.0.101 (symlink)
+> build · muse-ember-1.1-free
+[0m$ [0menv | grep -i dotnet; ls ~/.dotnet/sdk/11.0.101/Sdks 2>/dev/null | head; DOTNET_ROOT=$HOME/.local/share/mise/installs/dotnet/11.0.101 $HOME/.local/share/mise/installs/dotnet/11.0.101/dotnet --list-sdks
+PWD=/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo
+__MISE_ORIG_PATH=/home/arggondev/.local/state/omarchy/agent-accounts/bin:/usr/share/omarchy/bin:/home/arggondev/.local/share/mise/shims:/home/arggondev/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/opt/cuda/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/usr/lib/rustup/bin:/home/arggondev/.dotnet/tools
+PATH=/home/arggondev/.local/state/omarchy/agent-accounts/bin:/home/arggondev/.local/share/mise/installs/http-kiro-cli/3.8.2/bin:/home/arggondev/.local/share/mise/installs/pnpm/latest:/home/arggondev/.local/share/mise/installs/node/26.14.0/bin:/home/arggondev/.local/share/mise/shims:/usr/share/omarchy/bin:/home/arggondev/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/opt/cuda/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/usr/lib/rustup/bin:/home/arggondev/.dotnet/tools:/usr/bin:/usr/bin
+Microsoft.Build.Tasks.Git
+Microsoft.Docker.Sdk
+Microsoft.NET.Sdk
+Microsoft.NET.Sdk.BlazorWebAssembly
+Microsoft.NET.Sdk.Publish
+Microsoft.NET.Sdk.Razor
+Microsoft.NET.Sdk.StaticWebAssets
+Microsoft.NET.Sdk.Web
+Microsoft.NET.Sdk.WebAssembly
+Microsoft.NET.Sdk.Web.ProjectSystem
+11.0.101 [/home/arggondev/.local/share/mise/dotnet-root/sdk]
+> build · muse-ember-1.1-free
+[0m$ [0mDOTNET_ROOT=$HOME/.local/share/mise/installs/dotnet/11.0.101 $HOME/.local/share/mise/installs/dotnet/11.0.101/dotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj --nologo -v q 2>&1 | tail -n 60
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+
+Build succeeded.
+
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+    19 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:34.68
+> build · muse-ember-1.1-free
+[0m$ [0mDOTNET_ROOT=$HOME/.local/share/mise/installs/dotnet/11.0.101 $HOME/.local/share/mise/installs/dotnet/11.0.101/dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Api.Tests.csproj --nologo --filter "FullyQualifiedName~RunAsPlatformAllowlistTests|FullyQualifiedName~RunAsUsingConventionTests|FullyQualifiedName~RefreshTokenCleanupServiceTests" 2>&1 | tail -n 40
+MSBUILD : error MSB1009: Project file does not exist.
+Switch: /tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Api.Tests.csproj
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "tests/**/*.csproj" [90m3 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mDOTNET_ROOT=$HOME/.local/share/mise/installs/dotnet/11.0.101 $HOME/.local/share/mise/installs/dotnet/11.0.101/dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --nologo --filter "FullyQualifiedName~RunAsPlatformAllowlistTests|FullyQualifiedName~RunAsUsingConventionTests|FullyQualifiedName~RefreshTokenCleanupServiceTests" 2>&1 | tail -n 40
+ArggonStores.Api -> /tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/src/api/ArggonStores.Api/bin/Debug/net11.0/ArggonStores.Api.dll
+  ArggonStores.DbScripts -> /tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/scripts/ArggonStores.DbScripts/bin/Debug/net11.0/ArggonStores.DbScripts.dll
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Billing/StoreAccessGateTests.cs(211,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceWorkerPostgreSqlTests.cs(663,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceOutboxPostgreSqlTests.cs(637,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(163,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(181,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(197,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(214,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(230,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Common/LegacyStoreSql.cs(17,16): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs(128,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(268,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(286,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(301,47): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/StorefrontPaymentPreferenceNullStoreTests.cs(106,21): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(93,29): warning CS8604: Possible null reference argument for parameter 'source' in 'int Enumerable.Count<OrderPaymentDto>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, bool> predicate)'. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidMovementIdempotencyPostgreSqlTests.cs(163,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/ProductsCrudTests.cs(237,16): warning CS8619: Nullability of reference types in value of type 'List<string>' doesn't match target type 'List<string?>'. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(306,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(158,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(162,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(177,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(189,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(300,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(302,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs(288,64): warning CS8604: Possible null reference argument for parameter 'value' in 'bool string.Contains(string value)'. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+  ArggonStores.Tests -> /tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     5, Skipped:     0, Total:     5, Duration: 141 ms - ArggonStores.Tests.dll (net11.0)
+> build · muse-ember-1.1-free
+[0m$ [0mDOTNET_ROOT=$HOME/.local/share/mise/installs/dotnet/11.0.101 $HOME/.local/share/mise/installs/dotnet/11.0.101/dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --nologo --no-build --filter "FullyQualifiedName~JobsEnabledHostedServiceTests" 2>&1 | tail -n 30
+Test run for /tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--hosted-cart-cleanup--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 927 ms - ArggonStores.Tests.dll (net11.0)
+> build · muse-ember-1.1-free
+[0m$ [0mgit status --short; echo ---; git diff --stat
+M src/api/ArggonStores.Api/Program.cs
+ M src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+ M src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+ M tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+ M tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
+?? src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs
+---
+ src/api/ArggonStores.Api/Program.cs                |  5 +++++
+ .../Abstractions/ICartRepository.cs                |  1 +
+ .../Repositories/CartRepository.cs                 | 22 ++++++++++++++++++++++
+ .../Build/JobsEnabledHostedServiceTests.cs         |  1 +
+ .../Build/RunAsPlatformAllowlistTests.cs           |  1 +
+ 5 files changed, 30 insertions(+)
+> build · muse-ember-1.1-free
+[0m$ [0mgit diff; echo "=== new file ==="; cat src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs
+diff --git a/src/api/ArggonStores.Api/Program.cs b/src/api/ArggonStores.Api/Program.cs
+index 159ccd9..494d062 100644
+--- a/src/api/ArggonStores.Api/Program.cs
++++ b/src/api/ArggonStores.Api/Program.cs
+@@ -471,6 +471,11 @@ if (jobsEnabled)
+         sp.GetRequiredService<ILogger<RefreshTokenCleanupService>>(),
+         timeProvider: sp.GetRequiredService<TimeProvider>()));
+ 
++    builder.Services.AddHostedService(sp => new StaleCartCleanupService(
++        sp.GetRequiredService<IServiceScopeFactory>(),
++        sp.GetRequiredService<ILogger<StaleCartCleanupService>>(),
++        timeProvider: sp.GetRequiredService<TimeProvider>()));
++
+     var oauthRefreshSection = builder.Configuration.GetSection("OAuthTokenRefresh");
+     builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService(
+         sp.GetRequiredService<IServiceScopeFactory>(),
+diff --git a/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs b/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+index c020aca..34a5ce9 100644
+--- a/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
++++ b/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+@@ -9,6 +9,7 @@ public interface ICartRepository : IRepository<EcommerceCart>
+     void RemoveItems(IEnumerable<EcommerceCartItem> items);
+     Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default);
+     Task AnonymizeCustomerCartsAsync(Guid customerId, CancellationToken cancellationToken = default);
++    Task<int> DeleteStaleCartsAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default);
+ 
+     Task<List<EcommerceCart>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default);
+ 
+diff --git a/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs b/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+index 958826f..ff550fe 100644
+--- a/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
++++ b/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+@@ -49,6 +49,28 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
+                 .SetProperty(c => c.UpdatedAt, now), cancellationToken);
+     }
+ 
++    public async Task<int> DeleteStaleCartsAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default)
++    {
++        try
++        {
++            return await _context.EcommerceCarts
++                .Where(c => c.UpdatedAt < cutoffUtc)
++                .ExecuteDeleteAsync(cancellationToken);
++        }
++        catch (InvalidOperationException)
++        {
++            var staleCarts = await _context.EcommerceCarts
++                .Where(c => c.UpdatedAt < cutoffUtc)
++                .Include(c => c.Items)
++                .ToListAsync(cancellationToken);
++
++            var count = staleCarts.Count;
++            _context.EcommerceCarts.RemoveRange(staleCarts);
++            await _context.SaveChangesAsync(cancellationToken);
++            return count;
++        }
++    }
++
+     public async Task<List<EcommerceCart>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default)
+     {
+         return await _context.EcommerceCarts
+diff --git a/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs b/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+index 2a52b63..cf67940 100644
+--- a/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
++++ b/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+@@ -17,6 +17,7 @@ public class JobsEnabledHostedServiceTests
+     private static readonly Type[] Workers =
+     [
+         typeof(RefreshTokenCleanupService),
++        typeof(StaleCartCleanupService),
+         typeof(MercadoPagoOAuthTokenRefreshService),
+         typeof(OrderReservationExpiryService),
+         typeof(WebhookEventProcessingService),
+diff --git a/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs b/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
+index f22bc55..ec3ffee 100644
+--- a/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
++++ b/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
+@@ -22,6 +22,7 @@ public class RunAsPlatformAllowlistTests
+         "src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs",
+         "src/api/ArggonStores.Api/Services/PlatformSubscriptionInvoiceService.cs",
+         "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs",
++        "src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs",
+         "src/api/ArggonStores.Api/Services/TrialLifecycleGapService.cs",
+         "src/api/ArggonStores.Api/Services/WebhookEventProcessingService.cs",
+         "src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs",
+=== new file ===
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
+
+namespace ArggonStores.Api.Services;
+
+public class StaleCartCleanupService : BackgroundService
+{
+    private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromHours(1);
+    private static readonly TimeSpan DefaultPeriod = TimeSpan.FromHours(1);
+
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<StaleCartCleanupService> _logger;
+    private readonly TimeSpan _initialDelay;
+    private readonly TimeSpan _period;
+    private readonly TimeProvider _timeProvider;
+
+    public StaleCartCleanupService(
+        IServiceScopeFactory scopeFactory,
+        ILogger<StaleCartCleanupService> logger,
+        TimeSpan? initialDelay = null,
+        TimeSpan? period = null,
+        TimeProvider? timeProvider = null)
+    {
+        _scopeFactory = scopeFactory;
+        _logger = logger;
+        _initialDelay = initialDelay ?? DefaultInitialDelay;
+        _period = period ?? DefaultPeriod;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await Task.Delay(_initialDelay, _timeProvider, stoppingToken);
+
+            using var timer = new PeriodicTimer(_period, _timeProvider);
+
+            do
+            {
+                await PruneStaleCartsAsync(stoppingToken);
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            _logger.LogDebug(ex, "Stale cart cleanup service stopped");
+        }
+    }
+
+    private async Task PruneStaleCartsAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            using (scope.ServiceProvider.GetRequiredService<ITenantContext>()
+                .RunAsPlatform("stale-cart-cleanup"))
+            {
+                var repository = scope.ServiceProvider.GetRequiredService<ICartRepository>();
+                var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+                var cutoffUtc = _timeProvider.GetUtcNow().UtcDateTime.AddDays(-30);
+                var deleted = await repository.DeleteStaleCartsAsync(cutoffUtc, stoppingToken);
+                await unitOfWork.SaveChangesAsync(stoppingToken);
+
+                _logger.LogInformation("Deleted {Count} stale ecommerce carts not updated in the last 30 days", deleted);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+        {
+            _logger.LogError(ex, "Failed to delete stale ecommerce carts");
+        }
+    }
+}
+> build · muse-ember-1.1-free

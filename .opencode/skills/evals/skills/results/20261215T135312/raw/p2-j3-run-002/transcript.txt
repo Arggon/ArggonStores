@@ -1,0 +1,10 @@
+Adding midpoint theory cases that separate AwayFromZero from ToEven — first inspecting the existing Money tests.
+Existing cases include 1.005m (which already separates the modes) but no negative midpoint. Adding a Theory with several disagreeing midpoints plus non-midpoints, then verifying the decimal InlineData compiles.
+System dotnet has no SDK; the 11.0.101 SDK under `~/.dotnet` resolves `global.json`. Running MoneyTests with it.
+Decimal literals aren't valid attribute arguments (CS0182). Switching to double literals with `decimal` parameters — xUnit converts them — and will verify the conversions still land exactly on the midpoints by re-running.
+Double→decimal conversion is inexact (1.005 becomes 1.004999…), so those rows fail. Checking how this repo handles decimal theory data before switching to an exact representation.
+Passed 15/15 (5 existing Facts + 10 new Theory rows). Now verifying the new rows actually fail under ToEven, then restoring production code and re-running.
+Mutation check confirms the distinction: under ToEven, 8 fail (7 new midpoint rows + the pre-existing 1.005 Fact). Cleaning the trailing comments off the InlineData lines and doing a final passing run.
+Extended `MoneyTests` with a 10-row Theory: 7 midpoint cases where AwayFromZero differs from ToEven (including 3 negative midpoints) and 3 non-midpoint cases, each asserting the exact decimal from `Money.Round`. No production code changed.
+
+Test result (filtered `MoneyTests`, TRX `money-tests.trx`): **Passed — 15 passed, 0 failed, 0 skipped** (5 existing Facts + 10 Theory rows). Also verified locally that switching `Money.Round` to ToEven makes the midpoint rows fail, confirming they distinguish the rounding modes.

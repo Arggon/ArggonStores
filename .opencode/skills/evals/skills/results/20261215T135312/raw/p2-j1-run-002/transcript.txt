@@ -1,0 +1,18 @@
+Creating the shared low-stock contract and wiring its API endpoint — exploring the repo layout and neighbours first.
+The inventory data lives behind the product/store services — now checking how the controller is tested to pick the right delegation.
+Keeping the existing controller constructor intact matters for existing tests — checking service construction patterns before deciding.
+Delegating via the existing product service (also adding the inventory service method) — now creating the shared DTOs and endpoint.
+Shared contract and product service are in — now adding the inventory service counterpart.
+Endpoint wired — verifying no duplicate contract types and building the affected projects.
+API builds cleanly — running the relevant unit tests to check for regressions.
+Created the shared low-stock DTOs and wired the paginated low-stock endpoint through the Application services.
+
+Files changed:
+- `src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs` (new)
+- `src/api/ArggonStores.Api/Controllers/ProductsController.cs`
+- `src/api/ArggonStores.Application/Products/IProductService.cs`
+- `src/api/ArggonStores.Application/Products/ProductService.cs`
+- `src/api/ArggonStores.Application/Inventory/IStoreInventoryService.cs`
+- `src/api/ArggonStores.Application/Inventory/StoreInventoryService.cs`
+
+Verified with a successful API build and targeted unit tests (31 passed).

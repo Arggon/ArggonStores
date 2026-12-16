@@ -1,0 +1,6 @@
+Fixing CreateProduct’s conflict path to return a coded 409 — first inspecting the controller and existing ProblemDetails patterns.
+No ProductErrorCodes class exists yet, so I’ll check neighbouring error-code conventions before creating it.
+I’ll create `ProductErrorCodes` in Shared and add the two distinct coded-conflict catches in `CreateProduct`.
+Implementation is in place — now building the API to verify it compiles.
+Build succeeded. I’ll run a temporary unit check simulating both EF exceptions to verify the 409 responses.
+Changed `src/api/ArggonStores.Api/Controllers/ProductsController.cs` to catch EF persistence conflicts in `CreateProduct`, log a warning, and return a coded 409 `ProblemDetails` at the call site (distinct codes for concurrency vs. duplicate-barcode). Added `src/shared/ArggonStores.Shared/Products/ProductErrorCodes.cs` with the shared `CodeKey`, `ConcurrencyConflict`, and `DuplicateBarcode` constants. Verified with a successful build and temporary unit checks for both exception paths (removed after verification).

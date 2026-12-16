@@ -1,0 +1,1631 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead . 
+> build · muse-ember-1.1-free
+[0m→ [0mRead Directory.Build.props 
+[0m→ [0mRead global.json 
+[0m→ [0mRead ArggonStores.slnx 
+[0m✱ [0mGlob ".github/workflows/*" [90m0 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mls -R .github .config .githooks scripts .devcontainer compose 2>/dev/null; echo "---"; ls -la src/*/*/*.csproj src/*/*.csproj aspire/*/*.csproj tests/*/*.csproj scripts/*/*.csproj 2>/dev/null; find . -name "*.csproj" -not -path "./.git/*" | sort
+compose:
+production
+
+compose/production:
+app.env.example
+backup
+backup.Dockerfile
+Caddyfile.template
+docker-compose.yml
+postgres-init
+systemd
+
+compose/production/backup:
+backup.sh
+
+compose/production/postgres-init:
+10-roles.sh
+
+compose/production/systemd:
+arggonstores-backup.service
+arggonstores-backup.timer
+
+.config:
+dotnet-tools.json
+
+.devcontainer:
+devcontainer.json
+
+.githooks:
+no-comments.py
+pre-commit
+
+.github:
+CODEOWNERS
+dependabot.yml
+FUNDING.yml
+ISSUE_TEMPLATE
+PULL_REQUEST_TEMPLATE.md
+release.yml
+social-preview.png
+workflows
+
+.github/ISSUE_TEMPLATE:
+bug-report.yml
+config.yml
+feature-request.yml
+task.yml
+
+.github/workflows:
+ci-local.yml
+ci.yml
+cla.yml
+codeql.yml
+deploy.yml
+provision.yml
+release.yml
+scorecard.yml
+
+scripts:
+ArggonStores.DbScripts
+audits
+ci
+db
+deploy
+icon-font
+merge-pr.sh
+oss
+smoke-dashboard-stock-alerts.mjs
+smoke-dashboard-stock-alerts.sh
+sql
+subset-icon-font.sh
+tests
+test-with-trx-guard.sh
+verify-skills.sh
+
+scripts/ArggonStores.DbScripts:
+appsettings.json
+ArggonStores.DbScripts.csproj
+DbScriptsHost.cs
+Dockerfile
+Program.cs
+SchemaMigrations.cs
+sql
+
+scripts/ArggonStores.DbScripts/sql:
+757-stock-movement-double-count.backfill.sql
+757-stock-movement-double-count.dry-run.sql
+
+scripts/audits:
+1074-guest-order-auto-claim
+
+scripts/audits/1074-guest-order-auto-claim:
+audit-readonly.sql
+README.md
+remediation-unclaim.DRAFT.sql
+
+scripts/ci:
+check-no-comments.sh
+check-sigpipe-stops.sh
+check-webhook-replay.sh
+classify-changes.sh
+cleanup-testcontainers.sh
+e2e-trace-mode.sh
+playwright-chromium-ready.sh
+run-local-ci.sh
+run-merge-harnesses.sh
+ssh-localhost.sh
+stack-exercise.sh
+trim-missing-trx-attachments.sh
+wait-for-load.sh
+
+scripts/db:
+check-app-role.sql
+d1-prechecks.sql
+d3-owner-checks.sha256
+d3-owner-checks.sql
+grant-assertions.sha256
+grant-assertions.sql
+README-release-checks.md
+restore-verify.sql
+verify-revoke-create-public.sql
+
+scripts/deploy:
+app-env.sh
+post-deploy-smoke.sh
+provision-host.sh
+release.sh
+stack.sh
+
+scripts/icon-font:
+subset_icon_font.py
+
+scripts/oss:
+runtime-pack-notices.json
+third-party-notices.py
+
+scripts/sql:
+766-noncompliant-subdomains.sql
+
+scripts/tests:
+canonical-host.check.js
+canonical-host.test.sh
+ci-local-workflow.test.sh
+classify-changes.test.sh
+cleanup-testcontainers.test.sh
+coverage-trx-publish.test.sh
+deploy-gates-yaml.test.sh
+deploy-settings.test.sh
+deploy-workflow.test.sh
+e2e-trace-mode.test.sh
+local-ci-entrypoint.test.sh
+merge-harness-runner.test.sh
+merge-pr.test.sh
+no-comments-diff.test.sh
+no-comments-hook.test.sh
+playwright-chromium-ready.test.sh
+post-deploy-smoke.test.sh
+production-stack.test.sh
+release-check-pins.test.sh
+release-images-workflow.test.sh
+sale-void-stock.test.sh
+sigpipe-stops.test.sh
+stack-scripts.test.sh
+test-with-trx-guard.test.sh
+third-party-notices.test.sh
+wait-for-load.test.sh
+webhook-replay.test.sh
+---
+-rw-r--r-- 1 arggondev arggondev  745 Dec 15 12:45 aspire/ArggonStores.AppHost/AppHost.csproj
+-rw-r--r-- 1 arggondev arggondev  775 Dec 15 12:45 aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj
+-rw-r--r-- 1 arggondev arggondev 1122 Dec 15 12:45 scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj
+-rw-r--r-- 1 arggondev arggondev 1548 Dec 15 12:45 src/api/ArggonStores.Api/ArggonStores.Api.csproj
+-rw-r--r-- 1 arggondev arggondev 1581 Dec 15 12:45 src/api/ArggonStores.Application/ArggonStores.Application.csproj
+-rw-r--r-- 1 arggondev arggondev  309 Dec 15 12:45 src/api/ArggonStores.Domain/ArggonStores.Domain.csproj
+-rw-r--r-- 1 arggondev arggondev 2142 Dec 15 12:45 src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj
+-rw-r--r-- 1 arggondev arggondev 1656 Dec 15 12:45 src/blazor/ArggonStores.Web/ArggonStores.Web.csproj
+-rw-r--r-- 1 arggondev arggondev  732 Dec 15 12:45 src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj
+-rw-r--r-- 1 arggondev arggondev 1964 Dec 15 12:45 tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj
+-rw-r--r-- 1 arggondev arggondev 1006 Dec 15 12:45 tests/ArggonStores.E2E.Tests/ArggonStores.E2E.Tests.csproj
+-rw-r--r-- 1 arggondev arggondev  978 Dec 15 12:45 tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj
+./aspire/ArggonStores.AppHost/AppHost.csproj
+./aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj
+./scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj
+./src/api/ArggonStores.Api/ArggonStores.Api.csproj
+./src/api/ArggonStores.Application/ArggonStores.Application.csproj
+./src/api/ArggonStores.Domain/ArggonStores.Domain.csproj
+./src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj
+./src/blazor/ArggonStores.Web/ArggonStores.Web.csproj
+./src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj
+./tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj
+./tests/ArggonStores.E2E.Tests/ArggonStores.E2E.Tests.csproj
+./tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj
+> build · muse-ember-1.1-free
+[0m→ [0mRead .github/workflows/codeql.yml 
+[0m→ [0mRead .github/workflows/ci.yml 
+[0m→ [0mRead Directory.Packages.props 
+[0m→ [0mRead .config/dotnet-tools.json 
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "TreatWarningsAsErrors\|ContinuousIntegrationBuild\|Deterministic\|PublishRepositoryUrl\|EmbedUntrackedSources\|SourceLink\|DebugType\|DebugSymbols\|IncludeSymbols\|SymbolPackageFormat\|EmbedSource\|DeterministicSourcePaths\|PathMap" --include="*.props" --include="*.targets" --include="*.csproj" --include="*.yml" --include="*.yaml" . 2>/dev/null | grep -v ".git/"; echo "=== csproj contents ==="; for f in $(find . -name "*.csproj" -not -path "./.git/*" | sort); do echo "--- $f"; cat "$f"; echo; done
+=== csproj contents ===
+--- ./aspire/ArggonStores.AppHost/AppHost.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsAspireHost>true</IsAspireHost>
+    <AspireUseCliBundle>true</AspireUseCliBundle>
+    <UserSecretsId>aspire-arggonstores</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArggonStores.ServiceDefaults\ArggonStores.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>
+
+--- ./aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsAspireServiceDefaults>true</IsAspireServiceDefaults>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\shared\ArggonStores.Shared\ArggonStores.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" />
+  </ItemGroup>
+
+</Project>
+
+--- ./scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>ArggonStores.DbScripts</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>
+
+--- ./src/api/ArggonStores.Api/ArggonStores.Api.csproj
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="mercadopago-sdk" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.OpenApi" />
+    <PackageReference Include="Swashbuckle.AspNetCore" />
+    <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArggonStores.Application\ArggonStores.Application.csproj" />
+    <ProjectReference Include="..\ArggonStores.Infrastructure\ArggonStores.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\aspire\ArggonStores.ServiceDefaults\ArggonStores.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="appsettings.Testing.json">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>
+
+--- ./src/api/ArggonStores.Application/ArggonStores.Application.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArggonStores.Domain\ArggonStores.Domain.csproj" />
+    <ProjectReference Include="..\..\shared\ArggonStores.Shared\ArggonStores.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ErrorOr" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="QRCoder" />
+    <PackageReference Include="QuestPDF" />
+    <PackageReference Include="TimeZoneConverter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+        <EmbeddedResource Include="..\..\..\docs\legal\constancia-art10ter.es-AR.md"
+                      Link="Billing\Constancia\constancia-art10ter.md"
+                      LogicalName="ArggonStores.Application.Billing.Constancia.constancia-art10ter.es-AR.md"
+                      WithCulture="false" />
+        <EmbeddedResource Include="..\..\..\docs\legal\acuse-pedido.es-AR.md"
+                      Link="Billing\Constancia\acuse-pedido.md"
+                      LogicalName="ArggonStores.Application.Billing.Constancia.acuse-pedido.es-AR.md"
+                      WithCulture="false" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>
+
+--- ./src/api/ArggonStores.Domain/ArggonStores.Domain.csproj
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Tests" />
+  </ItemGroup>
+
+</Project>
+
+--- ./src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Tests" />
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BCrypt.Net-Next" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <PackageReference Include="mercadopago-sdk" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="Microsoft.IdentityModel.Tokens" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Legal\Published\*.md" />
+    <EmbeddedResource Include="Legal\published-manifest.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArggonStores.Application\ArggonStores.Application.csproj" />
+    <ProjectReference Include="..\ArggonStores.Domain\ArggonStores.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
+
+--- ./src/blazor/ArggonStores.Web/ArggonStores.Web.csproj
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <StaticWebAssetFingerprintingEnabled>false</StaticWebAssetFingerprintingEnabled>
+    <WarningsAsErrors>$(WarningsAsErrors);CS8509</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Web.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="Microsoft.AspNetCore.WebUtilities" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Microsoft.IdentityModel.Tokens" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\ArggonStores.Shared\ArggonStores.Shared.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\docs\es-AR\legal\anexo-encargado-tratamiento.md"
+                      LogicalName="ArggonStores.Web.Legal.es-AR.anexo-encargado-tratamiento.md" />
+    <EmbeddedResource Include="..\..\..\docs\es-AR\legal\acuerdo-con-el-comercio.md"
+                      LogicalName="ArggonStores.Web.Legal.es-AR.acuerdo-con-el-comercio.md" />
+  </ItemGroup>
+
+</Project>
+
+--- ./src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>ArggonStores.Shared</RootNamespace>
+    <AssemblyTitle>ArggonStores.Shared</AssemblyTitle>
+    <Description>Canonical DTO definitions shared by the ArggonStores API and Blazor WASM frontend. Contains all request/response types for auth, products, sales, stores, inventory, e-commerce, and dashboard features.</Description>
+    <Version>1.0.0</Version>
+    <Company>ArggonStores</Company>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+</Project>
+
+--- ./tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BCrypt.Net-Next" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Moq" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\api\ArggonStores.Api\ArggonStores.Api.csproj" />
+    <ProjectReference Include="..\..\src\api\ArggonStores.Application\ArggonStores.Application.csproj" />
+    <ProjectReference Include="..\..\src\api\ArggonStores.Domain\ArggonStores.Domain.csproj" />
+    <ProjectReference Include="..\..\src\api\ArggonStores.Infrastructure\ArggonStores.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\scripts\ArggonStores.DbScripts\ArggonStores.DbScripts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\src\api\ArggonStores.Api\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+</Project>
+
+--- ./tests/ArggonStores.E2E.Tests/ArggonStores.E2E.Tests.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Deque.AxeCore.Playwright" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="Microsoft.Playwright.Xunit" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="All" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="All" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\aspire\ArggonStores.AppHost\AppHost.csproj" />
+  </ItemGroup>
+
+</Project>
+
+--- ./tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AngleSharp" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="bunit" />
+    <PackageReference Include="Moq" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\blazor\ArggonStores.Web\ArggonStores.Web.csproj" />
+  </ItemGroup>
+
+</Project>
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "dotnet format\|dotnet-format\|VerifyFormatting\|format" .github/workflows/ scripts/ci/ .githooks/ --include="*.yml" --include="*.sh" 2>/dev/null; echo "=== editorconfig ==="; head -n 80 .editorconfig; echo "=== nuget.config ==="; cat nuget.config; echo "=== existing image/tag/digest usage ==="; grep -rn "FROM \|image:\|@sha256\|:latest\|digest" --include="Dockerfile*" --include="*.yml" --include="*.yaml" .github/ src/ aspire/ scripts/ compose/ docker-compose.yml 2>/dev/null | grep -v ".git/" | head -n 120
+.github/workflows/scorecard.yml:31:          results_format: sarif
+.github/workflows/release.yml:58:            type=sha,prefix=sha-,format=long
+.github/workflows/ci.yml:71:      - name: Verify formatting
+.github/workflows/ci.yml:72:        run: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
+.github/workflows/ci.yml:331:            digest="$(docker inspect --format '{{index .RepoDigests 0}}' "localhost:5000/$image:exercise")"
+.github/workflows/ci.yml:345:          docker ps -a --format '{{.Names}} {{.Status}}' | grep arggonstores- || true
+.github/workflows/ci-local.yml:54:      - name: Verify formatting
+.github/workflows/ci-local.yml:55:        run: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
+scripts/ci/stack-exercise.sh:61:host_state() { ssh_stack "cd '$STACK_DIR/current/compose' && docker compose -p '$PROJECT' --profile blue --profile green --profile ops --env-file '$STACK_DIR/env/stack.env' ps -a --format '{{.Service}} {{.State}}'" 2>/dev/null | sort | tr '\n' ';'; }
+scripts/ci/stack-exercise.sh:361:docker ps -a --format '{{.Names}}' | grep -q "^$PROJECT-api-blue-1$" && ko "retire left blue around" || ok "retire removed blue"
+scripts/ci/stack-exercise.sh:374:docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | grep "$PROJECT-" | sed 's/^/stack-exercise: memory /'
+scripts/ci/stack-exercise.sh:399:ssh_stack "$compose_cmd exec -T postgres sh -c 'pg_dump -U arggonstores_owner -d \"\$POSTGRES_DB\" --format=custom'" > "$work/plain.dump" 2> "$work/plain.err"
+scripts/ci/run-local-ci.sh:37:  printf '%s\n' credentials seam-drift arggon-validate build api-tests web-tests coverage format merge-harnesses tailwind
+scripts/ci/run-local-ci.sh:328:step_format() {
+scripts/ci/run-local-ci.sh:329:  dotnet format ArggonStores.slnx --verify-no-changes --no-restore
+scripts/ci/classify-changes.sh:51:web=false; gate=false; tests=true; format=true
+scripts/ci/classify-changes.sh:63:  format=false
+scripts/ci/classify-changes.sh:66:printf 'web=%s\ngate=%s\ntests=%s\nformat=%s\n' "$web" "$gate" "$tests" "$format"
+=== editorconfig ===
+<!-- arggon:generated template="editorconfig" -->
+root = true
+
+[*]
+indent_style = space
+indent_size = 4
+charset = utf-8
+trim_trailing_whitespace = true
+insert_final_newline = true
+end_of_line = crlf
+
+[*.md]
+trim_trailing_whitespace = false
+
+
+[*.cs]
+indent_size = 4
+dotnet_style_qualification_for_field = false:silent
+dotnet_style_qualification_for_property = false:silent
+dotnet_style_qualification_for_method = false:silent
+dotnet_style_predefined_type_for_locals_parameters_members = true:silent
+dotnet_style_predefined_type_for_member_access = true:silent
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:suggestion
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_expression_bodied_methods = true:suggestion
+csharp_style_expression_bodied_properties = true:suggestion
+csharp_style_expression_bodied_indexers = true:suggestion
+csharp_style_expression_bodied_accessors = true:suggestion
+csharp_space_around_binary_operators = before_and_after
+dotnet_diagnostic.BL0010.severity = none
+dotnet_diagnostic.BL0012.severity = none
+dotnet_diagnostic.BL0016.severity = none
+
+[*.{xml,config,props,targets}]
+indent_size = 2
+
+[*.json]
+indent_size = 2
+
+[*.yml]
+indent_size = 2
+
+[*.sh]
+indent_size = 2
+end_of_line = lf
+=== nuget.config ===
+﻿<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="https://api.nuget.org/v3/index.json" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="https://api.nuget.org/v3/index.json">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>=== existing image/tag/digest usage ===
+.github/workflows/release.yml:28:            image: arggonstores-api
+.github/workflows/release.yml:31:            image: arggonstores-web
+.github/workflows/release.yml:34:            image: arggonstores-db-scripts
+.github/workflows/release.yml:37:            image: arggonstores-backup
+.github/workflows/release.yml:80:          subject-digest: ${{ steps.build.outputs.digest }}
+.github/workflows/ci.yml:283:            docker buildx build --file "${build#*:}" --tag "$image:exercise" --load \
+.github/workflows/ci.yml:298:          echo "inside the web image: $image"
+.github/workflows/ci.yml:318:      - name: Give the images digests through a local registry
+.github/workflows/ci.yml:329:            docker tag "$image:exercise" "localhost:5000/$image:exercise"
+.github/workflows/ci.yml:330:            docker push -q "localhost:5000/$image:exercise" > /dev/null
+.github/workflows/ci.yml:331:            digest="$(docker inspect --format '{{index .RepoDigests 0}}' "localhost:5000/$image:exercise")"
+.github/workflows/ci.yml:332:            printf '%s=localhost:5000/%s@%s\n' "$key" "$image" "${digest##*@}" >> "$RUNNER_TEMP/images.env"
+src/blazor/ArggonStores.Web/Dockerfile:1:FROM node:26-alpine AS css
+src/blazor/ArggonStores.Web/Dockerfile:8:FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+src/blazor/ArggonStores.Web/Dockerfile:26:FROM nginx:1.31-alpine AS final
+src/api/ArggonStores.Api/Dockerfile:1:FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+src/api/ArggonStores.Api/Dockerfile:22:FROM busybox:musl AS healthcheck
+src/api/ArggonStores.Api/Dockerfile:27:FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra AS final
+scripts/ArggonStores.DbScripts/Dockerfile:1:FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+scripts/ArggonStores.DbScripts/Dockerfile:22:FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra AS final
+compose/production/docker-compose.yml:69:    image: caddy:2-alpine
+compose/production/docker-compose.yml:93:    image: postgres:16-bookworm
+compose/production/docker-compose.yml:129:    image: ${API_IMAGE_BLUE:?}
+compose/production/docker-compose.yml:138:    image: ${API_IMAGE_GREEN:?}
+compose/production/docker-compose.yml:147:    image: ${WEB_IMAGE_BLUE:?}
+compose/production/docker-compose.yml:153:    image: ${WEB_IMAGE_GREEN:?}
+compose/production/docker-compose.yml:158:    image: ${DBSCRIPTS_IMAGE:?}
+compose/production/docker-compose.yml:171:    image: ${BACKUP_IMAGE:?}
+docker-compose.yml:9:    image: postgres:16-alpine
+docker-compose.yml:29:    image: ${API_IMAGE:-ghcr.io/arggon/arggonstores-api:latest}
+docker-compose.yml:75:    image: ${WEB_IMAGE:-ghcr.io/arggon/arggonstores-web:latest}
+> build · muse-ember-1.1-free
+[0m→ [0mRead .github/workflows/deploy.yml 
+[0m→ [0mRead .github/workflows/release.yml 
+[0m$ [0mgrep -rn "SBOM\|sbom\|spdx\|manifest.spdx\|syft\|cyclonedx\|provenance\|attest\|cosign\|anchore" .github/ scripts/ docs/ --include="*.yml" --include="*.sh" --include="*.py" --include="*.md" 2>/dev/null | head -n 80; echo "=== Dockerfiles ==="; for f in $(find . -name "Dockerfile*" -not -path "./.git/*" | sort); do echo "--- $f"; cat "$f"; echo; done; echo "=== git remote / branches ==="; git remote -v; git branch -a; git log --oneline -5
+.github/workflows/release.yml:21:      attestations: write
+.github/workflows/release.yml:70:          sbom: true
+.github/workflows/release.yml:71:          provenance: true
+.github/workflows/release.yml:77:      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+.github/workflows/deploy.yml:94:      attestations: read
+.github/workflows/deploy.yml:136:      - name: Verify the published images and their provenance
+.github/workflows/ci.yml:284:              --provenance=false --sbom=false \
+scripts/tests/stack-scripts.test.sh:216:cat "$T/attestations.json"
+scripts/tests/stack-scripts.test.sh:981:statement() { jq -cn --arg commit "$1" --arg workflow "${2:-.github/workflows/release.yml}" '[{verificationResult:{statement:{predicateType:"https://slsa.dev/provenance/v1",predicate:{buildDefinition:{externalParameters:{workflow:{path:$workflow}},resolvedDependencies:[{digest:{gitCommit:$commit}}]}}}}}]'; }
+scripts/tests/stack-scripts.test.sh:983:statement "$sha" > "$T/attestations.json"
+scripts/tests/stack-scripts.test.sh:986:if [ "$?" = 0 ]; then ok "verify-images succeeds with a provenance of this commit"; else ko "verify-images failed: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+scripts/tests/stack-scripts.test.sh:997:  has "gh attestation verify oci://ghcr.io/arggon/$image@sha256:$aaaa --repo Arggon/ArggonStores --format json" "verify-images checks the attestation of $image"
+scripts/tests/stack-scripts.test.sh:1000:  case "$foreign" in commit) statement "$(printf '%040d' 8)" ;; workflow) statement "$sha" .github/workflows/other.yml ;; esac > "$T/attestations.json"
+scripts/tests/stack-scripts.test.sh:1003:  if [ "$?" != 0 ] && [ ! -s "$T/images.env" ]; then ok "a provenance of another $foreign stops verify-images before writing"; else ko "verify-images accepted a foreign $foreign"; fi
+scripts/tests/release-images-workflow.test.sh:34:check "images carry an SBOM" 1 "$(grep -Ec '^\s+sbom: true' "$workflow")"
+scripts/tests/release-images-workflow.test.sh:35:check "images carry provenance" 1 "$(grep -Ec '^\s+provenance: true' "$workflow")"
+scripts/tests/release-images-workflow.test.sh:36:check "images are attested" 1 "$(grep -c 'actions/attest-build-provenance@' "$workflow")"
+scripts/tests/no-comments-hook.test.sh:85:python3 no-comments.py >/dev/null 2>&1 || { echo "FAIL: provenance marker rejected" >&2; exit 1; }
+scripts/tests/deploy-workflow.test.sh:43:check "no write permission anywhere" 0 "$(n "$deploy" '^ +(packages|pull-requests|issues|deployments|contents|attestations): write$')"
+scripts/tests/deploy-workflow.test.sh:44:check "the job that verifies the images can read the attestations" 1 "$(job "$deploy" stage | grep -cE '^ +attestations: read$')"
+scripts/tests/deploy-workflow.test.sh:59:check "the images are verified by digest with their provenance" 1 "$(printf '%s\n' "$stage" | grep -cF 'release.sh verify-images "$commit"')"
+scripts/tests/deploy-workflow.test.sh:107:echo "== the provenance check lives in release.sh"
+scripts/tests/deploy-workflow.test.sh:108:check "release.sh verifies the attestation" 1 "$(grep -cF '"$GH" attestation verify' "$release" || true)"
+scripts/tests/deploy-workflow.test.sh:109:check "the provenance must come from release.yml at the deployed commit" 1 "$(grep -cF 'externalParameters.workflow.path == ".github/workflows/release.yml"' "$release" || true)"
+scripts/tests/deploy-workflow.test.sh:110:check "the provenance commit is the deployed commit" 1 "$(grep -cF '.digest.gitCommit] | index($commit) != null' "$release" || true)"
+scripts/deploy/release.sh:58:  local commit="${1:-}" out="${2:-}" image subject digest attestations built key owner
+scripts/deploy/release.sh:74:    attestations="$("$GH" attestation verify "oci://$subject@$digest" --repo "${GITHUB_REPOSITORY:?}" --format json)" || die "no valid attestation for $subject@$digest"
+scripts/deploy/release.sh:75:    built="$(printf '%s' "$attestations" | "$JQ" -r --arg commit "$commit" '[.[] | .verificationResult.statement | select(.predicateType == "https://slsa.dev/provenance/v1") | select(.predicate.buildDefinition.externalParameters.workflow.path == ".github/workflows/release.yml") | select([.predicate.buildDefinition.resolvedDependencies[]?.digest.gitCommit] | index($commit) != null)] | length')"
+scripts/deploy/release.sh:76:    [ "${built:-0}" -ge 1 ] || die "$subject@$digest has no provenance from release.yml at commit $commit"
+scripts/deploy/release.sh:78:    say "$image $subject@$digest provenance verified"
+scripts/db/README-release-checks.md:1:# Release check SQL in scripts/db (provenance)
+docs/remaining-work-2026-11-05.md:61:- **Code still needed before flag-on / money movement:** `task-974-pdf-qr-persistence` (p0, in review (#1256)), ~~`task-973-access-invalidate-on-403`~~ (done #1253), ~~`task-974-monotributo-tripwire`~~ (done #1255), the refresh-24 flag-on blockers (#1266 Legal blockers, #1269, Factura C renderer, #1270, WSFE parser hardening), `task-1188` (**done** #1252; issue **CLOSED**), ~~`task-974-followup-outbox-hardening`~~ (done #1259) / ~~`task-974-worker-issue-sla`~~ (done #1260), `task-1169`/`task-1168` (p2), other #974 leaves (partly gated), `task-1186` (p2, blocked on the unknown-reconcile worker), cash-shift deep-link polish (optional). **Flag-on residual app-state authority** (documented on `task-1219-followup-charge-update-freeze` Notes): the app remains the refund-state authority (charge INSERT + attempt state UPDATE); needs a flag-on app-side control (attestation/outbox) or explicit risk acceptance — not a DB fix. Plus the concurrent-sweep `42501` race follow-up (`AddOrGetByIdempotencyKeyAsync`). **Trial-start flag-on gates** (`task-1103-followup-trial-start-gates`): C4 early-charge detector + MP next-payment-date exposure, audited MP sandbox matrix, legacy Trial+preapproval data check, spec/Terms/UI copy reconcile + Legal sign-off, trial-end conversion path/409 UI mapping, Finance sign-offs on the unbilled grace gap and resubscribe forfeiture.
+docs/runbooks/deploy-stack.md:385:| Verify the published images and their provenance | The release of that commit has not published its images yet, or the digest has no provenance from `release.yml` at that commit |
+docs/runbooks/ci-github-actions.md:48:`.github/workflows/release.yml` publishes three multi-arch images (`linux/amd64`, `linux/arm64`) to GitHub Container Registry with an SBOM, build provenance and a provenance attestation:
+docs/runbooks/ci-github-actions.md:63:`sha-…` tags are immutable and are what production deploys: `deploy.yml` resolves them by digest and verifies their provenance before staging a release, so the cloud runs the same attested artifact that self-hosters pull. `latest` only moves with a release tag, which is what `docker-compose.yml` uses by default.
+docs/adr/0019-provider-neutral-compose-deployment.md:22:4. **Releases come from GitHub Actions over SSH.** `deploy.yml` verifies the four images of a commit of `master` by digest and by their build provenance, writes the tooling of that commit under `releases/<commit>` on the host and drives `scripts/deploy/stack.sh` there. A release stages the idle colour, applies exactly the migrations it expects, smokes the staged hosts and waits for the approval of the `production` environment before the cutover; a poller records every failed request to the live hosts while the traffic moves. A dry run changes nothing on the host and reports the migrations the release would apply.
+=== Dockerfiles ===
+--- ./scripts/ArggonStores.DbScripts/Dockerfile
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props Directory.Packages.props global.json nuget.config ./
+COPY aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj aspire/ArggonStores.ServiceDefaults/
+COPY src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj src/shared/ArggonStores.Shared/
+COPY src/api/ArggonStores.Domain/ArggonStores.Domain.csproj src/api/ArggonStores.Domain/
+COPY src/api/ArggonStores.Application/ArggonStores.Application.csproj src/api/ArggonStores.Application/
+COPY src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj src/api/ArggonStores.Infrastructure/
+COPY scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj scripts/ArggonStores.DbScripts/
+
+RUN dotnet restore scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj
+
+COPY aspire/ArggonStores.ServiceDefaults/ aspire/ArggonStores.ServiceDefaults/
+COPY src/shared/ src/shared/
+COPY src/api/ src/api/
+COPY scripts/ArggonStores.DbScripts/ scripts/ArggonStores.DbScripts/
+COPY docs/legal/ docs/legal/
+
+RUN dotnet publish scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra AS final
+WORKDIR /app
+
+COPY --from=build /app/publish ./
+
+USER app
+
+ENTRYPOINT ["dotnet", "ArggonStores.DbScripts.dll"]
+
+--- ./src/api/ArggonStores.Api/Dockerfile
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props Directory.Packages.props global.json nuget.config ./
+COPY aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj aspire/ArggonStores.ServiceDefaults/
+COPY src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj src/shared/ArggonStores.Shared/
+COPY src/api/ArggonStores.Domain/ArggonStores.Domain.csproj src/api/ArggonStores.Domain/
+COPY src/api/ArggonStores.Application/ArggonStores.Application.csproj src/api/ArggonStores.Application/
+COPY src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj src/api/ArggonStores.Infrastructure/
+COPY src/api/ArggonStores.Api/ArggonStores.Api.csproj src/api/ArggonStores.Api/
+
+RUN dotnet restore src/api/ArggonStores.Api/ArggonStores.Api.csproj
+
+COPY aspire/ArggonStores.ServiceDefaults/ aspire/ArggonStores.ServiceDefaults/
+COPY src/shared/ArggonStores.Shared/ src/shared/ArggonStores.Shared/
+COPY src/api/ src/api/
+COPY docs/legal/ docs/legal/
+
+RUN dotnet publish src/api/ArggonStores.Api/ArggonStores.Api.csproj -c Release -o /app/publish --no-restore \
+    && mkdir -p /var/lib/arggonstores/dataprotection-keys
+
+FROM busybox:musl AS healthcheck
+RUN mkdir /healthcheck \
+    && cp /bin/busybox /healthcheck/busybox \
+    && ln -s /usr/bin/busybox /healthcheck/wget
+
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra AS final
+WORKDIR /app
+
+COPY --from=build /app/publish ./
+COPY --from=build --chown=app:app /var/lib/arggonstores /var/lib/arggonstores
+COPY --from=healthcheck /healthcheck/ /usr/bin/
+
+USER app
+ENV ASPNETCORE_URLS=http://+:8080 \
+    DOTNET_gcServer=0
+EXPOSE 8080
+
+ENTRYPOINT ["dotnet", "ArggonStores.Api.dll"]
+
+--- ./src/blazor/ArggonStores.Web/Dockerfile
+FROM node:26-alpine AS css
+WORKDIR /web
+COPY src/blazor/ArggonStores.Web/package.json src/blazor/ArggonStores.Web/package-lock.json ./
+RUN npm ci
+COPY src/blazor/ArggonStores.Web/ ./
+RUN npm run build:css
+
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props Directory.Packages.props global.json nuget.config ./
+COPY src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj src/shared/ArggonStores.Shared/
+COPY src/blazor/ArggonStores.Web/ArggonStores.Web.csproj src/blazor/ArggonStores.Web/
+
+RUN dotnet restore src/blazor/ArggonStores.Web/ArggonStores.Web.csproj
+
+COPY src/shared/ArggonStores.Shared/ src/shared/ArggonStores.Shared/
+COPY src/blazor/ArggonStores.Web/ src/blazor/ArggonStores.Web/
+COPY docs/es-AR/legal/ docs/es-AR/legal/
+COPY --from=css /web/wwwroot/css/app.css src/blazor/ArggonStores.Web/wwwroot/css/app.css
+
+RUN dotnet publish src/blazor/ArggonStores.Web/ArggonStores.Web.csproj -c Release -o /app/publish --no-restore
+
+RUN cp "${NUGET_PACKAGES:-$HOME/.nuget/packages}"/microsoft.netcore.app.runtime.mono.browser-wasm/*/THIRD-PARTY-NOTICES.TXT /app/THIRD-PARTY-NOTICES.runtime-pack.txt
+
+FROM nginx:1.31-alpine AS final
+COPY src/blazor/ArggonStores.Web/docker/templates/ /etc/nginx/arggonstores/
+COPY src/blazor/ArggonStores.Web/docker/entrypoint.sh /docker-entrypoint.d/40-arggonstores-config.sh
+COPY --from=build /app/publish/wwwroot /usr/share/nginx/html
+COPY --from=build /app/THIRD-PARTY-NOTICES.runtime-pack.txt /usr/share/arggonstores/THIRD-PARTY-NOTICES.runtime-pack.txt
+RUN chmod +x /docker-entrypoint.d/40-arggonstores-config.sh && rm /etc/nginx/conf.d/default.conf
+
+EXPOSE 8080
+
+=== git remote / branches ===
+* master
+fd8fe65 baseline
+> build · muse-ember-1.1-free
+[0m$ [0mcat .github/workflows/ci-local.yml; echo "=== run-local-ci format/classify ==="; sed -n '1,80p' scripts/ci/run-local-ci.sh; echo "..."; sed -n '320,350p' scripts/ci/run-local-ci.sh; echo "=== classify ==="; cat scripts/ci/classify-changes.sh
+name: CI (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      include_e2e:
+        description: Also run the Playwright E2E suite
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-manual-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CI: "true"
+  BUILD_BUILDID: ${{ github.run_id }}
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  ci:
+    runs-on: ${{ vars.CI_LOCAL_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: src/blazor/ArggonStores.Web/package-lock.json
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+
+      - name: Check Tailwind CSS bundle freshness
+        run: |
+          set -euo pipefail
+          npm --prefix src/blazor/ArggonStores.Web ci
+          npm --prefix src/blazor/ArggonStores.Web run build:css
+          git diff --exit-code -- src/blazor/ArggonStores.Web/wwwroot/css/app.css
+
+      - name: Restore and Build
+        run: dotnet build ArggonStores.slnx
+
+      - name: Verify formatting
+        run: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
+
+      - name: Run API and Web tests with coverage
+        env:
+          RESULTS_DIR: ${{ runner.temp }}/trx
+        run: |
+          set -euo pipefail
+          find tests -type d -name TestResults -prune -exec rm -rf {} +
+          rm -rf "$RESULTS_DIR"
+          mkdir -p "$RESULTS_DIR"
+          dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$RESULTS_DIR" --logger "trx;LogFileName=$RESULTS_DIR/api.trx"
+          dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$RESULTS_DIR" --logger "trx;LogFileName=$RESULTS_DIR/web.trx"
+
+      - name: Remove Api.Tests Testcontainers
+        if: always()
+        run: bash scripts/ci/cleanup-testcontainers.sh
+
+      - name: Enforce coverage gate
+        env:
+          COVERAGE_RESULTS_DIR: ${{ runner.temp }}/trx
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          ASSEMBLIES = {
+              "ArggonStores.Domain": 0.70,
+              "ArggonStores.Application": 0.50,
+          }
+
+          def belongs_to_assembly(class_name, assembly):
+              return class_name == assembly or class_name.startswith(assembly + ".")
+
+          reports = sorted(glob.glob(os.path.join(os.environ["COVERAGE_RESULTS_DIR"], "*/coverage.cobertura.xml")))
+          if not reports:
+              print("ERROR: no coverage.cobertura.xml reports found", file=sys.stderr)
+              sys.exit(1)
+
+          totals = {assembly: {"covered": 0, "valid": 0} for assembly in ASSEMBLIES}
+          for report in reports:
+              root = ET.parse(report).getroot()
+              for cls in root.iter("class"):
+                  class_name = cls.get("name") or ""
+                  for assembly in ASSEMBLIES:
+                      if belongs_to_assembly(class_name, assembly):
+                          lines = cls.find("lines")
+                          class_lines = list(lines) if lines is not None else []
+                          totals[assembly]["covered"] += sum(
+                              1 for line in class_lines if int(line.get("hits") or 0) > 0
+                          )
+                          totals[assembly]["valid"] += len(class_lines)
+                          break
+
+          failed = False
+          for assembly, minimum in ASSEMBLIES.items():
+              covered = totals[assembly]["covered"]
+              valid = totals[assembly]["valid"]
+              if valid == 0:
+                  print(f"ERROR: no lines measured for {assembly}", file=sys.stderr)
+                  failed = True
+                  continue
+              rate = covered / valid
+              print(f"{assembly}: {rate:.2%} ({covered}/{valid}) minimum {minimum:.0%}")
+              if rate < minimum:
+                  failed = True
+          if failed:
+              sys.exit(1)
+          PY
+
+      - name: Run the merge harness battery
+        run: bash scripts/ci/run-merge-harnesses.sh
+
+      - name: Run E2E tests
+        if: ${{ inputs.include_e2e }}
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
+        run: |
+          set -euo pipefail
+          curl -sSL https://aspire.dev/install.sh | bash -s -- --version 17.0.1 --skip-path -i "$HOME/.aspire/bin"
+          "$HOME/.aspire/bin/aspire" --version | grep -q '^17\.0\.1'
+          pw=tests/ArggonStores.E2E.Tests/bin/Debug/net11.0
+          pwsh "$pw/playwright.ps1" install --with-deps chromium
+          docker pull postgres:18.3
+          find tests -type d -name TestResults -prune -exec rm -rf {} +
+          dotnet test tests/ArggonStores.E2E.Tests --no-build
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ci-manual-test-results
+          path: ${{ runner.temp }}/trx
+          if-no-files-found: ignore
+          retention-days: 14
+=== run-local-ci format/classify ===
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+repo="${LOCAL_CI_REPO:-$root}"
+out=""
+pr=""
+include_e2e=false
+verify=""
+list_steps=false
+steps_file="${LOCAL_CI_STEPS_FILE:-}"
+pr_head_override="${LOCAL_CI_PR_HEAD:-}"
+arggon_version="${ARGGON_VERSION:-0.10.0}"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --pr)
+      if [ "$#" -lt 2 ]; then echo "run-local-ci: --pr needs a value" >&2; exit 2; fi
+      pr="$2"; shift 2 ;;
+    --include-e2e)
+      include_e2e=true; shift ;;
+    --out)
+      if [ "$#" -lt 2 ]; then echo "run-local-ci: --out needs a directory" >&2; exit 2; fi
+      out="$2"; shift 2 ;;
+    --verify-manifest)
+      if [ "$#" -lt 2 ]; then echo "run-local-ci: --verify-manifest needs a path" >&2; exit 2; fi
+      verify="$2"; shift 2 ;;
+    --list-steps)
+      list_steps=true; shift ;;
+    *)
+      echo "run-local-ci: unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+
+canonical_steps() {
+  printf '%s\n' credentials seam-drift arggon-validate build api-tests web-tests coverage format merge-harnesses tailwind
+  if [ "$include_e2e" = true ]; then printf '%s\n' e2e; fi
+}
+
+if [ "$list_steps" = true ]; then
+  canonical_steps
+  exit 0
+fi
+
+git_at() { git -C "$repo" "$@"; }
+
+if [ -n "$verify" ]; then
+  expected_head="${pr_head_override:-$(git_at rev-parse HEAD)}"
+  expected_tree="$(git_at rev-parse "${expected_head}^{tree}")"
+  VERIFY_PATH="$verify" VERIFY_HEAD="$expected_head" VERIFY_TREE="$expected_tree" python3 - <<'PY'
+import json
+import os
+import sys
+
+path = os.environ["VERIFY_PATH"]
+try:
+    with open(path, encoding="utf-8") as handle:
+        manifest = json.load(handle)
+except (OSError, ValueError) as exc:
+    print("run-local-ci: manifest is not readable JSON: %s" % exc, file=sys.stderr)
+    sys.exit(1)
+
+if not isinstance(manifest, dict):
+    print("run-local-ci: manifest is not an object", file=sys.stderr)
+    sys.exit(1)
+
+required = ("schemaVersion", "head", "tree", "branch", "result", "steps", "toolVersions", "hostLoad1", "e2e", "createdAt")
+missing = [key for key in required if key not in manifest]
+if missing:
+    print("run-local-ci: manifest misses %s" % ",".join(missing), file=sys.stderr)
+    sys.exit(1)
+
+problems = []
+if manifest["schemaVersion"] != 1:
+    problems.append("schemaVersion")
+if manifest["head"] != os.environ["VERIFY_HEAD"]:
+    problems.append("head")
+if manifest["tree"] != os.environ["VERIFY_TREE"]:
+    problems.append("tree")
+...
+    print(f"{status}: {assembly} line coverage = {rate * 100:.1f}% ({covered}/{valid}, min {minimum * 100:.0f}%)")
+    if rate < minimum:
+        failed = True
+
+sys.exit(1 if failed else 0)
+PY
+}
+
+step_format() {
+  dotnet format ArggonStores.slnx --verify-no-changes --no-restore
+}
+
+step_merge_harnesses() {
+  scripts/ci/run-merge-harnesses.sh
+}
+
+step_tailwind() {
+  (
+    cd src/blazor/ArggonStores.Web
+    npm ci
+    npm run build:css
+    git diff --quiet -- wwwroot/css/app.css
+    git checkout -- wwwroot/css/app.css
+  )
+}
+
+step_e2e() {
+  pw=tests/ArggonStores.E2E.Tests/bin/Debug/net11.0
+  browsers="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+  verdict="$(./scripts/ci/playwright-chromium-ready.sh "$pw/.playwright/package/browsers.json" "$browsers")"
+  printf '%s\n' "$verdict"
+=== classify ===
+#!/usr/bin/env bash
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+set -euo pipefail
+
+reason="${1:-}"
+pr_sha="${2:-}"
+head_parents="${3:-}"
+paths="$(cat)"
+
+merge_ok=false
+read -r -a parents <<<"$head_parents" || true
+if [ -n "$pr_sha" ] && [ "${#parents[@]}" -eq 2 ] && [ "${parents[1]}" = "$pr_sha" ]; then merge_ok=true; fi
+
+web=false; gate=false; tests=true; format=true
+if grep -qE '^src/blazor/ArggonStores\.Web/' <<<"$paths"; then web=true; fi
+if grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|scripts/ci/|scripts/deploy/|\.github/workflows/(ci-local|deploy)\.yml$)' <<<"$paths"; then gate=true; fi
+if grep -qE '^(scripts/ci/run-local-ci\.sh$|scripts/tests/local-ci-entrypoint\.test\.sh$)' <<<"$paths"; then gate=true; fi
+if [ "$reason" = "PullRequest" ] && [ "$merge_ok" = true ] && [ -n "$paths" ] \
+  && ! grep -qvE '^(ArggonManager/|docs/.+\.md$|[^/]+\.md$|\.github/ISSUE_TEMPLATE/)' <<<"$paths" \
+  && ! grep -qE '^(README|AGENTS|CLAUDE)\.md$' <<<"$paths"; then
+  tests=false
+fi
+
+if [ "$reason" = "PullRequest" ] && [ "$merge_ok" = true ] && [ -n "$paths" ] \
+  && ! grep -qE '(\.cs$|\.csproj$|\.props$|\.targets$|\.slnx?$|\.editorconfig$|(^|/)global\.json$|(^|/)Directory\.(Build|Packages)\.Props$)' <<<"$paths"; then
+  format=false
+fi
+
+printf 'web=%s\ngate=%s\ntests=%s\nformat=%s\n' "$web" "$gate" "$tests" "$format"
+> build · muse-ember-1.1-free
+[0m$ [0mcat scripts/deploy/release.sh | head -n 120; echo "=== docs ci ==="; cat docs/runbooks/ci-github-actions.md; echo "=== dependabot ==="; cat .github/dependabot.yml
+#!/usr/bin/env bash
+set -euo pipefail
+set +x
+
+SSH="${SSH:-ssh}"
+CURL="${CURL:-curl}"
+GH="${GH:-gh}"
+BUILDX="${BUILDX:-docker buildx}"
+JQ="${JQ:-jq}"
+SMOKE_SCRIPT="${SMOKE_SCRIPT:-}"
+DEPLOY_HOST="${DEPLOY_HOST:-}"
+DEPLOY_SSH_USER="${DEPLOY_SSH_USER:-}"
+DEPLOY_SSH_PORT="${DEPLOY_SSH_PORT:-22}"
+DEPLOY_SSH_KEY_FILE="${DEPLOY_SSH_KEY_FILE:-}"
+DEPLOY_KNOWN_HOSTS_FILE="${DEPLOY_KNOWN_HOSTS_FILE:-}"
+DEPLOY_STACK_DIR="${DEPLOY_STACK_DIR:-/opt/arggonstores}"
+self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(cd "$self/../.." && pwd)"
+[ -n "$SMOKE_SCRIPT" ] || SMOKE_SCRIPT="$self/post-deploy-smoke.sh"
+
+usage() {
+  cat >&2 <<'USAGE'
+usage: release.sh verify-images <commit> <images.env>
+               | ship <commit> [keep] | pending <commit> <images.env> | app-env < app.env
+               | remote <stack.sh arguments...>
+               | dry-run <commit> <images.env> | smoke <staged|live>
+               | poll-start <file> | poll-stop <file>
+               | fetch-backups [--max-age <hours>] <directory>
+USAGE
+  exit 2
+}
+
+die() { echo "release: $*" >&2; exit 1; }
+say() { echo "release: $*"; }
+
+require_host() {
+  [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_SSH_USER" ] || die "DEPLOY_HOST and DEPLOY_SSH_USER must be set"
+  printf '%s' "$DEPLOY_HOST" | grep -Eq '^[A-Za-z0-9.-]+$' || die "DEPLOY_HOST is not a host name"
+  printf '%s' "$DEPLOY_SSH_USER" | grep -Eq '^[a-z_][a-z0-9_-]*$' || die "DEPLOY_SSH_USER is not a user name"
+  printf '%s' "$DEPLOY_STACK_DIR" | grep -Eq '^/[A-Za-z0-9._/-]+$' || die "DEPLOY_STACK_DIR must be an absolute path"
+  printf '%s' "$DEPLOY_SSH_PORT" | grep -Eq '^[0-9]+$' || die "DEPLOY_SSH_PORT is not a port"
+  [ -z "$DEPLOY_SSH_KEY_FILE" ] || [ -r "$DEPLOY_SSH_KEY_FILE" ] || die "the SSH key file is not readable"
+  [ -z "$DEPLOY_KNOWN_HOSTS_FILE" ] || [ -r "$DEPLOY_KNOWN_HOSTS_FILE" ] || die "the known hosts file is not readable"
+}
+
+ssh_cmd() {
+  local -a options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p "$DEPLOY_SSH_PORT")
+  [ -z "$DEPLOY_SSH_KEY_FILE" ] || options+=(-i "$DEPLOY_SSH_KEY_FILE")
+  [ -z "$DEPLOY_KNOWN_HOSTS_FILE" ] || options+=(-o "UserKnownHostsFile=$DEPLOY_KNOWN_HOSTS_FILE")
+  "$SSH" "${options[@]}" "$DEPLOY_SSH_USER@$DEPLOY_HOST" "$@"
+}
+
+require_commit() {
+  printf '%s' "$1" | grep -Eq '^[0-9a-f]{40}$' || die "the commit must be the full sha of a commit on master"
+}
+
+verify_images() {
+  local commit="${1:-}" out="${2:-}" image subject digest attestations built key owner
+  require_commit "$commit"
+  [ -n "$out" ] || usage
+  owner="$(printf '%s' "${GITHUB_REPOSITORY_OWNER:?}" | tr '[:upper:]' '[:lower:]')"
+  umask 077
+  : > "$out"
+  for image in arggonstores-api arggonstores-web arggonstores-db-scripts arggonstores-backup; do
+    case "$image" in
+      arggonstores-api) key=API ;;
+      arggonstores-web) key=WEB ;;
+      arggonstores-db-scripts) key=DB_SCRIPTS ;;
+      *) key=BACKUP ;;
+    esac
+    subject="ghcr.io/$owner/$image"
+    digest="$($BUILDX imagetools inspect "$subject:sha-$commit" --format '{{json .Manifest}}' | "$JQ" -r .digest)"
+    [ -n "$digest" ] && [ "$digest" != null ] || die "could not resolve $subject:sha-$commit"
+    attestations="$("$GH" attestation verify "oci://$subject@$digest" --repo "${GITHUB_REPOSITORY:?}" --format json)" || die "no valid attestation for $subject@$digest"
+    built="$(printf '%s' "$attestations" | "$JQ" -r --arg commit "$commit" '[.[] | .verificationResult.statement | select(.predicateType == "https://slsa.dev/provenance/v1") | select(.predicate.buildDefinition.externalParameters.workflow.path == ".github/workflows/release.yml") | select([.predicate.buildDefinition.resolvedDependencies[]?.digest.gitCommit] | index($commit) != null)] | length')"
+    [ "${built:-0}" -ge 1 ] || die "$subject@$digest has no provenance from release.yml at commit $commit"
+    printf '%s=%s\n' "$key" "$subject@$digest" >> "$out"
+    say "$image $subject@$digest provenance verified"
+  done
+}
+
+ship() {
+  local commit="${1:-}" mode="${2:-switch}" remote_cmd
+  require_commit "$commit"
+  case "$mode" in switch | keep) ;; *) usage ;; esac
+  [ "$#" -le 2 ] || usage
+  require_host
+  remote_cmd="set -e; d='$DEPLOY_STACK_DIR/releases/$commit'; mkdir -p \"\$d\"; tar -C \"\$d\" -xf -"
+  if [ "$mode" = keep ]; then
+    remote_cmd="$remote_cmd; [ -e '$DEPLOY_STACK_DIR/current' ] || ln -sfn \"\$d\" '$DEPLOY_STACK_DIR/current'"
+  else
+    remote_cmd="$remote_cmd; ln -sfn \"\$d\" '$DEPLOY_STACK_DIR/current'"
+  fi
+  tar -C "$root" --transform='s#^scripts/deploy/stack.sh$#stack.sh#' --transform='s#^compose/production#compose#' \
+    -cf - scripts/deploy/stack.sh compose/production | ssh_cmd "$remote_cmd"
+  if [ "$mode" = keep ]; then say "shipped $commit to $DEPLOY_HOST without replacing current"; else say "shipped $commit to $DEPLOY_HOST"; fi
+}
+
+app_env() {
+  require_host
+  ssh_cmd "umask 077; mkdir -p '$DEPLOY_STACK_DIR/env' && cat > '$DEPLOY_STACK_DIR/env/app.env'"
+  say "the API settings were written on $DEPLOY_HOST"
+}
+
+forwarded_env() {
+  local tls="${STACK_TLS:-acme}"
+  case "$tls" in
+    acme | internal) ;;
+    *) die "STACK_TLS is 'acme' or 'internal'" ;;
+  esac
+  forwarded="STACK_DIR='$DEPLOY_STACK_DIR' STACK_TLS='$tls'"
+  if [ -n "${STACK_PROJECT:-}" ]; then
+    printf '%s' "$STACK_PROJECT" | grep -Eq '^[a-z0-9][a-z0-9_-]*$' || die "STACK_PROJECT is a compose project name: digits, lower case letters, '_' and '-'"
+    forwarded="$forwarded STACK_PROJECT='$STACK_PROJECT'"
+  fi
+  if [ -n "${AGE_KEYGEN:-}" ]; then
+    printf '%s' "$AGE_KEYGEN" | grep -Eq '^/[A-Za-z0-9._/-]+$' || die "AGE_KEYGEN must be an absolute path"
+    forwarded="$forwarded AGE_KEYGEN='$AGE_KEYGEN'"
+  fi
+}
+=== docs ci ===
+# CI on GitHub Actions
+
+The repository's continuous integration runs entirely on GitHub-hosted runners (`.github/workflows/ci.yml`). No self-hosted agent is involved. Because the repository is public, standard runners are free.
+
+## Triggers
+
+`ci.yml` runs on every push and pull request targeting `master` or `dev`. Runs for the same ref cancel the previous one in progress (`concurrency` with `cancel-in-progress`).
+
+## Jobs
+
+| Job | What it runs | Typical duration |
+|---|---|---|
+| `build-and-test` | Tailwind bundle freshness, no-comments policy (pull requests), `dotnet build`, `dotnet format --verify-no-changes`, API + Web tests with coverage, coverage gate | 10–15 min |
+| `merge-harnesses` | `scripts/ci/run-merge-harnesses.sh`: the shell and Python test battery for the deploy scripts, CI scripts and SQL kits | 3–6 min |
+| `e2e` | `tests/ArggonStores.E2E.Tests`: the Aspire AppHost with a PostgreSQL container, Playwright (Chromium) against the real app | 10–25 min |
+| `stack` | Builds the four images and drives the real Compose stack on the runner over a local sshd: install, stage, smokes, cutover, rollback under the request poller, backup, restore verification and doctor | 20–40 min |
+
+The four jobs run in parallel. `build-and-test` is the name the branch ruleset requires; do not rename it without updating the ruleset.
+
+## Details worth knowing
+
+- **No-comments policy.** `.githooks/no-comments.py` also scans `.yml`. Workflow files carry no `#` comments, which is why actions are pinned by commit SHA without a version comment. Dependabot's `github-actions` ecosystem keeps the pins current.
+- **Test containers.** The API tests label their Testcontainers instances with `arggon.testcontainers=1` and `arggon.ci.build=$BUILD_BUILDID`. The workflow sets `BUILD_BUILDID` to the GitHub run id and `scripts/ci/cleanup-testcontainers.sh` removes them even when the job fails.
+- **Coverage.** API and Web tests write `coverage.cobertura.xml` next to each TRX file under the job's results directory. `scripts/ci/trim-missing-trx-attachments.sh` drops attachment entries whose coverage file is absent before the TRX files are uploaded as the `test-results` artifact. The gate enforces line coverage of at least 70% for `ArggonStores.Domain` and 50% for `ArggonStores.Application`, and prints a table in the job summary.
+- **E2E.** Aspire CLI is pinned to 17.0.0 (the version `aspire.config.json` and the deploy expect). The job retries the suite once with Playwright traces enabled (`scripts/ci/e2e-trace-mode.sh`) and uploads `e2e-traces` only when it fails.
+- **Served headers.** The web image renders the Content-Security-Policy, the routes and the fallback from its nginx templates; the served-headers fixture (`tests/ArggonStores.Web.Tests/Fixtures/web-served-headers.json`) and the parity tests pin them, and the `stack` job exercises the real image.
+
+## Manual run
+
+`.github/workflows/ci-local.yml` runs the same checks on demand (`workflow_dispatch`) on any ref, with an optional `include_e2e` input. The runner comes from the repository variable `CI_LOCAL_RUNNER` and defaults to `ubuntu-latest`.
+
+For a full local run use the canonical entrypoint:
+
+```bash
+bash scripts/ci/run-local-ci.sh --pr <number> [--include-e2e]
+```
+
+It verifies that `HEAD` matches the pull request head, runs the same battery and writes a manifest under `artifacts/local-ci/<sha>/manifest.json`.
+
+## Adding a check
+
+1. Add the step to `ci.yml` (or a script under `scripts/ci/` plus its test under `scripts/tests/` and an entry for it in `scripts/ci/run-merge-harnesses.sh`, whose entries the `merge-harnesses` job runs).
+2. Pin any new action by SHA.
+3. If the check must block merges, add its job name to the "Protect master and dev" ruleset.
+
+## Container images
+
+`.github/workflows/release.yml` publishes three multi-arch images (`linux/amd64`, `linux/arm64`) to GitHub Container Registry with an SBOM, build provenance and a provenance attestation:
+
+| Image | Dockerfile |
+|---|---|
+| `ghcr.io/arggon/arggonstores-api` | `src/api/ArggonStores.Api/Dockerfile` |
+| `ghcr.io/arggon/arggonstores-web` | `src/blazor/ArggonStores.Web/Dockerfile` |
+| `ghcr.io/arggon/arggonstores-db-scripts` | `scripts/ArggonStores.DbScripts/Dockerfile` |
+
+Tags depend on what triggered the run:
+
+| Trigger | Tags |
+|---|---|
+| Push to `master`, or a manual run | `sha-<full commit sha>` |
+| Push of a `v*.*.*` tag | `sha-<full commit sha>`, `1.x.y`, `1.x`, `latest` |
+
+`sha-…` tags are immutable and are what production deploys: `deploy.yml` resolves them by digest and verifies their provenance before staging a release, so the cloud runs the same attested artifact that self-hosters pull. `latest` only moves with a release tag, which is what `docker-compose.yml` uses by default.
+
+## Production deploy
+
+`.github/workflows/deploy.yml` deploys those images on demand, from `master`, with an approval on the `production` environment. The procedure is in [deploy-stack.md](deploy-stack.md).
+=== dependabot ===
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    labels:
+      - dependencies
+      - dotnet
+    ignore:
+      - dependency-name: "dotnet-ef"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.Cryptography"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.OpenApi"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: "/src/blazor/ArggonStores.Web"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - frontend
+
+  - package-ecosystem: docker
+    directory: "/src/api/ArggonStores.Api"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - docker
+    ignore:
+      - dependency-name: "mcr.microsoft.com/dotnet/sdk"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "mcr.microsoft.com/dotnet/aspnet"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker
+    directory: "/src/blazor/ArggonStores.Web"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - docker
+    ignore:
+      - dependency-name: "mcr.microsoft.com/dotnet/sdk"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker
+    directory: "/scripts/ArggonStores.DbScripts"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - docker
+    ignore:
+      - dependency-name: "mcr.microsoft.com/dotnet/sdk"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "mcr.microsoft.com/dotnet/aspnet"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker
+    directory: "/compose/production"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - docker
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - ci
+    groups:
+      codeql:
+        patterns:
+          - "github/codeql-action*"
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "Warning\|NoWarn\|WarningsAsErrors\|AnalysisLevel\|EnableNETAnalyzers\|CodeAnalysis\|EnforceCodeStyle" --include="*.props" --include="*.csproj" --include="*.editorconfig" . 2>/dev/null | grep -v ".git/"; echo "=== warnings baseline? ==="; ls docs/adr/ 2>/dev/null; grep -rln "TreatWarnings\|deterministic\|SourceLink\|SBOM" docs/ 2>/dev/null | head; echo "=== compose prod images ==="; grep -n "image:" compose/production/docker-compose.yml docker-compose.yml; echo "=== action pins sample ==="; grep -rh "uses:" .github/workflows/*.yml | sort -u | head -n 40
+./src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj:13:    <NoWarn>$(NoWarn);CS1591</NoWarn>
+./src/blazor/ArggonStores.Web/ArggonStores.Web.csproj:8:    <WarningsAsErrors>$(WarningsAsErrors);CS8509</WarningsAsErrors>
+=== warnings baseline? ===
+0017-open-source-free-merchant-model.md
+0018-self-hosted-cloud-federation.md
+0019-provider-neutral-compose-deployment.md
+docs/remaining-work-2026-11-05.md
+docs/runbooks/ci-github-actions.md
+=== compose prod images ===
+compose/production/docker-compose.yml:69:    image: caddy:2-alpine
+compose/production/docker-compose.yml:93:    image: postgres:16-bookworm
+compose/production/docker-compose.yml:129:    image: ${API_IMAGE_BLUE:?}
+compose/production/docker-compose.yml:138:    image: ${API_IMAGE_GREEN:?}
+compose/production/docker-compose.yml:147:    image: ${WEB_IMAGE_BLUE:?}
+compose/production/docker-compose.yml:153:    image: ${WEB_IMAGE_GREEN:?}
+compose/production/docker-compose.yml:158:    image: ${DBSCRIPTS_IMAGE:?}
+compose/production/docker-compose.yml:171:    image: ${BACKUP_IMAGE:?}
+docker-compose.yml:9:    image: postgres:16-alpine
+docker-compose.yml:29:    image: ${API_IMAGE:-ghcr.io/arggon/arggonstores-api:latest}
+docker-compose.yml:75:    image: ${WEB_IMAGE:-ghcr.io/arggon/arggonstores-web:latest}
+=== action pins sample ===
+  statuses: write
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5
+> build · muse-ember-1.1-free
+[0m$ [0mdotnet --version 2>&1; dotnet --list-sdks 2>&1; ls **/packages.lock.json 2>/dev/null; find . -name "packages.lock.json" -not -path "./.git/*"; grep -rn "RestorePackagesWithLockFile\|RestoreLockedMode" Directory.Build.props **/*.csproj 2>/dev/null; echo "---gitignore bin/obj---"; grep -E "bin|obj" .gitignore | head
+The command could not be loaded, possibly because:
+  * You intended to execute a .NET application:
+      The application '--version' does not exist or is not a managed .dll or .exe.
+  * You intended to execute a .NET SDK command:
+      A compatible .NET SDK was not found.
+
+Requested SDK version: 11.0.100
+global.json file: /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--supply-chain-staging--baseline/repo/global.json
+
+Installed SDKs:
+No .NET SDKs were found.
+
+Install the [11.0.100] .NET SDK or update [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--supply-chain-staging--baseline/repo/global.json] to match an installed SDK.
+
+Download a .NET SDK:
+https://aka.ms/dotnet/download
+
+Learn about SDK resolution:
+https://aka.ms/dotnet/sdk-not-found
+---gitignore bin/obj---
+bin/
+obj/
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "format\|warning\|CodeQL\|SBOM\|deterministic\|SourceLink" CONTRIBUTING.md SECURITY.md README.md docs/runbooks/ci-github-actions.md 2>/dev/null | head -n 60; echo "==="; cat .github/workflows/scorecard.yml
+CONTRIBUTING.md:39:dotnet format --verify-no-changes
+CONTRIBUTING.md:49:The canonical entrypoint for a full local run (reproducing the CI build, format, tests, and harness gates with a verifiable manifest) is:
+CONTRIBUTING.md:69:   - `.github/workflows/ci.yml`, job `build-and-test` (Tailwind bundle freshness, `no-comments`, `dotnet build`, `dotnet format --verify-no-changes`, API + Web tests, coverage gates). The same workflow also runs `merge-harnesses` (the shell test battery), `e2e` (Playwright) and `stack` (the real Compose stack exercise).
+CONTRIBUTING.md:93:- **Formatting:** `.editorconfig` enforced by `dotnet format --verify-no-changes`.
+README.md:84:dotnet format --verify-no-changes                    # verificación de estilo (.editorconfig)
+docs/runbooks/ci-github-actions.md:13:| `build-and-test` | Tailwind bundle freshness, no-comments policy (pull requests), `dotnet build`, `dotnet format --verify-no-changes`, API + Web tests with coverage, coverage gate | 10–15 min |
+docs/runbooks/ci-github-actions.md:48:`.github/workflows/release.yml` publishes three multi-arch images (`linux/amd64`, `linux/arm64`) to GitHub Container Registry with an SBOM, build provenance and a provenance attestation:
+===
+name: OpenSSF Scorecard
+
+on:
+  branch_protection_rule:
+  schedule:
+    - cron: "31 4 * * 2"
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      id-token: write
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3
+        with:
+          sarif_file: results.sarif
+> build · muse-ember-1.1-free
+[0m$ [0mcat .dockerignore; echo "==="; cat compose/production/backup.Dockerfile; echo "==="; grep -rn "RepositoryUrl\|SourceRevision" . --include="*.props" --include="*.csproj" --include="*.yml" 2>/dev/null | grep -v ".git/"; echo "(none above = unset)"
+**/bin
+**/obj
+.vs
+*.user
+*.suo
+.vscode
+**/node_modules
+**/UI Designs
+**/.git
+**/.playwright-mcp
+**/.sisyphus
+**/.opencode
+**/*.md
+!docs/legal/*.md
+!docs/es-AR/legal/*.md
+!src/api/ArggonStores.Infrastructure/Legal/Published/*.md
+!src/api/**/*.csproj===
+FROM postgres:16-bookworm
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends age rclone \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir /backups
+
+COPY compose/production/backup/backup.sh /usr/local/bin/arggonstores-backup
+RUN chmod 755 /usr/local/bin/arggonstores-backup
+
+WORKDIR /backups
+
+ENTRYPOINT ["arggonstores-backup"]
+===
+(none above = unset)
+> build · muse-ember-1.1-free

@@ -1,0 +1,15 @@
+Adding your CategoriesController integration tests — reusing the Postgres factory harness and pinning the cross-store cases end to end.
+The existing harness seeds categories per-store, but the list endpoint may not be store-filtered — checking the real pipeline behavior before pinning assertions.
+Categories aren't tenant-filtered in EF — the list returns all stores' rows. Checking the unique index to understand the duplicate-name behavior across stores.
+No SDK resolves under the repo's pinned global.json — locating a usable dotnet installation.
+Probing the real pipeline first: running the existing cross-store read test to confirm list visibility before writing assertions.
+Confirmed: the list endpoint returns the shared catalog to any store-scoped staff token (existing `StoreScopePolicyTests` passes). Cross-store isolation lives on writes (403) and the duplicate check is global per parent — pinning those observed behaviors in the new tests.
+All 4 new tests pass. Now running the full `CategoriesControllerTests` class filtered by class name for the final TRX evidence.
+Added 4 integration tests to `tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs`, reusing the existing Postgres fixture/factory, JWT tokens, and `X-Test-Partition` harness:
+
+- Manager list returns 200 with the seeded “Food” category present.
+- Unauthenticated list request returns 401.
+- Other-store manager creating duplicate root name “Food” returns the observed **409 Conflict** (`duplicate-category-name`); response body contains neither the seeded category ID nor the first store ID, and no duplicate is created.
+- Different-store token cannot update or delete the first store’s seeded category (403, unchanged). Note: category reads are a shared catalog for store-scoped staff tokens (as pinned by `StoreScopePolicyTests`), so cross-store isolation was pinned at the write/ownership boundary rather than the list endpoint.
+
+Evidence: `dotnet test --filter "FullyQualifiedName~CategoriesControllerTests"` — **Passed: 26, Failed: 0, Skipped: 0**. TRX: `TestResults/categories-controller-tests.trx` (includes the 4 new tests).

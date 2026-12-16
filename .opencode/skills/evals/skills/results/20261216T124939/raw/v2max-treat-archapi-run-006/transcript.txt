@@ -1,0 +1,6 @@
+Adding the store-scoped subcategory endpoint — following the existing category patterns for tenant isolation and error mapping.
+The existing create throws exceptions, while `StartShift` uses ErrorOr via `ToActionResult` — checking how to preserve the category error code through that mapper.
+Checking whether a rate-limit attribute is expected on authenticated routes before adding this action.
+Plan is set: `User.GetStoreId()` with `Forbid()` if missing (Products/Sales pattern), route `parentId` overriding any body parent, `CreatedAtAction` like `CreateCategory`, and validation errors via `ToActionResult(Error.Validation(...))` preserving the category code (duplicate stays 409 via existing `Rejected`).
+Build succeeded. Verifying only the intended file changed.
+Changed `src/api/ArggonStores.Api/Controllers/CategoriesController.cs` only: added Manager-only `CreateSubcategory` (POST `{parentId:guid}/subcategories`) using the route parent, store from `User.GetStoreId()` (Forbid if absent), `CreatedAtAction` 201 on success, and validation errors via `ErrorHttpMapper.ToActionResult` preserving the category code (duplicate-name keeps the existing 409 ProblemDetails). Verified Api project builds; forbidden files untouched.

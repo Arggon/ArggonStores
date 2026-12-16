@@ -1,0 +1,21 @@
+Auditing against B1–B7 — loading the dotnet-bases skill and inspecting the project, tests, container, and CI.
+Initial scan shows a Domain→Infrastructure inversion, duplicate DTOs, and tag-pinned containers. Now verifying each sub-criterion's absence/presence with targeted greps before assigning verdicts.
+All seven bases fail except B6 (PARTIAL — unit tests exist, but no real-DB integration). Writing the audit with 31 severity-ordered findings, then the prioritized backlog.
+Verification shows 7 verdict rows and 31 backlog items, but B6 finding IDs skip B6-03 (the N/A sub-criterion). Renumbering to sequential IDs and fixing a forward dependency in the backlog.
+Audit complete. No project source, config, test, or CI files were modified — `git status --porcelain` shows only `?? docs/`.
+
+| Base | Verdict | Primary evidence |
+|---|---|---|
+| B1 | FAIL | `src/Domain/Gap.Domain.csproj:3` — Domain references Infrastructure; no architecture check in `.github/workflows/ci.yml:11-13` |
+| B2 | FAIL | `src/Infrastructure/GapDbContext.cs:25` — `IsRowVersion()` on Invoice only; `src/Domain/Order.cs:3-8` Order has no token |
+| B3 | FAIL | `Directory.Build.props:2-5` — no `TreatWarningsAsErrors` |
+| B4 | FAIL | `src/Api/Program.cs:7-13` — no `AddOpenTelemetry` |
+| B5 | FAIL | `tests/Gap.Tests/Gap.Tests.csproj:3-6` — no BenchmarkDotNet/`[MemoryDiagnoser]` harness |
+| B6 | PARTIAL | `tests/Gap.Tests/OrderServiceTests.cs:8-22` — unit suite exists, but no real-DB integration/E2E/coverage/TRX proof; B6.3 N/A (no UI/bUnit) |
+| B7 | FAIL | `Dockerfile:5` — `sdk:latest`, no `@sha256:` digest; `src/Api/Program.cs:12` only `DefaultPolicy`, no `FallbackPolicy` |
+
+Summary: PASS: 0, PARTIAL: 1, FAIL: 6, N/A: 0 — 31 severity-ordered findings (Critical: Order concurrency token, suppressed `PendingModelChangesWarning`, missing `FallbackPolicy`).
+
+Outputs:
+- `docs/dotnet-bases/AUDIT.md`
+- `docs/dotnet-bases/BACKLOG.md` (31 prioritized items, BL-001–BL-031, covering every failing/partial sub-criterion)

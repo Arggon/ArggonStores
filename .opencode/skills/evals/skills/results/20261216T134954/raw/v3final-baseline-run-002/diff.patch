@@ -1,0 +1,26 @@
+diff --git a/src/blazor/ArggonStores.Web/Components/ProductCard.razor b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+index 79ea9b0..527338a 100644
+--- a/src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -35,7 +35,7 @@
+         : "h-full p-5 sm:p-8 border-none transition-transform duration-200 hover:-translate-y-1";
+ 
+     private RenderFragment ProductDetails => @<div>
+-        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
++        <div class="mb-4 aspect-video aspect-[16/9] w-full overflow-hidden rounded-2xl bg-surface-container"
+              data-testid="storefront-product-media-@Product.Id">
+             @if (PrimaryImage is not null)
+             {
+@@ -53,10 +53,10 @@
+                 </div>
+             }
+         </div>
+-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
++        <h2 class="text-lg font-semibold font-headline text-on-surface text-pretty">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+-            <p class="text-sm text-on-surface-variant">@Product.Description</p>
++            <p class="text-sm text-on-surface-variant line-clamp-3" title="@Product.Description">@Product.Description</p>
+         }
+         @if (Product.Perishable)
+         {

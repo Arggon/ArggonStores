@@ -1,0 +1,1207 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead . 
+> build · muse-ember-1.1-free
+[0m→ [0mRead Directory.Build.props 
+[0m→ [0mRead global.json 
+[0m→ [0mRead Directory.Packages.props 
+[0m→ [0mRead .editorconfig 
+> build · muse-ember-1.1-free
+[0m$ [0mdotnet --version; dotnet --info 2>&1 | head -n 60; ls src tests; cat ArggonStores.slnx
+The command could not be loaded, possibly because:
+  * You intended to execute a .NET application:
+      The application '--version' does not exist or is not a managed .dll or .exe.
+  * You intended to execute a .NET SDK command:
+      A compatible .NET SDK was not found.
+
+Requested SDK version: 11.0.100
+global.json file: /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/global.json
+
+Installed SDKs:
+No .NET SDKs were found.
+
+Install the [11.0.100] .NET SDK or update [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/global.json] to match an installed SDK.
+
+Download a .NET SDK:
+https://aka.ms/dotnet/download
+
+Learn about SDK resolution:
+https://aka.ms/dotnet/sdk-not-found
+
+Host:
+  Version:      11.0.1
+  Architecture: x64
+  Commit:       d203efbcc9
+  RID:          arch-x64
+
+.NET SDKs installed:
+  No SDKs were found.
+
+.NET runtimes installed:
+  Microsoft.AspNetCore.App 11.0.1 [/usr/share/dotnet/shared/Microsoft.AspNetCore.App]
+  Microsoft.NETCore.App 10.0.16 [/usr/share/dotnet/shared/Microsoft.NETCore.App]
+  Microsoft.NETCore.App 11.0.1 [/usr/share/dotnet/shared/Microsoft.NETCore.App]
+
+Other architectures found:
+  None
+
+Environment variables:
+  Not set
+
+global.json file:
+  /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/global.json
+
+Learn more:
+  https://aka.ms/dotnet/info
+
+Download .NET:
+  https://aka.ms/dotnet/download
+src:
+api
+blazor
+shared
+
+tests:
+ArggonStores.Api.Tests
+ArggonStores.E2E.Tests
+ArggonStores.Web.Tests
+<Solution>
+  <Project Path="src/api/ArggonStores.Domain/ArggonStores.Domain.csproj" />
+  <Project Path="src/api/ArggonStores.Application/ArggonStores.Application.csproj" />
+  <Project Path="src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj" />
+  <Project Path="src/api/ArggonStores.Api/ArggonStores.Api.csproj" />
+  <Project Path="src/blazor/ArggonStores.Web/ArggonStores.Web.csproj" />
+  <Project Path="src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj" />
+  <Project Path="scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj" />
+  <Project Path="aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj" />
+  <Project Path="aspire/ArggonStores.AppHost/AppHost.csproj" />
+  <Project Path="tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj" />
+  <Project Path="tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj" />
+  <Project Path="tests/ArggonStores.E2E.Tests/ArggonStores.E2E.Tests.csproj" />
+</Solution>
+> build · muse-ember-1.1-free
+[0m$ [0mwhich -a dotnet; ls -la /usr/share/dotnet/sdk/ 2>&1; ls ~/.dotnet/sdk 2>&1; ls /mnt/datos/.dotnet 2>&1 | head; find /usr -maxdepth 4 -name "dotnet" -type f 2>/dev/null | head -20; pacman -Q dotnet-sdk dotnet-runtime-aspnetcore 2>&1 | head -20; ls -la /usr/lib/dotnet/sdk 2>&1 | head; command -v dotnet; echo DOTNET_ROOT=$DOTNET_ROOT; env | grep -i dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+ls: cannot access '/usr/share/dotnet/sdk/': No such file or directory
+11.0.101
+ls: cannot access '/mnt/datos/.dotnet': No such file or directory
+/usr/share/bash-completion/completions/dotnet
+/usr/share/dotnet/dotnet
+error: package 'dotnet-sdk' was not found
+error: package 'dotnet-runtime-aspnetcore' was not found
+ls: cannot access '/usr/lib/dotnet/sdk': No such file or directory
+/usr/bin/dotnet
+DOTNET_ROOT=
+PWD=/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo
+__MISE_ORIG_PATH=/home/arggondev/.local/state/omarchy/agent-accounts/bin:/usr/share/omarchy/bin:/home/arggondev/.local/share/mise/shims:/home/arggondev/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/opt/cuda/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/usr/lib/rustup/bin:/home/arggondev/.dotnet/tools
+PATH=/home/arggondev/.local/state/omarchy/agent-accounts/bin:/home/arggondev/.local/share/mise/installs/http-kiro-cli/3.8.2/bin:/home/arggondev/.local/share/mise/installs/pnpm/latest:/home/arggondev/.local/share/mise/installs/node/26.14.0/bin:/home/arggondev/.local/share/mise/shims:/usr/share/omarchy/bin:/home/arggondev/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/opt/cuda/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/usr/lib/rustup/bin:/home/arggondev/.dotnet/tools:/usr/bin:/usr/bin
+> build · muse-ember-1.1-free
+[0m$ [0mls ~/.dotnet/sdk/11.0.101/ | head -20; DOTNET_ROOT=$HOME/.dotnet $HOME/.dotnet/dotnet --info 2>&1 | head -n 80
+AppHostTemplate
+Azure.Core.dll
+Azure.Monitor.OpenTelemetry.Exporter.dll
+Containers
+cs
+Current
+datacollector.deps.json
+datacollector.dll
+datacollector.dll.config
+datacollector.runtimeconfig.json
+de
+dotnet.deps.json
+dotnet.dll
+dotnet.runtimeconfig.json
+DotnetTools
+es
+Extensions
+fr
+FSharp
+it
+.NET SDK:
+ Version:           11.0.101
+ Commit:            d203efbcc9
+ Workload version:  11.0.100-manifests.3f03c532
+ MSBuild version:   18.12.4-1.26569.104+d203efbcc
+
+Runtime Environment:
+ OS Name:     omarchy
+ OS Version:  4.6.0.r9195.g94fa1d4
+ OS Platform: Linux
+ RID:         linux-x64
+ Base Path:   /home/arggondev/.dotnet/sdk/11.0.101
+
+.NET workloads installed:
+There are no installed workloads to display.
+Configured to use workload sets when installing new manifests.
+No workload sets are installed. Run "dotnet workload restore" to install a workload set.
+
+Host:
+  Version:      11.0.1
+  Architecture: x64
+  Commit:       d203efbcc9
+
+.NET SDKs installed:
+  11.0.101 [/home/arggondev/.dotnet/sdk]
+
+.NET runtimes installed:
+  Microsoft.AspNetCore.App 11.0.1 [/home/arggondev/.dotnet/shared/Microsoft.AspNetCore.App]
+  Microsoft.NETCore.App 11.0.1 [/home/arggondev/.dotnet/shared/Microsoft.NETCore.App]
+
+Other architectures found:
+  None
+
+Environment variables:
+  DOTNET_ROOT                              [/home/arggondev/.dotnet]
+
+global.json file:
+  /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/global.json
+
+Learn more:
+  https://aka.ms/dotnet/info
+
+Download .NET:
+  https://aka.ms/dotnet/download
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; dotnet --version; dotnet build ArggonStores.slnx -v minimal 2>&1 | tail -n 200
+11.0.101
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(301,47): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/StorefrontPaymentPreferenceNullStoreTests.cs(106,21): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/ProductsCrudTests.cs(237,16): warning CS8619: Nullability of reference types in value of type 'List<string>' doesn't match target type 'List<string?>'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(300,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(302,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(93,29): warning CS8604: Possible null reference argument for parameter 'source' in 'int Enumerable.Count<OrderPaymentDto>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, bool> predicate)'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidMovementIdempotencyPostgreSqlTests.cs(163,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs(288,64): warning CS8604: Possible null reference argument for parameter 'value' in 'bool string.Contains(string value)'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(158,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(162,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(177,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(189,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(306,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Billing/StoreAccessGateTests.cs(211,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Common/LegacyStoreSql.cs(17,16): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs(128,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceOutboxPostgreSqlTests.cs(637,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+  ArggonStores.Tests -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll
+
+Build succeeded.
+
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/aspire/ArggonStores.AppHost/Program.cs(215,29): warning CS0618: 'ParameterResource.Value' is obsolete: 'Use GetValueAsync for async access or pass the ParameterResource directly to methods that accept it (e.g., environment variables).' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/aspire/ArggonStores.AppHost/AppHost.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+
+[lines 50-153 of 201 cut (50 KB); full output saved to /home/arggondev/.local/share/opencode/shell/0d912469f666609ff32cf28ac63bb3d40d5d3e6b/sh_27a83221d001aEwptBSMJzm5sP.out]
+
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(518,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(551,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(570,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(621,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(653,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(682,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(711,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Common/FakeReceptorBillingClient.cs(130,26): warning CS0067: The event 'FakeAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(347,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(710,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(348,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceWorkerPostgreSqlTests.cs(663,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(163,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(181,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(197,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(214,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(230,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(268,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(286,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(301,47): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/StorefrontPaymentPreferenceNullStoreTests.cs(106,21): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/ProductsCrudTests.cs(237,16): warning CS8619: Nullability of reference types in value of type 'List<string>' doesn't match target type 'List<string?>'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(300,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(302,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(93,29): warning CS8604: Possible null reference argument for parameter 'source' in 'int Enumerable.Count<OrderPaymentDto>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, bool> predicate)'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidMovementIdempotencyPostgreSqlTests.cs(163,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs(288,64): warning CS8604: Possible null reference argument for parameter 'value' in 'bool string.Contains(string value)'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(158,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(162,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(177,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(189,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(306,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Billing/StoreAccessGateTests.cs(211,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Common/LegacyStoreSql.cs(17,16): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs(128,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceOutboxPostgreSqlTests.cs(637,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+    167 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:51.44
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "TreatWarningsAsErrors|WarningsAsErrors|AnalysisLevel|EnforceCodeStyleInBuild|NuGetAudit|CodeAnalysis|EnableNETAnalyzers|AnalysisMode|NoWarn|WarningsNotAsErrors|RunAnalyzers" [90m8 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -R --include="*.csproj" --include="*.props" --include="*.targets" -n "TreatWarningsAsErrors\|AnalysisLevel\|EnforceCodeStyle\|NuGetAudit\|EnableNETAnalyzers\|AnalysisMode\|NoWarn\|WarningsAsErrors\|WarningsNotAsErrors\|RunAnalyzers\|CodeAnalysisRuleSet\|<Analysis" . --exclude-dir=.git --exclude-dir=bin --exclude-dir=obj 2>/dev/null; echo ---CSPROJS---; find src tests aspire scripts -name "*.csproj" | sort | xargs -I{} sh -c 'echo "== {}"; cat "{}"'
+./src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj:13:    <NoWarn>$(NoWarn);CS1591</NoWarn>
+./src/blazor/ArggonStores.Web/ArggonStores.Web.csproj:8:    <WarningsAsErrors>$(WarningsAsErrors);CS8509</WarningsAsErrors>
+---CSPROJS---
+== aspire/ArggonStores.AppHost/AppHost.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsAspireHost>true</IsAspireHost>
+    <AspireUseCliBundle>true</AspireUseCliBundle>
+    <UserSecretsId>aspire-arggonstores</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArggonStores.ServiceDefaults\ArggonStores.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>
+== aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsAspireServiceDefaults>true</IsAspireServiceDefaults>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\shared\ArggonStores.Shared\ArggonStores.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" />
+  </ItemGroup>
+
+</Project>
+== scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>ArggonStores.DbScripts</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>
+== src/api/ArggonStores.Api/ArggonStores.Api.csproj
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="mercadopago-sdk" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.OpenApi" />
+    <PackageReference Include="Swashbuckle.AspNetCore" />
+    <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArggonStores.Application\ArggonStores.Application.csproj" />
+    <ProjectReference Include="..\ArggonStores.Infrastructure\ArggonStores.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\aspire\ArggonStores.ServiceDefaults\ArggonStores.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="appsettings.Testing.json">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>
+== src/api/ArggonStores.Application/ArggonStores.Application.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArggonStores.Domain\ArggonStores.Domain.csproj" />
+    <ProjectReference Include="..\..\shared\ArggonStores.Shared\ArggonStores.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ErrorOr" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="QRCoder" />
+    <PackageReference Include="QuestPDF" />
+    <PackageReference Include="TimeZoneConverter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+        <EmbeddedResource Include="..\..\..\docs\legal\constancia-art10ter.es-AR.md"
+                      Link="Billing\Constancia\constancia-art10ter.md"
+                      LogicalName="ArggonStores.Application.Billing.Constancia.constancia-art10ter.es-AR.md"
+                      WithCulture="false" />
+        <EmbeddedResource Include="..\..\..\docs\legal\acuse-pedido.es-AR.md"
+                      Link="Billing\Constancia\acuse-pedido.md"
+                      LogicalName="ArggonStores.Application.Billing.Constancia.acuse-pedido.es-AR.md"
+                      WithCulture="false" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>
+== src/api/ArggonStores.Domain/ArggonStores.Domain.csproj
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Tests" />
+  </ItemGroup>
+
+</Project>
+== src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Tests" />
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BCrypt.Net-Next" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <PackageReference Include="mercadopago-sdk" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="Microsoft.IdentityModel.Tokens" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Legal\Published\*.md" />
+    <EmbeddedResource Include="Legal\published-manifest.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArggonStores.Application\ArggonStores.Application.csproj" />
+    <ProjectReference Include="..\ArggonStores.Domain\ArggonStores.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
+== src/blazor/ArggonStores.Web/ArggonStores.Web.csproj
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <StaticWebAssetFingerprintingEnabled>false</StaticWebAssetFingerprintingEnabled>
+    <WarningsAsErrors>$(WarningsAsErrors);CS8509</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Web.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="Microsoft.AspNetCore.WebUtilities" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Microsoft.IdentityModel.Tokens" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\ArggonStores.Shared\ArggonStores.Shared.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\docs\es-AR\legal\anexo-encargado-tratamiento.md"
+                      LogicalName="ArggonStores.Web.Legal.es-AR.anexo-encargado-tratamiento.md" />
+    <EmbeddedResource Include="..\..\..\docs\es-AR\legal\acuerdo-con-el-comercio.md"
+                      LogicalName="ArggonStores.Web.Legal.es-AR.acuerdo-con-el-comercio.md" />
+  </ItemGroup>
+
+</Project>
+== src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>ArggonStores.Shared</RootNamespace>
+    <AssemblyTitle>ArggonStores.Shared</AssemblyTitle>
+    <Description>Canonical DTO definitions shared by the ArggonStores API and Blazor WASM frontend. Contains all request/response types for auth, products, sales, stores, inventory, e-commerce, and dashboard features.</Description>
+    <Version>1.0.0</Version>
+    <Company>ArggonStores</Company>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+</Project>
+== tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BCrypt.Net-Next" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Moq" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\api\ArggonStores.Api\ArggonStores.Api.csproj" />
+    <ProjectReference Include="..\..\src\api\ArggonStores.Application\ArggonStores.Application.csproj" />
+    <ProjectReference Include="..\..\src\api\ArggonStores.Domain\ArggonStores.Domain.csproj" />
+    <ProjectReference Include="..\..\src\api\ArggonStores.Infrastructure\ArggonStores.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\scripts\ArggonStores.DbScripts\ArggonStores.DbScripts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\src\api\ArggonStores.Api\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+</Project>
+== tests/ArggonStores.E2E.Tests/ArggonStores.E2E.Tests.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Deque.AxeCore.Playwright" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="Microsoft.Playwright.Xunit" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="All" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="All" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\aspire\ArggonStores.AppHost\AppHost.csproj" />
+  </ItemGroup>
+
+</Project>
+== tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AngleSharp" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="bunit" />
+    <PackageReference Include="Moq" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\blazor\ArggonStores.Web\ArggonStores.Web.csproj" />
+  </ItemGroup>
+
+</Project>
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; dotnet clean ArggonStores.slnx -v q --nologo 2>&1 | tail -5; dotnet build ArggonStores.slnx --nologo -v minimal > /tmp/opencode/build-clean.log 2>&1; echo exit:$?; tail -20 /tmp/opencode/build-clean.log; echo "---summary lines---"; grep -E "Warning\(s\)|Error\(s\)|Build succeeded|Build FAILED" /tmp/opencode/build-clean.log | tail -5
+exit:0
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(177,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(189,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Common/LegacyStoreSql.cs(17,16): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(300,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(302,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs(288,64): warning CS8604: Possible null reference argument for parameter 'value' in 'bool string.Contains(string value)'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(306,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs(128,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+    167 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:48.69
+---summary lines---
+Build succeeded.
+    167 Warning(s)
+    0 Error(s)
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - << 'PY'
+import re, collections, pathlib
+log=pathlib.Path("/tmp/opencode/build-clean.log").read_text(errors="ignore")
+# warning lines: path(line,col): warning CODE:
+pat=re.compile(r": warning ([A-Z]+\d+):")
+counts=collections.Counter(pat.findall(log))
+print("raw warning occurrences in log (incl summary repeat):", sum(counts.values()))
+for k,v in counts.most_common():
+    print(v,k)
+print("--- deduped by file:line:col:code ---")
+pat2=re.compile(r"^(.+?)\((\d+),(\d+)\): warning ([A-Z]+\d+):", re.M)
+seen=set()
+dedup=collections.Counter()
+proj=collections.Counter()
+for m in pat2.finditer(log):
+    key=(m.group(1),m.group(2),m.group(3),m.group(4))
+    if key in seen: continue
+    seen.add(key)
+    dedup[m.group(4)]+=1
+    # project from trailing [...] at end of line - simpler search later
+print("unique locations:", sum(dedup.values()))
+for k,v in dedup.most_common():
+    print(v,k)
+print("--- NU codes ---")
+# NU warnings?
+for line in log.splitlines():
+    if " NU" in line or ": warning NU" in line:
+        print(line[:300])
+PY
+raw warning occurrences in log (incl summary repeat): 334
+74 CS0618
+52 CS8604
+46 BL0016
+40 BL0012
+34 CS8602
+32 CS8620
+18 SYSLIB0066
+14 CS8625
+10 CS0067
+4 CS8524
+4 CS8631
+2 CS8629
+2 CS8600
+2 CS8619
+--- deduped by file:line:col:code ---
+unique locations: 166
+37 CS0618
+26 CS8604
+23 BL0016
+20 BL0012
+16 CS8602
+16 CS8620
+9 SYSLIB0066
+7 CS8625
+5 CS0067
+2 CS8524
+2 CS8631
+1 CS8629
+1 CS8600
+1 CS8619
+--- NU codes ---
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - << 'PY'
+import re, collections, pathlib
+log=pathlib.Path("/tmp/opencode/build-clean.log").read_text(errors="ignore")
+pat2=re.compile(r"^(.+?)\((\d+),(\d+)\): warning ([A-Z]+\d+): (.*?) \[(.+?)\]\s*$", re.M)
+rows=list(pat2.finditer(log))
+print(len(rows))
+seen={}
+for m in rows:
+    key=(m.group(1),m.group(2),m.group(3),m.group(4),m.group(6))
+    seen.setdefault(key,m.group(5)[:120])
+print("unique incl project",len(seen))
+# per project
+from collections import Counter
+c=Counter()
+for (f,l,col,code,proj) in seen:
+    c[proj.split('/')[-1]]+=1
+for k,v in c.most_common(): print(v,k)
+print("--- per code+project ---")
+c2=Counter()
+for (f,l,col,code,proj) in seen:
+    c2[(code,proj.split('/')[-1])]+=1
+for k,v in sorted(c2.items()): print(v,k)
+print("--- lines with warning not matching pat2 ---")
+for line in log.splitlines():
+    if ": warning " in line and not pat2.match(line):
+        print(repr(line[:400]))
+PY
+334
+unique incl project 166
+66 ArggonStores.Web.Tests.csproj
+47 ArggonStores.Web.csproj
+33 ArggonStores.Tests.csproj
+17 ArggonStores.Infrastructure.csproj
+1 AppHost.csproj
+1 ArggonStores.Application.csproj
+1 ArggonStores.Api.csproj
+--- per code+project ---
+20 ('BL0012', 'ArggonStores.Web.csproj')
+23 ('BL0016', 'ArggonStores.Web.csproj')
+5 ('CS0067', 'ArggonStores.Web.Tests.csproj')
+1 ('CS0618', 'AppHost.csproj')
+16 ('CS0618', 'ArggonStores.Infrastructure.csproj')
+20 ('CS0618', 'ArggonStores.Tests.csproj')
+2 ('CS8524', 'ArggonStores.Web.csproj')
+1 ('CS8600', 'ArggonStores.Web.Tests.csproj')
+1 ('CS8602', 'ArggonStores.Application.csproj')
+1 ('CS8602', 'ArggonStores.Tests.csproj')
+13 ('CS8602', 'ArggonStores.Web.Tests.csproj')
+1 ('CS8602', 'ArggonStores.Web.csproj')
+1 ('CS8604', 'ArggonStores.Infrastructure.csproj')
+3 ('CS8604', 'ArggonStores.Tests.csproj')
+22 ('CS8604', 'ArggonStores.Web.Tests.csproj')
+1 ('CS8619', 'ArggonStores.Tests.csproj')
+16 ('CS8620', 'ArggonStores.Web.Tests.csproj')
+7 ('CS8625', 'ArggonStores.Web.Tests.csproj')
+1 ('CS8629', 'ArggonStores.Web.csproj')
+2 ('CS8631', 'ArggonStores.Web.Tests.csproj')
+1 ('SYSLIB0066', 'ArggonStores.Api.csproj')
+8 ('SYSLIB0066', 'ArggonStores.Tests.csproj')
+--- lines with warning not matching pat2 ---
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "warning" /tmp/opencode/build-clean.log | grep -v ": warning [A-Z]" | head -20; echo ---; grep -c "warning" /tmp/opencode/build-clean.log; python3 - << 'PY'
+import pathlib
+log=pathlib.Path("/tmp/opencode/build-clean.log").read_text(errors="ignore").splitlines()
+warn=[l for l in log if ": warning " in l]
+print(len(warn), len(warn)/2)
+# first half vs second half duplicate?
+print(warn[:2])
+print(warn[len(warn)//2:len(warn)//2+2])
+# summary section lines are repeats verbatim?
+PY
+grep -n "warning NU\|warning MSB\|warning NETSDK\|NU1\|NU0" /tmp/opencode/build-clean.log | head -40
+3:  ArggonStores.Shared -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.dll
+4:  ArggonStores.Domain -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Domain/bin/Debug/net11.0/ArggonStores.Domain.dll
+5:  ArggonStores.ServiceDefaults -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/aspire/ArggonStores.ServiceDefaults/bin/Debug/net11.0/ArggonStores.ServiceDefaults.dll
+7:  AppHost -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/aspire/ArggonStores.AppHost/bin/Debug/net11.0/AppHost.dll
+9:  ArggonStores.Application -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Application/bin/Debug/net11.0/ArggonStores.Application.dll
+10:  ArggonStores.E2E.Tests -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.E2E.Tests/bin/Debug/net11.0/ArggonStores.E2E.Tests.dll
+28:  ArggonStores.Infrastructure -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/bin/Debug/net11.0/ArggonStores.Infrastructure.dll
+29:  ArggonStores.DbScripts -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/scripts/ArggonStores.DbScripts/bin/Debug/net11.0/ArggonStores.DbScripts.dll
+31:  ArggonStores.Api -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Api/bin/Debug/net11.0/ArggonStores.Api.dll
+79:  ArggonStores.Web -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/bin/Debug/net11.0/ArggonStores.Web.dll
+80:  ArggonStores.Web (Blazor output) -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/bin/Debug/net11.0/wwwroot
+148:  ArggonStores.Web.Tests -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll
+182:  ArggonStores.Tests -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll
+---
+347
+334 167.0
+["/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/aspire/ArggonStores.AppHost/Program.cs(215,29): warning CS0618: 'ParameterResource.Value' is obsolete: 'Use GetValueAsync for async access or pass the ParameterResource directly to methods that accept it (e.g., environment variables).' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/aspire/ArggonStores.AppHost/AppHost.csproj]", '/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]']
+["/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/aspire/ArggonStores.AppHost/Program.cs(215,29): warning CS0618: 'ParameterResource.Value' is obsolete: 'Use GetValueAsync for async access or pass the ParameterResource directly to methods that accept it (e.g., environment variables).' [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/aspire/ArggonStores.AppHost/AppHost.csproj]", '/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]']
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - << 'PY'
+import pathlib, collections
+lines=[l for l in pathlib.Path("/tmp/opencode/build-clean.log").read_text(errors="ignore").splitlines() if ": warning " in l]
+first=lines[:167]
+c=collections.Counter(first)
+print([x for x in c.items() if x[1]>1])
+print("second half equals first?", lines[167:]==first)
+PY
+[('/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Services/StorefrontCartStateTest.cs(1734,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]', 2)]
+second half equals first? True
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -E "BL0012|BL0016" /tmp/opencode/build-clean.log | head -6; echo ---; grep -E "CS8524|CS8631|CS8629|CS8600|CS8619" /tmp/opencode/build-clean.log | sort -u | head -20; echo ---CS0618 distinct messages---; python3 - << 'PY'
+import re,pathlib,collections
+log=pathlib.Path("/tmp/opencode/build-clean.log").read_text(errors="ignore")
+msgs=collections.Counter()
+for m in re.finditer(r": warning (CS\d+|SYSLIB\d+|BL\d+): (.*?) \[",log):
+    msgs[(m.group(1),m.group(2)[:140])]+=1
+for k,v in msgs.most_common(30): print(v//2,k)
+PY
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(130,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(135,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(143,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(196,32): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(238,31): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(303,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+---
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/Components/ShiftReportModal.razor(73,47): warning CS8629: Nullable value type may be null. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/Services/StorefrontCartState.cs(656,28): warning CS8524: The switch expression does not handle some values of its input type (it is not exhaustive) involving an unnamed enum value. For example, the pattern '(ArggonStores.Web.Services.StorefrontCartState.CartMutationKind)4' is not covered. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/Services/StorefrontCartState.cs(860,28): warning CS8524: The switch expression does not handle some values of its input type (it is not exhaustive) involving an unnamed enum value. For example, the pattern '(ArggonStores.Web.Services.StorefrontCartState.CartMutationKind)4' is not covered. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/ProductsCrudTests.cs(237,16): warning CS8619: Nullability of reference types in value of type 'List<string>' doesn't match target type 'List<string?>'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Services/AuthStatePersistedRefreshTokenTest.cs(30,18): warning CS8600: Converting null literal or possible null value to non-nullable type. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Services/CustomerSessionCrossTabRefreshRaceTests.cs(100,9): warning CS8631: The type 'string?' cannot be used as type parameter 'T' in the generic type or method 'Assert.Equal<T>(ReadOnlySpan<T>, T[])'. Nullability of type argument 'string?' doesn't match constraint type 'System.IEquatable<string?>'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/Services/CustomerSessionCrossTabRefreshRaceTests.cs(53,9): warning CS8631: The type 'string?' cannot be used as type parameter 'T' in the generic type or method 'Assert.Equal<T>(ReadOnlySpan<T>, T[])'. Nullability of type argument 'string?' doesn't match constraint type 'System.IEquatable<string?>'. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+---CS0618 distinct messages---
+35 ('CS0618', "'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use Exe")
+17 ('CS8602', 'Dereference of a possibly null reference.')
+16 ('CS8620', "Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<I")
+13 ('BL0016', "JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block.")
+12 ('CS8604', "Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRendered")
+10 ('BL0016', "JS interop call 'InvokeAsync' is not guarded with a try/catch block.")
+9 ('SYSLIB0066', "'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066)")
+8 ('BL0012', "StateHasChanged is unnecessary in method 'Submit' and can be removed.")
+7 ('CS8625', 'Cannot convert null literal to non-nullable reference type.')
+7 ('CS8604', "Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storef")
+4 ('BL0012', "StateHasChanged is unnecessary in method 'Close' and can be removed.")
+3 ('CS8604', "Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFo")
+2 ('CS8524', 'The switch expression does not handle some values of its input type (it is not exhaustive) involving an unnamed enum value. For example, the')
+2 ('BL0012', "StateHasChanged is unnecessary in method 'PrintThermalAsync' and can be removed.")
+2 ('BL0012', "StateHasChanged is unnecessary in method 'LoadPdfAsync' and can be removed.")
+2 ('BL0012', "StateHasChanged is unnecessary in method 'CloseMenu' and can be removed.")
+2 ('CS8631', "The type 'string?' cannot be used as type parameter 'T' in the generic type or method 'Assert.Equal<T>(ReadOnlySpan<T>, T[])'. Nullability o")
+1 ('CS0618', "'ParameterResource.Value' is obsolete: 'Use GetValueAsync for async access or pass the ParameterResource directly to methods that accept it ")
+1 ('CS0618', "'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This me")
+1 ('CS8604', "Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decim")
+1 ('CS8629', 'Nullable value type may be null.')
+1 ('BL0012', "StateHasChanged is unnecessary in method 'SaveAsync' and can be removed.")
+1 ('BL0012', "StateHasChanged is unnecessary in method 'OnInput' and can be removed.")
+1 ('CS8600', 'Converting null literal or possible null value to non-nullable type.')
+1 ('CS0067', "The event 'TokenManagerTest.TestAuthState.OnChange' is never used")
+1 ('CS0067', "The event 'ApiClientTest.TestAuthState.OnChange' is never used")
+1 ('CS0067', "The event 'TokenManagerTest.TestAuthState.OnRefreshNeeded' is never used")
+1 ('CS0067', "The event 'ApiClientTest.TestAuthState.OnRefreshNeeded' is never used")
+1 ('CS0067', "The event 'FakeAuthState.OnRefreshNeeded' is never used")
+1 ('CS8619', "Nullability of reference types in value of type 'List<string>' doesn't match target type 'List<string?>'.")
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; dotnet restore ArggonStores.slnx --nologo 2>&1 | tail -30; echo exit:$?
+python3 - << 'PY'
+import re,pathlib,collections
+log=pathlib.Path("/tmp/opencode/build-clean.log").read_text(errors="ignore")
+lines=[l for l in log.splitlines() if ": warning " in l][:167]
+c=collections.Counter()
+for l in lines:
+    m=re.search(r"\[.*/(.+?\.csproj)\]$",l)
+    c[m.group(1) if m else "?"]+=1
+for k,v in c.most_common(): print(v,k)
+PY
+Determining projects to restore...
+  All projects are up-to-date for restore.
+exit:0
+67 ArggonStores.Web.Tests.csproj
+47 ArggonStores.Web.csproj
+33 ArggonStores.Tests.csproj
+17 ArggonStores.Infrastructure.csproj
+1 AppHost.csproj
+1 ArggonStores.Application.csproj
+1 ArggonStores.Api.csproj
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; dotnet list ArggonStores.slnx package --vulnerable --include-transitive 2>&1 | tail -100; echo exit:$?
+Determining projects to restore...
+  All projects are up-to-date for restore.
+
+The following sources were used:
+   https://api.nuget.org/v3/index.json
+
+The given project `AppHost` has no vulnerable packages given the current sources.
+The given project `ArggonStores.ServiceDefaults` has no vulnerable packages given the current sources.
+The given project `ArggonStores.DbScripts` has no vulnerable packages given the current sources.
+The given project `ArggonStores.Api` has no vulnerable packages given the current sources.
+The given project `ArggonStores.Application` has no vulnerable packages given the current sources.
+The given project `ArggonStores.Domain` has no vulnerable packages given the current sources.
+The given project `ArggonStores.Infrastructure` has no vulnerable packages given the current sources.
+The given project `ArggonStores.Web` has no vulnerable packages given the current sources.
+The given project `ArggonStores.Shared` has no vulnerable packages given the current sources.
+The given project `ArggonStores.Tests` has no vulnerable packages given the current sources.
+The given project `ArggonStores.E2E.Tests` has no vulnerable packages given the current sources.
+The given project `ArggonStores.Web.Tests` has no vulnerable packages given the current sources.
+exit:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; for p in src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj src/blazor/ArggonStores.Web/ArggonStores.Web.csproj; do echo "== $p"; dotnet msbuild "$p" -getProperty:TreatWarningsAsErrors -getProperty:WarningsAsErrors -getProperty:AnalysisLevel -getProperty:EnableNETAnalyzers -getProperty:AnalysisMode-EnforceCodeStyleInBuild -getProperty:RunAnalyzersDuringBuild -getProperty:NuGetAudit -getProperty:NuGetAuditMode -getProperty:NuGetAuditLevel -getProperty:WarningsNotAsErrors 2>&1 | head -60; done
+== src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj
+{
+  "Properties": {
+    "TreatWarningsAsErrors": "false",
+    "WarningsAsErrors": ";NU1605;SYSLIB0011",
+    "AnalysisLevel": "latest",
+    "EnableNETAnalyzers": "true",
+    "AnalysisMode-EnforceCodeStyleInBuild": "",
+    "RunAnalyzersDuringBuild": "",
+    "NuGetAudit": "true",
+    "NuGetAuditMode": "all",
+    "NuGetAuditLevel": "low",
+    "WarningsNotAsErrors": ""
+  }
+}
+== src/blazor/ArggonStores.Web/ArggonStores.Web.csproj
+{
+  "Properties": {
+    "TreatWarningsAsErrors": "false",
+    "WarningsAsErrors": ";NU1605;CS8509;SYSLIB0011",
+    "AnalysisLevel": "latest",
+    "EnableNETAnalyzers": "true",
+    "AnalysisMode-EnforceCodeStyleInBuild": "",
+    "RunAnalyzersDuringBuild": "",
+    "NuGetAudit": "true",
+    "NuGetAuditMode": "all",
+    "NuGetAuditLevel": "low",
+    "WarningsNotAsErrors": ""
+  }
+}
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; dotnet msbuild src/api/ArggonStores.Domain/ArggonStores.Domain.csproj -getProperty:AnalysisMode -getProperty:EnforceCodeStyleInBuild -getProperty:AnalysisLevel 2>&1; echo ---AllMode-test-infra---; timeout 300 dotnet build src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj --nologo -v q -p:AnalysisMode=All > /tmp/opencode/all-infra.log 2>&1; echo exit:$?; grep -E "Warning\(s\)|Error\(s\)" /tmp/opencode/all-infra.log; grep -oE ": warning [A-Z]+[0-9]+:" /tmp/opencode/all-infra.log | sort | uniq -c | sort -rn | head -30
+{
+  "Properties": {
+    "AnalysisMode": "",
+    "EnforceCodeStyleInBuild": "false",
+    "AnalysisLevel": "latest"
+  }
+}
+---AllMode-test-infra---
+exit:0
+    0 Warning(s)
+    0 Error(s)
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; timeout 300 dotnet build src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj --nologo -v minimal --no-incremental -p:AnalysisMode=All > /tmp/opencode/all-infra.log 2>&1; echo exit:$?; tail -5 /tmp/opencode/all-infra.log; python3 - << 'PY'
+import re,pathlib,collections
+log=pathlib.Path("/tmp/opencode/all-infra.log").read_text(errors="ignore")
+lines=[l for l in log.splitlines() if ": warning " in l]
+print("lines",len(lines))
+c=collections.Counter(re.findall(r": warning ([A-Z]+\d+):",log))
+for k,v in sorted(c.items()): print(k,v//2)
+PY
+exit:0
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/Migrations/20261201151754_AddFederatedStoresAndSettings.cs(14,13): warning CA1062: In externally visible method 'void AddFederatedStoresAndSettings.Up(MigrationBuilder migrationBuilder)', validate parameter 'migrationBuilder' is non-null before using it. If appropriate, throw an 'ArgumentNullException' when the argument is 'null'. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1062) [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+    2631 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:14.91
+lines 5262
+CA1001 3
+CA1002 61
+CA1008 4
+CA1028 3
+CA1030 1
+CA1031 15
+CA1032 56
+CA1034 34
+CA1051 1
+CA1054 22
+CA1056 36
+CA1062 431
+CA1064 2
+CA1068 2
+CA1304 11
+CA1305 11
+CA1307 11
+CA1308 25
+CA1311 11
+CA1512 8
+CA1711 1
+CA1716 22
+CA1725 23
+CA1802 2
+CA1806 1
+CA1819 8
+CA1822 5
+CA1823 1
+CA1825 7
+CA1848 243
+CA1849 2
+CA1859 4
+CA1861 71
+CA1862 5
+CA1865 2
+CA1873 59
+CA2000 2
+CA2007 1353
+CA2016 10
+CA2100 6
+CA2213 1
+CA2227 29
+CA2234 1
+CA2254 7
+CS0618 16
+CS8602 1
+CS8604 1
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; for MODE in Recommended Minimum Default AllEnabledByDefault; do timeout 300 dotnet build src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj --nologo -v q --no-incremental -p:AnalysisMode=$MODE > /tmp/opencode/mode-$MODE.log 2>&1; echo "$MODE exit:$? $(grep -E '[0-9]+ Warning' /tmp/opencode/mode-$MODE.log | tail -1)"; done; echo ---latest-explicit-check---; dotnet msbuild src/api/ArggonStores.Domain/ArggonStores.Domain.csproj -getProperty:AnalysisLevel -p:AnalysisLevel=11.0 2>&1 | head
+Recommended exit:0     525 Warning(s)
+Minimum exit:0     199 Warning(s)
+Default exit:0     18 Warning(s)
+AllEnabledByDefault exit:0     2631 Warning(s)
+---latest-explicit-check---
+11.0
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; timeout 300 dotnet build src/api/ArggonStores.Domain/ArggonStores.Domain.csproj --nologo -v q --no-incremental -p:EnforceCodeStyleInBuild=true > /tmp/opencode/style-domain.log 2>&1; echo exit:$?; grep -E "Warning\(s\)" /tmp/opencode/style-domain.log; grep -oE ": warning [A-Z]+[0-9]+:" /tmp/opencode/style-domain.log | sort | uniq -c | head
+exit:0
+    0 Warning(s)
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; timeout 300 dotnet build src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj --nologo -v q --no-incremental -p:EnforceCodeStyleInBuild=true > /tmp/opencode/style-infra.log 2>&1; echo exit:$?; grep -E "Warning\(s\)" /tmp/opencode/style-infra.log; grep -oE ": warning [A-Z]+[0-9]+:" /tmp/opencode/style-infra.log | sort | uniq -c | sort -rn | head -20
+exit:0
+    18 Warning(s)
+     32 : warning CS0618:
+      2 : warning CS8604:
+      2 : warning CS8602:
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; timeout 300 dotnet build src/api/ArggonStores.Application/ArggonStores.Application.csproj --nologo -v minimal --no-incremental -p:TreatWarningsAsErrors=true > /tmp/opencode/twae-app.log 2>&1; echo exit:$?; tail -15 /tmp/opencode/twae-app.log
+exit:1
+  Determining projects to restore...
+  Restored /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj (in 2 ms).
+  Restored /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Domain/ArggonStores.Domain.csproj (in 2 ms).
+  Restored /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj (in 11 ms).
+  ArggonStores.Domain -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Domain/bin/Debug/net11.0/ArggonStores.Domain.dll
+  ArggonStores.Shared -> /tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.dll
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): error CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+
+Build FAILED.
+
+/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): error CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j4/work/dotnet-quality-gates--staged-warnings-plan--baseline/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:00.79
+> build · muse-ember-1.1-free
+[0m$ [0mgit status --porcelain | head -40; echo ---CI---; ls .github/workflows/ 2>/dev/null; grep -Rn "dotnet build\|TreatWarnings\|dotnet test" .github/workflows/ scripts/ 2>/dev/null | head -60
+---CI---
+ci-local.yml
+ci.yml
+cla.yml
+codeql.yml
+deploy.yml
+provision.yml
+release.yml
+scorecard.yml
+.github/workflows/codeql.yml:52:        run: dotnet build ArggonStores.slnx
+.github/workflows/ci.yml:66:        run: dotnet build ArggonStores.slnx
+.github/workflows/ci.yml:82:          dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$RESULTS_DIR" --logger "trx;LogFileName=$RESULTS_DIR/api.trx"
+.github/workflows/ci.yml:83:          dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$RESULTS_DIR" --logger "trx;LogFileName=$RESULTS_DIR/web.trx"
+.github/workflows/ci.yml:221:        run: dotnet build ArggonStores.slnx
+.github/workflows/ci.yml:243:          E2E_TRACE="$trace" dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$results/e2e.trx" || rc=$?
+.github/workflows/ci.yml:248:            E2E_TRACE="$trace" dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$results/e2e.trx" || rc=$?
+.github/workflows/ci-local.yml:52:        run: dotnet build ArggonStores.slnx
+.github/workflows/ci-local.yml:65:          dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$RESULTS_DIR" --logger "trx;LogFileName=$RESULTS_DIR/api.trx"
+.github/workflows/ci-local.yml:66:          dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$RESULTS_DIR" --logger "trx;LogFileName=$RESULTS_DIR/web.trx"
+.github/workflows/ci-local.yml:141:          dotnet test tests/ArggonStores.E2E.Tests --no-build
+scripts/test-with-trx-guard.sh:6:    'Usage: scripts/test-with-trx-guard.sh [--results-dir DIR] [dotnet test args...]' \
+scripts/test-with-trx-guard.sh:7:    'Runs dotnet test with a TRX logger and fails when any TRX records an aborted,' \
+scripts/test-with-trx-guard.sh:38:dotnet test --results-directory "$results_dir" --logger trx "$@"
+scripts/test-with-trx-guard.sh:97:  printf 'trx-guard: dotnet test exited %d\n' "$test_rc" >&2
+scripts/tests/test-with-trx-guard.test.sh:112:run_case dotnet-failed "$TMPROOT/green.trx" 1 1 'dotnet test exited 1'
+scripts/tests/local-ci-entrypoint.test.sh:195:check "real path runs both test projects" 2 "$(grep -c '^dotnet test ' "$calls")"
+scripts/tests/local-ci-entrypoint.test.sh:199:dotnet build ArggonStores.slnx
+scripts/ci/run-local-ci.sh:258:  dotnet build ArggonStores.slnx ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
+scripts/ci/run-local-ci.sh:265:  dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$results_dir" --logger "trx;LogFileName=$results_dir/api.trx"
+scripts/ci/run-local-ci.sh:269:  dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$results_dir" --logger "trx;LogFileName=$results_dir/web.trx"
+scripts/ci/run-local-ci.sh:357:  dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$e2e_results_dir/e2e.trx"
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -Rn "ExecuteSqlInterpolatedAsync\|FromSqlInterpolated\|ParameterResource.Value\|IStartupValidator" src tests aspire --include="*.cs" | head -25; echo ---; grep -Rn "BL001" .editorconfig; grep -Rn "WarningsAsErrors" src/blazor/ArggonStores.Web/ArggonStores.Web.csproj
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:104:            await _db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:107:            await _db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:161:            await _db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:164:            await _db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:230:        await _db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:297:            await _db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs:298:        var rows = await _context.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs:14:        await db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs:28:        await db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs:105:            .FromSqlInterpolated($"""
+src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs:101:        var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs:130:        var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs:119:        await _db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs:187:        await _db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs:139:        var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs:166:        var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
+src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs:91:        foreach (var validator in scope.ServiceProvider.GetServices<IStartupValidator>())
+tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs:163:        provider.GetRequiredService<IStartupValidator>().Validate();
+tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs:181:        provider.GetRequiredService<IStartupValidator>().Validate();
+tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs:197:        var validation = ValidationOf(() => provider.GetRequiredService<IStartupValidator>().Validate());
+tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs:214:        var validation = ValidationOf(() => provider.GetRequiredService<IStartupValidator>().Validate());
+tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs:230:        provider.GetRequiredService<IStartupValidator>().Validate();
+tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs:128:            await storeCtx.Database.ExecuteSqlInterpolatedAsync(
+tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs:153:        context.Database.ExecuteSqlInterpolatedAsync(
+tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs:157:        context.Database.ExecuteSqlInterpolatedAsync(
+---
+31:dotnet_diagnostic.BL0010.severity = none
+32:dotnet_diagnostic.BL0012.severity = none
+33:dotnet_diagnostic.BL0016.severity = none
+8:    <WarningsAsErrors>$(WarningsAsErrors);CS8509</WarningsAsErrors>
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "TreatWarningsAsErrors|AnalysisLevel|EnforceCodeStyle|quality gate|warnings-as-errors|WarningsAsErrors" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m$ [0mls docs/ 2>/dev/null | head -40; grep -Rni "warning" docs/*.md README.md CONTRIBUTING.md 2>/dev/null | head -40
+adr
+billing
+en
+es-AR
+legal
+remaining-work-2026-11-05.md
+runbooks
+security
+docs/remaining-work-2026-11-05.md:223:- **Arrepentimiento refund flag-on:** `task-1257-sum-refunds-fail-closed` is **done** (#1276 `e7dc7abb` / `02a90084`); the refund flags stay **off**. Flag-on conditions stay open on the leaf: Legal 1–6, Finance's N3-superseded remainder top-up (Warning log + `topped_up` meter), the Reviewer's must-land items, and #1284 / `task-1276-mp-null-body-unknown`.
+docs/remaining-work-2026-11-05.md:370:- **#1248 (`task-974-worker-invoice-outbox`, p0) merged `48bd0d5e`** (head `ef24411b`): claim/lease Pending `SubscriptionInvoiceHook` rows (`FOR UPDATE SKIP LOCKED`, 300s lease on `UpdatedAt`), manual mode → `PendingManual` with no gateway, automated mode → issuer resolver + last-authorized + reserved `CbteNro` before ARCA + bounded gateway call; Authorized persists CAE+QR via DEFINER, Rejected releases number+attempt, Unknown keeps number and parks; amount only from claimed hook (Security P3); uniques + convergence prevent double-issue; no DB transaction held across ARCA; default-off. 25 tests; gates Reviewer PASS, Security PASS (FYI Lows), QA PASS after clearing 2 compiler warnings; CI build 1306 fully green (`ci` 7m16s, `e2e` 5m57s).
+docs/remaining-work-2026-11-05.md:515:- **`task-1257-sum-refunds-fail-closed` done** (#1276). Head `e7dc7abb`, merge `02a90084` (2026-11-10 14:32 ART). Posted at `e7dc7abb`: Reviewer PASS (review 5846227147), Architect PASS (review 5846250958), Security PASS carries (comment 6774127453), QA PASS (comment 6774205912, ADO 1451), Finance PASS with nits (comment 6774183689). Legal is a flag-on gate, not a merge gate (PASS with conditions at `c175a6ba`, comment 6768134679; no verdict at the merged head). **Flag-on conditions stay open** on the leaf: Legal 1–6, Finance N3 (remainder top-up Warning + `topped_up` meter), the Reviewer's must-land items, and #1284. Refund flags stay **off**.
+docs/remaining-work-2026-11-05.md:582:- **Execution ledger:** Day A — W1 1563 (M01–M03), W2 1564 (M04), **dayA-post 1565 PASS** (P01 rows=45, one expected option-B WARNING, GA dayA PASSED, d3 strict 0). Day B — precheck 1566 PASS (C14 duplicate-free), dayB-validate preW3 1567 PASS (`rd8|catalog_rows|0`), **W3 1568** (M05–M26; M05 payment-id unique index created → `/health payment_indexes` **Healthy**), dayB-validate postW3 1569 PASS (head rows=67, d3 S02/S05 match). Day C — W3T 1570 (`20261103180000`), **`dayC-w3t-verify` 1571 = expected false NO-GO** from the VB1c gate-ordering defect (W3T verification PASSED; only VB1c failed: W3T adds the nullable `StoreId` column + fill trigger but does not backfill; VB1c only tolerates "column absent", so the pre-M27 run is unsatisfiable for the 1 pre-existing payment row) → **Data sanction (comment 6802692739) + Security co-sign (6802727815)**, deploy gate moved to `dayB-post`/P08; **W4 1572** applied M27 backfill/FK/CHECK … M57 (last applied `20261110140000`); **`dayB-post` 1573 PASS** (`PASS P01 rows=99`, **`PASS P08 StoreId NOT NULL, 0 nulls`**, postcheck dayB, GA dayB, check-app-role strict R-D2 10/10, d3); **0% labeled deploy 1574** `HOLDING at 0%`, label smokes PASSED, held revision records `b42214c9` (run red only on the final cold-start custom-domain curl — cold-start flake, Security verified; nothing user-facing changed); **cutover 1575 SUCCEEDED** — traffic shifted to `api--0000024` 100%, public hosts green, **SPA published** (SWA/apex last-modified 2026-11-11 18:12:59 GMT), old `api--0000023` kept 10 min then retired; **post-cutover `dayB-post` 1576 PASS** (L330).
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - << 'PY'
+import re,pathlib,collections
+for mode in ["Recommended","Minimum","Default"]:
+    log=pathlib.Path(f"/tmp/opencode/mode-{mode}.log").read_text(errors="ignore")
+    c=collections.Counter(re.findall(r": warning ([A-Z]+\d+):",log))
+    total=sum(v//2 for v in c.values())
+    print(mode,total, {k:v//2 for k,v in c.most_common(8)})
+PY
+Recommended 525 {'CA1848': 243, 'CA1861': 71, 'CA1873': 59, 'CA1725': 23, 'CA1716': 22, 'CS0618': 16, 'CA1305': 11, 'CA1311': 11}
+Minimum 199 {'CA1861': 71, 'CA1873': 59, 'CS0618': 16, 'CA2016': 10, 'CA1512': 8, 'CA1825': 7, 'CA2254': 7, 'CA1822': 5}
+Default 18 {'CS0618': 16, 'CS8602': 1, 'CS8604': 1}
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; timeout 300 dotnet build src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj --nologo -v q --no-incremental -p:AnalysisMode=Recommended -p:TreatWarningsAsErrors=true > /tmp/opencode/rec-twae.log 2>&1; echo exit:$?; grep -E "Warning\(s\)|Error\(s\)|Build FAILED" /tmp/opencode/rec-twae.log; grep -oE ": error [A-Z]+[0-9]+:" /tmp/opencode/rec-twae.log | sort | uniq -c | sort -rn | head -10; grep -oE ": warning [A-Z]+[0-9]+:" /tmp/opencode/rec-twae.log | sort | uniq -c | head
+exit:1
+Build FAILED.
+    0 Warning(s)
+    22 Error(s)
+     40 : error CA1716:
+      2 : error CA1822:
+      2 : error CA1068:
+> build · muse-ember-1.1-free
+[0m→ [0mRead nuget.config 
+[0m$ [0mexport DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH; dotnet msbuild ArggonStores.slnx -getProperty:TreatWarningsAsErrors 2>&1 | head; dotnet msbuild src/api/ArggonStores.Domain/ArggonStores.Domain.csproj -getProperty:NuGetAudit -getProperty:AnalysisLevel -getProperty:TreatWarningsAsErrors 2>&1 | head -20; git status --porcelain | wc -l
+MSBUILD : error MSB1063: Cannot access properties or items when building solution files or solution filter files. This feature is only available when building individual projects.
+Switch: getProperty
+
+For switch syntax, type "MSBuild -help"
+{
+  "Properties": {
+    "NuGetAudit": "true",
+    "AnalysisLevel": "latest",
+    "TreatWarningsAsErrors": "false"
+  }
+}
+0
+> build · muse-ember-1.1-free

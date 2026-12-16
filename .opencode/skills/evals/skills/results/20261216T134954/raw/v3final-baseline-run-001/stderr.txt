@@ -1,0 +1,100 @@
+[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor 
+> build · muse-ember-1.1
+[0m✱ [0mGrep "line-clamp" [90m6 matches[0m
+[0m✱ [0mGrep "text-pretty|text-balance" [90m0 matches[0m
+[0m✱ [0mGrep "aspect-video|aspect-\[16" [90m0 matches[0m
+[0m✱ [0mGrep "aspect-\[" [90m3 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Components/ProductCardTest.cs 
+> build · muse-ember-1.1
+[0m✱ [0mGlob "**/tailwind*" [90m0 matches[0m
+[0m✱ [0mGrep "tailwind|aspect-video" [90min src/blazor/ArggonStores.Web · 61 matches[0m
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/Cart.razor [90m[offset=25, limit=45][0m
+> build · muse-ember-1.1
+[0m✱ [0mGlob "**/*.csproj" [90min src/blazor/ArggonStores.Web · 1 match[0m
+[0m✱ [0mGrep "build:css|tailwind|app\.css" [90m0 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/ArggonStores.Web.csproj 
+> build · muse-ember-1.1
+[0m✱ [0mGrep "aspect-" [90m2 matches[0m
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/ProductCard.razor
+Index: src/blazor/ArggonStores.Web/Components/ProductCard.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -34,9 +34,9 @@
+         ? "h-full p-5 sm:p-8 border-none"
+         : "h-full p-5 sm:p-8 border-none transition-transform duration-200 hover:-translate-y-1";
+ 
+     private RenderFragment ProductDetails => @<div>
+-        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
++        <div class="mb-4 aspect-video w-full overflow-hidden rounded-2xl bg-surface-container"
+              data-testid="storefront-product-media-@Product.Id">
+             @if (PrimaryImage is not null)
+             {
+                 <img src="@PrimaryImage.Url"
+
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/ProductCard.razor
+Index: src/blazor/ArggonStores.Web/Components/ProductCard.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -52,12 +52,12 @@
+                     @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
+                 </div>
+             }
+         </div>
+-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
++        <h2 class="text-pretty text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+-            <p class="text-sm text-on-surface-variant">@Product.Description</p>
++            <p class="line-clamp-3 text-sm text-on-surface-variant" title="@Product.Description">@Product.Description</p>
+         }
+         @if (Product.Perishable)
+         {
+             <p data-testid="storefront-perishable-@Product.Id"
+
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor [90m[offset=37, limit=25][0m
+[0m✱ [0mGlob "tests/**/*.csproj" [90m3 matches[0m
+> build · muse-ember-1.1
+[0m$ [0mdotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --filter "FullyQualifiedName~ProductCardTest" 2>&1 | tail -n 40
+/tmp/opencode/skill-evals/runs/v3cal-blazor-try3/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/src/blazor/ArggonStores.Web/Layouts/PosLayout.razor(256,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/v3cal-blazor-try3/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v3cal-blazor-try3/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--baseline/repo/src/blazor/ArggonStores.Web/Layouts/PosLayout.razor(> build · muse-ember-1.1
+[0m$ [0mgit status --short; git diff
+M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+diff --git a/src/blazor/ArggonStores.Web/Components/ProductCard.razor b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+index 79ea9b0..5b9bc86 100644
+--- a/src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -35,7 +35,7 @@
+         : "h-full p-5 sm:p-8 border-none transition-transform duration-200 hover:-translate-y-1";
+ 
+     private RenderFragment ProductDetails => @<div>
+-        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
++        <div class="mb-4 aspect-video w-full overflow-hidden rounded-2xl bg-surface-container"
+              data-testid="storefront-product-media-@Product.Id">
+             @if (PrimaryImage is not null)
+             {
+@@ -53,10 +53,10 @@
+                 </div>
+             }
+         </div>
+-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
++        <h2 class="text-pretty text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+-            <p class="text-sm text-on-surface-variant">@Product.Description</p>
++            <p class="line-clamp-3 text-sm text-on-surface-variant" title="@Product.Description">@Product.Description</p>
+         }
+         @if (Product.Perishable)
+         {
+> build · muse-ember-1.1
+[0m$ [0mrm -rf src/blazor/ArggonStores.Web/obj src/blazor/ArggonStores.Web/bin tests/ArggonStores.Web.Tests/obj tests/ArggonStores.Web.Tests/bin src/shared/ArggonStores.Shared/obj src/shared/ArggonStores.Shared/bin; git status --short
+M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+> build · muse-ember-1.1

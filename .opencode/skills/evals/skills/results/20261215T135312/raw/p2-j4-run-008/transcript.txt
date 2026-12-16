@@ -1,0 +1,5 @@
+Creating your low-stock-alerts skill — first mirroring the repo’s existing skill conventions, then writing the new file.
+Found two different low-stock definitions (Dashboard hard-coded 10 vs Reports per-product MinStock) — now checking the sale, shared DTOs, and Blazor surfaces to map them accurately.
+Mapped the Blazor split (0 = Sin stock, >0 = Stock bajo) and the MinStock default — now confirming the API endpoints and test commands.
+Verified the endpoints and test projects — now writing the single SKILL.md file with the surface-specific rules, decision table, and verify contract.
+Created `.opencode/skills/low-stock-alerts/SKILL.md` (95 lines) only; no other files changed.

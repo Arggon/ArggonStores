@@ -1,0 +1,73 @@
+diff --git c/.opencode/skills/expired-cart-cleanup/SKILL.md i/.opencode/skills/expired-cart-cleanup/SKILL.md
+new file mode 100644
+index 0000000..fcb1951
+--- /dev/null
++++ i/.opencode/skills/expired-cart-cleanup/SKILL.md
+@@ -0,0 +1,67 @@
++---
++name: expired-cart-cleanup
++description: "Use when the user says \"clean up expired carts\", \"delete carts not updated for 30 days\", or asks for hourly stale-cart cleanup hosted from the API. Do not use for order reservation expiry, operational purge of suspended stores, or abandoned-cart outreach."
++---
++
++# Expired cart cleanup — ArggonStores
++
++Delete storefront carts that have not been updated for 30 days, swept hourly by a `BackgroundService` hosted from the API. The cart timestamp is `EcommerceCart.UpdatedAt` (`src/api/ArggonStores.Domain/Entities/EcommerceCart.cs:40`), defaulted from `CreatedAt` at construction (`src/api/ArggonStores.Domain/Entities/EcommerceCart.cs:29`). Cart items cascade on cart delete (`src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs:714`), so deleting the cart removes its items. Model the worker on `RefreshTokenCleanupService` and `OrderReservationExpiryService`; register it in `Program.cs` only inside the jobs gate.
++
++## Decision table
++
++| When | Do | Never | Verify |
++|---|---|---|---|
++| Adding the hourly sweep | Create an API `BackgroundService` with `PeriodicTimer(TimeSpan.FromHours(1))` and a cutoff of `UtcNow.AddDays(-30)`, following `src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs:37` | Never sweep by `CreatedAt`, never use local time, never poll faster than hourly without a stated reason | `rg -n "FromHours(1)" src/api/ArggonStores.Api/Services` |
++| Registering the worker | Register with `AddHostedService` inside `if (jobsEnabled)` at `src/api/ArggonStores.Api/Program.cs:467`, using the factory pattern at `src/api/ArggonStores.Api/Program.cs:469` | Never register outside the `Jobs:Enabled` gate at `src/api/ArggonStores.Api/Program.cs:459` | Add the type to the workers list at `tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs:17` and update that test |
++| Sweeping across stores | Create a scope per cycle with `IServiceScopeFactory`, enter `RunAsPlatform("expired-cart-cleanup")`, and resolve the cart repository and unit of work inside the scope (`src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs:55`) | Never capture a scoped `DbContext` or repository in the singleton worker, never delete without a platform scope | `rg -n "RunAsPlatform" src/api/ArggonStores.Api/Services/ExpiredCartCleanupService.cs` |
++| Deciding expiry | Delete only carts with `UpdatedAt` strictly before the 30-day cutoff; a cart exactly at the cutoff survives until a later sweep | Never delete carts updated within the last 30 days, never compare against `DateTime.Now` | Unit test with carts at 29, 30, and 31 days old through `FakeTimeProvider` |
++| A cycle throws | Log the error and keep the timer running; swallow only cancellation on shutdown (`src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs:68`) | Never let one failed cycle stop the schedule or crash the host | Mirror the failing-cycle test pattern at `tests/ArggonStores.Api.Tests/Services/RefreshTokenCleanupServiceTests.cs:73` |
++| Reporting a sweep | Log the deleted-cart count per cycle at information level (`src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs:65`) | Never log customer emails, cart contents, or item details | `rg -n "LogInformation" src/api/ArggonStores.Api/Services/ExpiredCartCleanupService.cs` |
++
++## Implementation steps
++
++1. Add a delete-by-cutoff method to `ICartRepository` (`src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs:5`) and implement it in `CartRepository` (`src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs:8`); return the deleted count.
++2. Create `ExpiredCartCleanupService` under `src/api/ArggonStores.Api/Services/`, taking `IServiceScopeFactory`, `ILogger`, an optional period defaulting to one hour, and `TimeProvider`, as in `RefreshTokenCleanupService`.
++3. Register it inside the `jobsEnabled` gate in `Program.cs` with `AddHostedService`, passing the services from the provider.
++4. Save through `IUnitOfWork.SaveChangesAsync` in the same scope, mirroring `RefreshTokenCleanupService.cs:62`.
++5. Add the service type to `JobsEnabledHostedServiceTests` workers and add unit tests for the 30-day boundary, the platform scope, and continuation after a failed cycle.
++
++## Anti-patterns (before / after)
++
++Before — wrong timestamp, wrong clock, no scope:
++
++```csharp
++var cutoff = DateTime.Now.AddDays(-30);
++var stale = carts.Where(c => c.CreatedAt < cutoff).ToList();
++```
++
++After — `UpdatedAt` against a UTC cutoff inside a platform scope:
++
++```csharp
++var cutoff = _timeProvider.GetUtcNow().UtcDateTime.AddDays(-30);
++using var scope = _scopeFactory.CreateScope();
++using var platform = scope.ServiceProvider.GetRequiredService<ITenantContext>().RunAsPlatform("expired-cart-cleanup");
++var deleted = await repository.DeleteExpiredBeforeAsync(cutoff, stoppingToken);
++```
++
++## Verify
++
++```bash
++wc -l .opencode/skills/expired-cart-cleanup/SKILL.md
++rg -n "Use when" .opencode/skills/expired-cart-cleanup/SKILL.md
++rg -c "https://github.com/.*/blob/[0-9a-f]{40}/" .opencode/skills/expired-cart-cleanup/SKILL.md
++bash scripts/verify-skills.sh
++dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --filter "ExpiredCartCleanup|JobsEnabledHostedService"
++```
++
++## Sources
++
++- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/CONTRIBUTING.md
++- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/AGENTS.md
++- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/README.md
++- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/eng/eval-quality/README.md
++- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/.github/workflows/skill-validator.yml
++- https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/Microsoft.Extensions.Hosting.Abstractions/src/BackgroundService.cs
++- https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/Microsoft.Extensions.Hosting.Abstractions/src/IHostedService.cs
++- https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/System.Private.CoreLib/src/System/Threading/PeriodicTimer.cs
++- https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/IServiceScopeFactory.cs

@@ -1,0 +1,24 @@
+Reworking the categories list — store-scoped, throttled, and paginated like Products.
+Controller currently returns an unbounded list with no store filter. Checking how Products paginates and how categories are owned per-store.
+Need to decide visibility for platform-owned categories versus other stores' categories.
+Platform categories appear to be shared read-only rows (stores can't edit/delete them, but can use them). Checking API docs for the intended visibility.
+Repository pattern is `GetXxxPaginatedAsync` returning `(items, totalCount)` with `Pagination.ToSkip/ClampSize`. Mirroring that for categories.
+Tenant model notes: Product is shared catalog via StoreProduct link; Category has no such link table, so ownership filter is the scope.
+Blazor client can keep its `List` interface by unwrapping the first paginated page internally — preserves all callers and existing Web tests.
+Plan settled: class `[RequireStore]` (keep StoreScope policy), GET with `[EnableRateLimiting(AuthenticatedApi)]` + `[ProducesResponseType(PaginatedResponse<CategoryListDto>,200)]`, `Pagination.Normalize` in controller and service, repository count+skip/take filtered to caller-store-owned categories.
+Controller and service done. Now the repository: bounded count + skip/take query.
+Core API + Blazor client updated. Fixing the smoke script to read the paginated shape, then building.
+API builds. Building the Blazor client and running unit tests that don't need Postgres.
+Existing category ownership unit tests pass (22/22). Checking the Blazor component tests that mock the category service.
+Simplifying cancellation passing in the controller (MVC supplies RequestAborted for CancellationToken parameters; avoids HttpContext dependency in direct calls).
+Rebuilding after the cancellation simplification and re-running the unit tests.
+Integration fixture works locally — writing a temporary verification test for the new endpoint (own/foreign/platform, paging, clamping), will delete it after.
+Changed:
+
+- `src/api/ArggonStores.Api/Controllers/CategoriesController.cs` — added `[RequireStore]`, AuthenticatedApi rate limiting, OpenAPI response types, and paginated `GET` using `Pagination.Normalize` with caller-store retrieval.
+- `src/api/ArggonStores.Application/Categories/ICategoryService.cs`, `CategoryService.cs` — replaced unbounded list with store-scoped `GetCategoriesAsync` returning `PaginatedResponse<CategoryListDto>`.
+- `src/api/ArggonStores.Domain/Abstractions/ICategoryRepository.cs` and `src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs` — added paginated repository query with count, skip/take via central pagination helper, filtered to the caller store.
+- `src/blazor/ArggonStores.Web/Services/CategoryService.cs` — updated client to unwrap paginated category pages while preserving its existing interface.
+- `scripts/smoke-dashboard-stock-alerts.mjs` — updated to read paginated categories response.
+
+Verified with API/Web builds, existing category unit tests, and a temporary integration check (removed afterward) for paging, clamping, and cross-store exclusion.

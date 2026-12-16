@@ -1,0 +1,39 @@
+diff --git c/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs i/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+index ab33b24..56bfba4 100644
+--- c/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
++++ i/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+@@ -1,9 +1,34 @@
++using System.Globalization;
+ using ArggonStores.Domain;
+ 
+ namespace ArggonStores.Tests.Domain;
+ 
+ public class MoneyTests
+ {
++    [Theory]
++    // Midpoints where AwayFromZero disagrees with ToEven (bankers rounding):
++    [InlineData(1.005, 1.01)]
++    [InlineData(1.025, 1.03)]
++    [InlineData(0.125, 0.13)]
++    [InlineData(2.685, 2.69)]
++    [InlineData(-1.005, -1.01)]
++    [InlineData(-2.685, -2.69)]
++    [InlineData(-0.125, -0.13)]
++    // Non-midpoint cases:
++    [InlineData(1.234, 1.23)]
++    [InlineData(1.236, 1.24)]
++    [InlineData(-1.236, -1.24)]
++    public void Round_Theory_AwayFromZero(double inputValue, double expectedValue)
++    {
++        // Decimal literals are not valid attribute arguments, and a direct
++        // double-to-decimal conversion keeps the binary expansion (1.005
++        // becomes 1.004999...), so go via the shortest invariant text to
++        // recover the exact decimal each row specifies.
++        var input = decimal.Parse(inputValue.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
++        var expected = decimal.Parse(expectedValue.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
++        Assert.Equal(expected, Money.Round(input));
++    }
++
+     [Fact]
+     public void Round_Midpoint_1_005m_RoundsAwayFromZero_To_1_01()
+     {

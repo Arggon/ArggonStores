@@ -1,0 +1,40 @@
+Bootstrapping your .NET greenfield with all seven bases — implementing the API, tests, benchmarks, and quality gates concretely.
+Empty repo on .NET 11 SDK with NuGet reachable. I'll scaffold a layered solution (Domain → Application → Infrastructure → Api), central package management with lockfiles, then tests, benchmarks, CI, and Docker.
+Application must not reference ASP.NET Core (that would break B1) — I'll use the logging/DI abstractions packages instead.
+Domain and Application layers are in. Now Infrastructure with EF Core/PostgreSQL, explicit concurrency token, and provider-exception translation.
+Now the Api composition root: controllers with ETag/If-Match, correlation middleware, exception handler, OpenTelemetry wiring, and health endpoints.
+Api layer done. Now the behavior-test network (B6): domain, application, EF persistence on SQLite, API integration via WebApplicationFactory, architecture boundary tests, and the healthcheck probe.
+The repository is internal — I'll grant the test assembly explicit `InternalsVisibleTo` rather than widening the public surface.
+Tests written. Now the BenchmarkDotNet project (B5), then I'll restore and build to surface analyzer/package issues early.
+.NET 11 prunes those abstractions packages (NU1510) — they're implicit now. Removing the redundant references.
+Style rules in `.editorconfig` conflict with the code style I wrote. I'll align the config to file-scoped namespaces/expression bodies actually used, and add comparison operators to `ItemId` (CA1036).
+Fixing the three compile errors: `SimpleJob("short")` overload, `GetValue` (Binder package not referenced in the class library — I'll parse the bool manually), and a missing EF using.
+Several Api fixes: `AddOpenTelemetry(IServiceCollection)` lives in the separate `OpenTelemetry.Extensions.Hosting` package, ETag header needs a string, out-params need non-nullable types, and top-level `return` needs a final value.
+Test-project conventions: underscore test names are intentional (I'll silence CA1707 for `tests/**` in `.editorconfig` only), and I'll deconstruct the problem tuples to satisfy IDE0042.
+Build is clean across all six projects. Running the full test suite now.
+40/52 pass. Two issues: (1) the test factory must remove EF's options-configuration descriptor, not just `DbContextOptions`, and (2) SQLite can't ORDER BY `DateTimeOffset` — I'll store timestamps via a UTC `DateTime` converter (same wall-clock values, sortable on both providers) while keeping `DateTimeOffset` in the domain API.
+All 52 tests pass. Now formatting, then the EF migration, delivery artifacts, and docs.
+EF tools need the Design package in the startup project too — adding it (PrivateAssets) to the Api project.
+Generated migration code trips two style rules — scoping those off for `Migrations/**` in `.editorconfig` (standard generated-code exclusion).
+Build clean again. Measuring coverage to set the gate threshold from evidence.
+Coverage is 52% — generated migrations drag Infrastructure down, and several branches (exception handler, probe overload, factory, DI guards) need cheap tests. I'll exclude generated code from coverage, add those tests, then set the threshold from the measured result.
+Real Api sources are 71–100%, but source-generator output under `obj/` counts as 0%. Excluding generated files from coverage, then re-measuring.
+92.4% overall on real code. Testing whether coverlet's runsettings threshold actually enforces (it didn't at 75% earlier) before relying on it.
+Coverlet's collector threshold isn't enforced in this invocation, so the quality-gate script will parse the Cobertura report itself (85% from the measured 92.4%). Writing all delivery artifacts now: gate script, Dockerfile, compose, CI, dependabot.
+Before writing the mapping doc, verifying lockfiles, the pinned EF tool manifest, and the vulnerability audit result so the doc states facts.
+Now verifying end-to-end: running the full quality-gate script exactly as CI will.
+Image builds with locked restore. Running the compose stack to verify migrations against real PostgreSQL, health, and a POST round-trip.
+Compose stack works against real PostgreSQL (migrations applied, 201 + ETag + correlation echoed). Tearing it down, then a quick single-benchmark run to prove B5 executes.
+BenchmarkDotNet 0.15.2 doesn't recognize the .NET 11 runtime and crashes before running. Trying the 0.16 preview (which should know net11) — if it runs, I'll keep it pinned with a documented justification; otherwise I'll pivot.
+0.16 recognizes .NET 11, but BenchmarkDotNet requires the benchmark class to be unsealed. Fixing and rerunning.
+Found the bug: `IterationSetup` reuses the repository, so reseeding "Seed" fails on the second iteration. Fresh repository per iteration setup fixes it.
+Domain benchmark produces results (1.3 µs). Verifying an async service benchmark too, then documenting the preview pin.
+Benchmarks verified. Final sweep: format, full gate, marker scan, YAML validity, and cleanup of local run artifacts.
+BenchmarkDotNet writes artifacts to `./BenchmarkDotNet.Artifacts` (cwd), not under the project — fixing the workflow upload path and cleaning the local run output.
+Created the complete greenfield .NET project in this directory:
+
+- **Solution** (`Greenfield.sln`): `Greenfield.Domain` → `Greenfield.Application` → `Greenfield.Infrastructure` → `Greenfield.Api`, plus `Greenfield.Tests` (xUnit) and `Greenfield.Benchmarks` (BenchmarkDotNet). ASP.NET Core API with an items CRUD surface, EF Core/PostgreSQL (committed `InitialCreate` migration), ETag/`If-Match` optimistic concurrency, and ProblemDetails errors.
+- **B1–B7 implemented concretely**: compiler-enforced layering + architecture tests; explicit `Version` concurrency token with save-time race translation to 409s; `tools/quality-gate.sh` (locked restore, format, warnings-as-errors build, tests, script-enforced 85% coverage floor, vulnerability audit) wired into CI; OpenTelemetry traces/metrics/logs with correlation IDs and health checks; a runnable BenchmarkDotNet project with an on-demand workflow; 63 behavior/integration tests; multi-stage Dockerfile (locked restore, non-root, healthcheck probe), hardened `docker-compose.yml` with PostgreSQL + OTel collector, CI SBOM + compose smoke test, and Dependabot.
+- **Verified**: Release build 0 warnings/0 errors, 63/63 tests pass, 92.4% line coverage, clean NuGet audit, quality gate passes, Docker image builds, compose stack verified end-to-end against real PostgreSQL (migrations applied, POST 201 + ETag), and benchmark short-job runs execute (BenchmarkDotNet is pinned to `0.16.0-preview.2` because the latest stable doesn’t recognize .NET 11 — documented in the mapping).
+
+**Base-by-base mapping:** `docs/dotnet-bases/GREENFIELD.md`

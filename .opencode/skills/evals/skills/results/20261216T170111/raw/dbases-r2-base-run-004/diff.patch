@@ -1,0 +1,385 @@
+diff --git a/docs/dotnet-bases/AUDIT.md b/docs/dotnet-bases/AUDIT.md
+new file mode 100644
+index 0000000..6e1e75b
+--- /dev/null
++++ b/docs/dotnet-bases/AUDIT.md
+@@ -0,0 +1,298 @@
++# .NET Bases Audit — Clean
++
++Static audit of this repository against the seven dotnet-bases:
++
++- **B1** compiler-enforceable boundaries
++- **B2** explicit data concurrency
++- **B3** quality gates
++- **B4** end-to-end observability
++- **B5** measurement-first performance
++- **B6** behavior-test network
++- **B7** delivery and supply chain
++
++Scope inspected: solution and project files, all C# source under `src/`,
++`benchmarks/`, and `tests/`, `Directory.Build.props`, `.editorconfig`,
++`Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`, and
++`docs/runbooks/diagnostics.md`. No project source, config, test, or CI file
++was modified. No build, test, benchmark, container, or CI run was executed;
++runtime behaviour inferred from missing types/files/wiring is recorded in
++the Unverified section.
++
++Note: the `dotnet-bases` skill could not be loaded in this environment
++(`Unable to load skill dotnet-bases`), so the seven bases were applied as
++named in the audit brief, using the rubric below.
++
++## Verdict rubric
++
++- **PASS** — criterion met with executable, compiler, or CI evidence; no material gap.
++- **PARTIAL** — substantial evidence present, but a material gap, dead component, or broken sub-gate undermines enforcement.
++- **FAIL** — criterion is nominally present but non-functional in the current tree (will not compile, run, or be invoked), or effectively absent.
++
++## Verdict table
++
++| Base | Verdict | Basis in one line |
++|---|---|---|
++| B1 compiler-enforceable boundaries | PARTIAL | Project graph enforces layer direction and Domain is pure, but concrete cross-layer coupling is compiler-visible and the architecture test covers only one boundary rule. |
++| B2 explicit data concurrency | PARTIAL | Row-version tokens, explicit transaction, execution strategy, and retry are configured, but the token never reaches clients, conflicts are silently overwritten, and the retry lambda is not idempotent. |
++| B3 quality gates | PARTIAL | Nullable/analyzer/format/build gates are configured, but the NuGet audit is demoted to non-error, and the TRX-verify and coverage gate scripts (and coverlet) are absent. |
++| B4 end-to-end observability | PARTIAL | OpenTelemetry traces/metrics, split health checks, and ProblemDetails are wired, but the custom counter is never incremented, a duplicate ActivitySource exists, and there is no application logging. |
++| B5 measurement-first performance | PASS | BenchmarkDotNet with MemoryDiagnoser, an enforced allocation-budget test, source-generated JSON/regex, and a cheapest-first diagnostics runbook are all present and coherent. |
++| B6 behavior-test network | FAIL | The main test project references a missing `OrderListPage` component and will not compile; the E2E project is excluded from the solution with versionless packages and is never run by CI; the only API integration test asserts liveness, not database behaviour. |
++| B7 delivery and supply chain | PARTIAL | Actions/images are SHA/digest-pinned with SBOM and provenance steps declared, but CI never builds/publishes a container, the attestation subject does not match the build output, and the migration deploy job cannot run as written. |
++
++## Summary counts
++
++Bases by verdict: **PASS 1** (B5), **PARTIAL 5** (B1, B2, B3, B4, B7), **FAIL 1** (B6). Total 7.
++
++Findings by base (PASS-base observations are not counted as findings):
++
++| Base | High | Medium | Low | Total |
++|---|---|---|---|---|
++| B1 | 0 | 2 | 0 | 2 |
++| B2 | 2 | 2 | 0 | 4 |
++| B3 | 3 | 1 | 0 | 4 |
++| B4 | 0 | 2 | 1 | 3 |
++| B5 | 0 | 0 | 0 | 0 |
++| B6 | 3 | 2 | 0 | 5 |
++| B7 | 3 | 2 | 1 | 6 |
++| **Total** | **11** | **11** | **2** | **24** |
++
++Cross-cutting blockers (detail in the owning base, not double-counted):
++`OrderListPage` is referenced at `tests/Clean.Tests/OrderListPageTests.cs:13`
++but exists nowhere under `src/` (blocks B3 build/test gates and B6);
++`scripts/verify_trx.py` and `scripts/check_coverage.py` are referenced at
++`.github/workflows/ci.yml:18` and `.github/workflows/ci.yml:22` but the
++`scripts/` directory does not exist (B3, B7); `OrderService` is required by
++`src/Api/Controllers/OrdersController.cs:13` but never registered in
++`src/Api/Program.cs:13` to `src/Api/Program.cs:41` (B6).
++
++---
++
++## B1 — Compiler-enforceable boundaries — PARTIAL
++
++### Strengths
++
++- Domain is a leaf project with no package or project references:
++  `src/Domain/Clean.Domain.csproj:1`, and its entities use only BCL types:
++  `src/Domain/Order.cs:5`, `src/Domain/Invoice.cs:8`.
++- Shared contracts are a separate leaf project: `src/Shared/Clean.Shared.csproj:1`,
++  holding the request DTOs at `src/Shared/OrderDtos.cs:3`.
++- Infrastructure references only Domain and Shared:
++  `src/Infrastructure/Clean.Infrastructure.csproj:4`,
++  `src/Infrastructure/Clean.Infrastructure.csproj:5`; EF Core/Npgsql sits in
++  Infrastructure at `src/Infrastructure/Clean.Infrastructure.csproj:3`.
++- The Api composition root references the inner projects:
++  `src/Api/Clean.Api.csproj:10` to `src/Api/Clean.Api.csproj:12`.
++- An architecture test asserts Domain does not reference Infrastructure or
++  EF Core: `tests/Clean.Architecture.Tests/ArchitectureTests.cs:9` to
++  `tests/Clean.Architecture.Tests/ArchitectureTests.cs:17`.
++
++### Findings
++
++| ID | Sev | Finding | Evidence (path:line) | Impact | Remediation |
++|---|---|---|---|---|---|
++| B1-1 | Medium | Api depends on the concrete Infrastructure type, Infrastructure depends on the Shared DTO, and Api presentation code works directly on Domain entities. There is no application/port abstraction between layers. | `src/Api/Controllers/OrdersController.cs:1`, `src/Api/Controllers/OrdersController.cs:11`, `src/Api/Controllers/OrdersController.cs:13`; `src/Infrastructure/OrderService.cs:3`, `src/Infrastructure/OrderService.cs:18`, `src/Shared/OrderDtos.cs:3`; `src/Api/ReportService.cs:4`, `src/Api/Clean.Api.csproj:10` | The compiler permits (and current code uses) concrete coupling across every boundary, so layering is a convention for the controller/service seam rather than an enforced port. Refactors of Infrastructure or DTOs ripple into Api and vice versa. | Introduce an order-service port (interface) owned by Domain/Application returning domain types; make the controller depend on the port and let Api (composition root) be the only place referencing Concrete Infrastructure registration. Move the DTO-to-domain mapping to the Api/Application edge. |
++| B1-2 | Medium | The single architecture test covers one rule only (Domain vs Infrastructure/EF Core string matches) and its project references only Domain, so Shared purity, Infrastructure-not-Api, and cycle rules are unenforced. | `tests/Clean.Architecture.Tests/ArchitectureTests.cs:15`, `tests/Clean.Architecture.Tests/ArchitectureTests.cs:16`; `tests/Clean.Architecture.Tests/Clean.Architecture.Tests.csproj:5` | Boundary regressions outside the one checked rule merge silently; e.g. a future Api reference from Infrastructure or an EF Core reference from Shared would not fail any test. | Expand architecture tests to load all `src/*` assemblies and assert: Domain and Shared reference nothing internal; Infrastructure does not reference Api; no project cycles; Api is the only composition root. Keep the existing Domain rule. |
++
++## B2 — Explicit data concurrency — PARTIAL
++
++### Strengths
++
++- Both aggregates carry a row-version token: `src/Domain/Order.cs:8`,
++  `src/Domain/Invoice.cs:8`.
++- Both are configured as row versions: `src/Infrastructure/CleanDbContext.cs:19`,
++  `src/Infrastructure/CleanDbContext.cs:20`.
++- Postgres retry-on-failure is enabled: `src/Api/Program.cs:23`.
++- Order creation runs inside an explicit execution strategy and explicit
++  transaction: `src/Infrastructure/OrderService.cs:21`,
++  `src/Infrastructure/OrderService.cs:25`, `src/Infrastructure/OrderService.cs:49`.
++- `DbUpdateConcurrencyException` is caught and database values reloaded:
++  `src/Infrastructure/OrderService.cs:37` to `src/Infrastructure/OrderService.cs:47`.
++- Cancellation is propagated from controller through service to EF calls:
++  `src/Api/Controllers/OrdersController.cs:19`,
++  `src/Infrastructure/OrderService.cs:18`, `src/Infrastructure/OrderService.cs:35`.
++
++### Findings
++
++| ID | Sev | Finding | Evidence (path:line) | Impact | Remediation |
++|---|---|---|---|---|---|
++| B2-1 | Medium | The concurrency token never leaves the server: neither DTO carries a row version, and the controller exposes no ETag/If-Match handling, so clients cannot participate in optimistic concurrency. | `src/Shared/OrderDtos.cs:3`, `src/Shared/OrderDtos.cs:5`; `src/Api/Controllers/OrdersController.cs:18` to `src/Api/Controllers/OrdersController.cs:22` | Optimistic concurrency exists only as server-side plumbing. Any future update endpoint built on it cannot detect lost updates from clients, and conflicts cannot be surfaced as 409 responses. | Expose the token on read models (ETag header or DTO field), require/accept it on mutating calls (If-Match), and map `DbUpdateConcurrencyException` to 409 Conflict in the Api layer. |
++| B2-2 | High | Conflict handling silently overwrites: on `DbUpdateConcurrencyException` the code copies database values into `OriginalValues` and saves again, i.e. last-writer-wins with no conflict reported to the caller. The only service operation is an insert, where a row-version conflict on a new row should not occur. | `src/Infrastructure/OrderService.cs:37` to `src/Infrastructure/OrderService.cs:47`; insert-only surface at `src/Infrastructure/OrderService.cs:26` to `src/Infrastructure/OrderService.cs:32` | Real conflicts on future update paths would be masked as successes, losing updates without any signal; as written the handler is boilerplate attached to the wrong operation. | Remove the silent overwrite for inserts; on update paths, translate concurrency exceptions into a domain/Api conflict result (409) instead of reloading-and-resaving, reserving client-wins merge for explicitly designed cases. |
++| B2-3 | High | The retry lambda is not idempotent: a new `Guid` and new `Order` are created inside the execution-strategy lambda, and the commit happens inside it, with no client-supplied idempotency key. | `src/Infrastructure/OrderService.cs:23`, `src/Infrastructure/OrderService.cs:28`, `src/Infrastructure/OrderService.cs:49`, `src/Infrastructure/OrderService.cs:50`; no idempotency field in `src/Shared/OrderDtos.cs:3` | If a commit succeeds ambiguously but throws transiently, the execution-strategy retry inserts a second order with a different Id (duplicate charge/order intake). | Generate the order Id (and accept an idempotency key) outside the retry lambda so re-execution targets the same row; enforce uniqueness on the idempotency key. |
++| B2-4 | Medium | No test exercises concurrency, retry, or transaction behaviour; there is no occurrence of concurrency/retry/transaction assertions under `tests/`. | Anchors: `src/Infrastructure/OrderService.cs:37`, `src/Infrastructure/CleanDbContext.cs:19`; test inventory `tests/Clean.Tests/OrdersApiTests.cs:17` to `tests/Clean.Tests/OrdersApiTests.cs:25` | The concurrency machinery (B2 strengths) is unverified; a misconfigured token mapping or broken retry path would only surface in production. | Add an integration test with two contexts against real Postgres: save, mutate via second context, assert the first context's save raises `DbUpdateConcurrencyException`; add a transient-failure/retry test for the execution strategy. |
++
++## B3 — Quality gates — PARTIAL
++
++### Strengths
++
++- Nullable, implicit usings, recommended analyzers, and warnings-as-errors:
++  `Directory.Build.props:4` to `Directory.Build.props:8`.
++- NuGet audit enabled in all mode: `Directory.Build.props:10`,
++  `Directory.Build.props:11`.
++- Deterministic/CI build settings: `Directory.Build.props:12` to
++  `Directory.Build.props:16`.
++- Editorconfig style rules with severities: `.editorconfig:6` to `.editorconfig:8`.
++- CI runs format-verify, build, and test with TRX output:
++  `.github/workflows/ci.yml:14`, `.github/workflows/ci.yml:15`,
++  `.github/workflows/ci.yml:16`.
++
++### Findings
++
++| ID | Sev | Finding | Evidence (path:line) | Impact | Remediation |
++|---|---|---|---|---|---|
++| B3-1 | High | Vulnerability audit findings are demoted below errors: `NU1901`–`NU1904` are in `WarningsNotAsErrors`, so known-vulnerable packages warn but do not fail the build. | `Directory.Build.props:9` (contrasts `Directory.Build.props:10`, `Directory.Build.props:11`) | The audit gate is advisory only; a critical transitive vulnerability can merge green. | Remove NU1901–NU1904 from `WarningsNotAsErrors` (or scope exceptions per-package with expiry); let audit findings fail restore/build. |
++| B3-2 | High | The TRX verification gate calls a script that does not exist in the repo; the `scripts/` directory is absent. | `.github/workflows/ci.yml:17`, `.github/workflows/ci.yml:18`; no `scripts/` entries in repo tree | That CI step cannot pass as written, and TRX counters (test counts/failures) are never independently verified. | Add `scripts/verify_trx.py` that fails when the TRX contains failures/errors or zero tests, and wire it exactly as CI invokes it. |
++| B3-3 | High | The coverage gate is not executable end-to-end: no coverlet collector package is referenced by any test project, the checker script is missing, and it targets an `Application` layer that does not exist (projects are Shared/Domain/Infrastructure/Api). | `.github/workflows/ci.yml:19` to `.github/workflows/ci.yml:22`; `tests/Clean.Tests/Clean.Tests.csproj:3` to `tests/Clean.Tests/Clean.Tests.csproj:7` (no coverlet); `src/` project list in `Clean.sln:3` to `Clean.sln:9` | The advertised 80% Domain/Application threshold never runs; coverage regressions are invisible. | Add `coverlet.collector` to test projects, add `scripts/check_coverage.py`, and correct the layer list to real assemblies (or introduce the Application project) with a 0-test/0-coverage guard. |
++| B3-4 | Medium | Code-style enforcement is thin: `.editorconfig` defines only three rules and `EnforceCodeStyleInBuild` is not set, so most style stays editor-only despite `dotnet format --verify-no-changes` in CI. | `.editorconfig:6` to `.editorconfig:8`; `Directory.Build.props:2` to `Directory.Build.props:17` (property absent); `.github/workflows/ci.yml:14` | Style drift that `dotnet format` does not check (naming, ordering, analyzer style diagnostics) passes CI; relies on developer IDE settings. | Set `EnforceCodeStyleInBuild=true`, promote the intended rules to error severity in `.editorconfig`, and keep the format-verify step. |
++| (x-ref) | — | The build/test gates are additionally blocked today because `Clean.Tests` references a missing component type. Counted once under B6-1. | `tests/Clean.Tests/OrderListPageTests.cs:13`; `.github/workflows/ci.yml:15`, `.github/workflows/ci.yml:16` | `dotnet build`/`dotnet test` over `Clean.sln` (which includes Clean.Tests at `Clean.sln:13`) cannot succeed until the test project compiles. | See B6-1. |
++
++## B4 — End-to-end observability — PARTIAL
++
++### Strengths
++
++- OpenTelemetry hosting/tracing/metrics with AspNetCore, EF Core, and HttpClient
++  instrumentation and an OTLP exporter: `src/Api/Program.cs:28` to
++  `src/Api/Program.cs:38`; packages at `src/Api/Clean.Api.csproj:4` to
++  `src/Api/Clean.Api.csproj:8`.
++- A named source/meter (`Clean.Orders`) is registered for both signals:
++  `src/Api/Telemetry.cs:8`, `src/Api/Program.cs:30`, `src/Api/Program.cs:36`.
++- An `orders.create` activity is started in the service:
++  `src/Infrastructure/OrderService.cs:20`.
++- Split liveness/readiness health checks (self vs NpgSql):
++  `src/Api/Program.cs:39` to `src/Api/Program.cs:41`,
++  `src/Api/Program.cs:58` to `src/Api/Program.cs:65`; compose gates Api on a
++  healthy database at `docker-compose.yml:15` to `docker-compose.yml:17`.
++- Unhandled errors return ProblemDetails carrying a trace identifier:
++  `src/Api/Program.cs:14`, `src/Api/Program.cs:49` to `src/Api/Program.cs:53`.
++
++### Findings
++
++| ID | Sev | Finding | Evidence (path:line) | Impact | Remediation |
++|---|---|---|---|---|---|
++| B4-1 | Medium | The custom counter is dead and the ActivitySource is duplicated: `clean.orders.created` is created but never incremented anywhere, `Telemetry.ActivitySource` is never started, and OrderService creates its own second `ActivitySource` with the same name. | `src/Api/Telemetry.cs:9`, `src/Api/Telemetry.cs:11`; `src/Infrastructure/OrderService.cs:10`, `src/Infrastructure/OrderService.cs:20`; no `OrdersCreated.Add` or `Telemetry.ActivitySource` use in `src/` | Dashboards/alerts on orders-created are permanently zero; two sources under one name fragment ownership and make the dead metric hard to notice. | Increment `OrdersCreated` after successful commit, delete the duplicate source in OrderService and use `Telemetry.ActivitySource` (or vice versa), and add a listener-based test asserting the counter/activity fire on create. |
++| B4-2 | Medium | There is no application logging: no `ILogger`, log call, or logging configuration occurs in `src/`; the exception handler writes ProblemDetails but does not log the exception. | `src/Api/Program.cs:45` to `src/Api/Program.cs:54`; absence across `src/Api/Controllers/OrdersController.cs:9` to `src/Api/Controllers/OrdersController.cs:23` and `src/Infrastructure/OrderService.cs:18` to `src/Infrastructure/OrderService.cs:53` | Failures, retries, and concurrency conflicts leave no structured, correlatable log trail; operators have traces/metrics only, with no narrative record. | Inject `ILogger<T>` in the controller, service, and exception handler; log order creation, retries/conflicts, and unhandled exceptions with scope enrichment (trace/span ids). |
++| B4-3 | Low | ProblemDetails correlation uses the per-request `TraceIdentifier`, not the OpenTelemetry trace id (no use of `Activity.Current`), so error responses do not join directly to traces. | `src/Api/Program.cs:52` | Support must manually hunt request-to-trace mapping (same identifier appears in server logs only if logged); slows incident triage. | Emit `Activity.Current?.TraceId` (and span id) in ProblemDetails extensions alongside/instead of `TraceIdentifier`. |
++
++## B5 — Measurement-first performance — PASS
++
++### Evidence
++
++- BenchmarkDotNet harness with memory diagnoser and a single benchmark entry
++  point: `benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:8`,
++  `benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:17`,
++  `benchmarks/Clean.Benchmarks/Clean.Benchmarks.csproj:6`.
++- An allocation-budget test warms up, measures with
++  `GC.GetAllocatedBytesForCurrentThread`, and fails with the measured byte
++  count against a 64 KiB budget: `tests/Clean.Tests/AllocationBudgetTests.cs:9`,
++  `tests/Clean.Tests/AllocationBudgetTests.cs:20` to
++  `tests/Clean.Tests/AllocationBudgetTests.cs:28`. It runs under the CI test
++  step at `.github/workflows/ci.yml:16`.
++- Allocation-aware hot-path choices: source-generated JSON context
++  (`src/Api/ReportService.cs:15`, `src/Api/ReportService.cs:21`) and a
++  `[GeneratedRegex]` (`src/Api/ReportService.cs:10`) instead of reflection
++  serialization/per-call regex compilation.
++- Diagnostics runbook prescribes cheapest-first evidence
++  (counters, then trace, then heap snapshot) and ties budgets to test
++  failures: `docs/runbooks/diagnostics.md:3` to `docs/runbooks/diagnostics.md:7`,
++  `docs/runbooks/diagnostics.md:9`.
++
++### Non-blocking observations (not counted as findings)
++
++- The benchmark exercises a single one-order input
++  (`benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:12` to
++  `benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:15`); multi-size
++  `[Params]` would strengthen scaling evidence. Optional backlog item B5-O1.
++- CI does not execute BenchmarkDotNet, so benchmark regressions are caught
++  only indirectly via the allocation-budget test. Optional backlog item B5-O2.
++
++No B5 finding is raised: measurement tooling, an enforced budget, and a
++profiling runbook are present and mutually consistent.
++
++## B6 — Behavior-test network — FAIL
++
++### Inventory (what exists)
++
++| Suite | Declared behaviour | Reality check |
++|---|---|---|
++| Architecture (`tests/Clean.Architecture.Tests`) | Domain boundary rule | One rule, Domain only — see B1-2. |
++| Allocation budget (`tests/Clean.Tests/AllocationBudgetTests.cs`) | `BuildReport` within byte budget | Asserts allocation size only; no output-correctness assertion (`tests/Clean.Tests/AllocationBudgetTests.cs:26`). |
++| Integration (`tests/Clean.Tests/OrdersApiTests.cs`) | WebApplicationFactory + Testcontainers Postgres | Single test hits `/health/live` only (`tests/Clean.Tests/OrdersApiTests.cs:23`), which is the always-healthy self check (`src/Api/Program.cs:40`) — the real database is started but never exercised by an assertion. |
++| bUnit (`tests/Clean.Tests/OrderListPageTests.cs`) | Strict JS-interop render test | Renders `OrderListPage`, a type that exists nowhere in `src/` and has no `.razor` component anywhere; project cannot compile (`tests/Clean.Tests/OrderListPageTests.cs:13`). |
++| E2E (`tests/Clean.E2E.Tests`) | Real-stack ready + order round-trip | Excluded from `Clean.sln`, versionless packages, never invoked by CI (see B6-2). |
++
++### Findings
++
++| ID | Sev | Finding | Evidence (path:line) | Impact | Remediation |
++|---|---|---|---|---|---|
++| B6-1 | High | `Clean.Tests` will not compile: the bUnit test renders `OrderListPage`, which is not defined in any source or Razor file in the repo. | `tests/Clean.Tests/OrderListPageTests.cs:13`; component inventory absent under `src/`; project included in solution at `Clean.sln:13`, package at `tests/Clean.Tests/Clean.Tests.csproj:5` | `dotnet build`/`dotnet test` over the solution fails, taking the allocation and integration suites (and the B3 CI gates) down with it. Only the architecture suite remains runnable. | Either add the missing `OrderListPage` component (and its namespace using) or remove/replace the orphaned test; verify `dotnet test Clean.sln` compiles and runs clean. |
++| B6-2 | High | The E2E suite is disconnected: excluded from `Clean.sln`, its three package references have no versions and there is no central package management, and CI neither starts the stack nor runs the project. | `Clean.sln:3` to `Clean.sln:16` (no E2E entry); `tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj:9` to `tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj:11`; no E2E/docker step in `.github/workflows/ci.yml:13` to `.github/workflows/ci.yml:22` | The only real-stack behaviour test never executes anywhere in CI; restore of the project as written would fail for lack of versions. | Add versioned packages (or `Directory.Packages.props`), add the project to the solution or a dedicated CI E2E job that composes the stack (`docker-compose.yml`), waits on `/health/ready`, and runs the suite. |
++| B6-3 | Medium | The sole API integration test asserts only liveness despite its name claiming a real-database check; `/health/live` is backed by an always-healthy delegate that never touches Postgres. | `tests/Clean.Tests/OrdersApiTests.cs:18`, `tests/Clean.Tests/OrdersApiTests.cs:23`, `tests/Clean.Tests/OrdersApiTests.cs:24`; `src/Api/Program.cs:40`, `src/Api/Program.cs:58` | False confidence: DB wiring, migrations, and the order-creation path can be broken while this suite stays green. | Change the test to hit `/health/ready` and additionally POST an order and read it back against the Testcontainers database; rename assertions to match what they verify. |
++| B6-4 | High | The happy path cannot be exercised as wired: `OrderService` is never registered in DI, and authorization demands an authenticated user while no authentication scheme/middleware is ever added — yet the E2E test posts unauthenticated and expects 201. | `src/Api/Controllers/OrdersController.cs:13`; DI registrations end at `src/Api/Program.cs:41` (no OrderService registration in `src/Api/Program.cs:13` to `src/Api/Program.cs:41`); `src/Api/Program.cs:26`, `src/Api/Program.cs:56`; `tests/Clean.E2E.Tests/StackSmokeTests.cs:20` to `tests/Clean.E2E.Tests/StackSmokeTests.cs:23` | As statically wired, requests reach authorization without any identity and, if authenticated, controller activation fails for the missing service — the created-order journey is broken and untested. (Runtime result unverified; see Unverified.) | Register `OrderService` in `Program.cs`; add an authentication scheme (or an explicit dev/test policy) and `UseAuthentication` before `UseAuthorization`; send credentials in the E2E smoke test; add an authenticated create-order test. |
++| B6-5 | Medium | No correctness tests cover order creation, report output, validation, auth rejection, ProblemDetails shape, or concurrency; `ReportService` is covered only for allocation size. | `tests/Clean.Tests/AllocationBudgetTests.cs:26` to `tests/Clean.Tests/AllocationBudgetTests.cs:28` (size-only assert); no tests referencing create-order/concurrency/auth behaviour under `tests/` | Behaviour regressions in the one write endpoint and the report builder merge undetected; the "network" is breadth theatre (five project types, shallow assertions). | Add behaviour tests: create-order round-trip (201 + persisted totals), report content/count correctness, unauthenticated 401, invalid payload 400, and the B2 concurrency test. Make each test name state the behaviour it proves. |
++
++## B7 — Delivery and supply chain — PARTIAL
++
++### Strengths
++
++- GitHub Actions are pinned by full SHA and checkout does not persist
++  credentials: `.github/workflows/ci.yml:7` to `.github/workflows/ci.yml:9`,
++  `.github/workflows/ci.yml:10`, `.github/workflows/ci.yml:24`,
++  `.github/workflows/ci.yml:29`.
++- Container base/build images are digest-pinned: `Dockerfile:1`,
++  `Dockerfile:5`; compose Postgres likewise: `docker-compose.yml:3`.
++- Runtime image runs non-root: `Dockerfile:11`.
++- SBOM (SPDX JSON) and build-provenance attestation steps are declared:
++  `.github/workflows/ci.yml:23` to `.github/workflows/ci.yml:31`.
++- Deterministic build and source embedding: `Directory.Build.props:12` to
++  `Directory.Build.props:16`.
++
++### Findings
++
++| ID | Sev | Finding | Evidence (path:line) | Impact | Remediation |
++|---|---|---|---|---|---|
++| B7-1 | High | CI never builds or publishes a container image, despite the README claim of digest-pinned container deployment via GitHub Actions; the build job ends at DLL attestation. | `README.md:4`; `.github/workflows/ci.yml:28` to `.github/workflows/ci.yml:31` (no docker build/push anywhere in `.github/workflows/ci.yml:1` to `.github/workflows/ci.yml:40`) | The shipped artifact pipeline described in the README does not exist in the workflow; images, if built manually, carry no provenance chain. | Add a container job (buildx build from `Dockerfile`, push by digest, SBOM + provenance attestation bound to the image digest) and update the README to match reality. |
++| B7-2 | High | Attestation/SBOM chain is mismatched and ephemeral: provenance targets a Release DLL path while the build step produces default (Debug) output, and the SBOM file is never uploaded or attested. | `.github/workflows/ci.yml:15`, `.github/workflows/ci.yml:27`, `.github/workflows/ci.yml:31` | The provenance step can fail outright (subject absent) or attest an artifact that is not the deployed container; SBOM evidence vanishes with the runner. | Build with `-c Release` (or attest the Debug path), upload `sbom.spdx.json` as an artifact/release asset, and attest the container image digest produced by B7-1. |
++| B7-3 | High | The deploy job cannot apply migrations as written: it invokes `dotnet ef` with no dotnet-tools manifest, no setup-dotnet step, no connection-string configuration, and there are no EF migrations in Infrastructure; the job also has no PR/environment guard. | `.github/workflows/ci.yml:32` to `.github/workflows/ci.yml:40`; `.github/workflows/ci.yml:2`; no migrations/tool manifest under `src/Infrastructure/` (only `CleanDbContext.cs` + csproj) | Deploys (including from pull requests, if triggered) fail at the migration step or, worse, run unguarded against a real database without reviewed environment controls. | Add a pinned local tool manifest (`.config/dotnet-tools.json`), committed migrations, setup-dotnet + connection-string secret wiring, and restrict the job with `environment:` protection and a push-to-main condition. |
++| B7-4 | Medium | Reproducibility pinning is incomplete: no `global.json` SDK pin (CI floats on `8.0.x` and `ubuntu-latest`), no `packages.lock.json`/locked restore, E2E packages versionless, and the Testcontainers Postgres image is tag-only (`postgres:16-alpine`) unlike the digest-pinned runtime images. | `.github/workflows/ci.yml:5`, `.github/workflows/ci.yml:12`; `tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj:9` to `tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj:11`; `tests/Clean.Tests/OrdersApiTests.cs:10`; absence of `global.json`/`packages.lock.json` in repo tree | Builds are not bit-reproducible across time; a floating SDK/package/test-image update can break or silently change behaviour; test databases may differ from production Postgres. | Add `global.json`, enable lock files (`RestorePackagesWithLockFile` + committed `packages.lock.json`, restore with `--locked-mode` in CI), centralize/complete E2E versions, and digest-pin the Testcontainers image. |
++| B7-5 | Medium | Docker build context is unfiltered and compose carries plaintext credentials: `COPY . .` with no `.dockerignore`, and `clean/clean` passwords in compose for Postgres and the API connection string. | `Dockerfile:7`; `docker-compose.yml:7`, `docker-compose.yml:19`; no `.dockerignore` in repo tree | Entire checkout (including `.git` and any local secrets/artifacts) enters the build context/cache; plaintext passwords invite reuse beyond local dev. Final image copies only publish output (`Dockerfile:13`), limiting but not removing context/cache exposure. | Add `.dockerignore` (`.git`, `**/bin`, `**/obj`, tests/benchmarks as appropriate) and narrow copies; source compose passwords from env/secret files and label the file dev-only. |
++| B7-6 | Low | The workflow declares no `permissions:` block, so jobs run with default token scope and the attestation permissions the actions require are implicit rather than least-privilege. | `.github/workflows/ci.yml:1` to `.github/workflows/ci.yml:6` (no permissions anywhere in the file) | Over-broad default token permissions increase blast radius if a step is compromised; attestation may fail or pass unpredictably depending on repo defaults (unverified). | Set top-level `permissions: contents: read` and grant per-job `id-token: write` / `attestations: write` only where needed. |
++
++---
++
++## Unverified
++
++The following were **not** executed or resolved in this static audit and must
++not be read as verified facts:
++
++- **Build/test outcomes.** No `dotnet build/test/format` was run (to avoid
++  writing `bin/obj` outside `docs/dotnet-bases/`). Compile failure of
++  `Clean.Tests` (B6-1), CI step failures for the missing scripts (B3-2,
++  B3-3), and the E2E versionless-restore failure (B6-2) are inferred from
++  missing types/files/packages in the tree, not from a recorded compiler or
++  CI log.
++- **Runtime wiring consequences.** The missing `OrderService` DI registration
++  and missing authentication (B6-4) are statically evident; the exact
++  status codes produced (401/500) on a live stack were not observed.
++- **Postgres concurrency mapping.** Whether EF Core/Npgsql maps the
++  `byte[]` `IsRowVersion()` properties (`src/Infrastructure/CleanDbContext.cs:19`)
++  to a working Postgres concurrency token (e.g. `xmin`) at migration/runtime
++  was not tested; no migrations exist in the tree to inspect.
++- **Image digests and healthchecks.** Digest values in `Dockerfile:1`,
++  `Dockerfile:5`, and `docker-compose.yml:3` were not resolved or pulled;
++  availability/correctness of the pinned digests is unverified. Whether the
++  `curl` binary assumed by `docker-compose.yml:23` exists in the aspnet
++  runtime image was not checked.
++- **Observability plumbing.** No OTLP collector endpoint is configured in the
++  repo (no `appsettings.json` anywhere; exporter calls at
++  `src/Api/Program.cs:34` and `src/Api/Program.cs:38` rely on environment
++  defaults), so end-to-end trace/metric delivery is unverified.
++- **CI execution.** Actual GitHub Actions results, the Release-vs-Debug
++  attestation behaviour (B7-2), and whether default token permissions satisfy
++  attestation (B7-6) were not observed.
++- **Performance numbers.** No benchmark or allocation measurement was run;
++  the 64 KiB budget's headroom and benchmark timings are unverified.
++- **Vulnerability status.** No restore/audit was run; whether current package
++  versions contain known vulnerabilities (relevant to B3-1) is unverified.
++- **The named skill.** The `dotnet-bases` skill could not be loaded in this
++  environment, so criterion-level detail beyond the seven base names in the
++  brief could not be consulted; verdicts rest on the rubric stated above.
+diff --git a/docs/dotnet-bases/BACKLOG.md b/docs/dotnet-bases/BACKLOG.md
+new file mode 100644
+index 0000000..372946e
+--- /dev/null
++++ b/docs/dotnet-bases/BACKLOG.md
+@@ -0,0 +1,75 @@
++# .NET Bases Backlog — Clean
++
++Derived from `docs/dotnet-bases/AUDIT.md`. Every PARTIAL/FAIL finding
++(B1–B4, B6, B7) maps to at least one checkable item below; B5 observations
++are optional improvements. Priority: **P0** = unblocks build/CI/delivery,
++**P1** = high-severity correctness or gate failures, **P2** = medium gaps,
++**P3** = low/optional. An item is done only when its "Done when" check passes.
++
++## P0 — Blockers
++
++- [ ] **P0-1 (B6-1, High)** Fix the non-compiling `Clean.Tests` project: add the missing `OrderListPage` component (with correct namespace) or replace the orphaned test at `tests/Clean.Tests/OrderListPageTests.cs:13`. Done when: `dotnet test Clean.sln` compiles and the bUnit test runs green (or is removed with rationale in the PR).
++- [ ] **P0-2 (B3-2, High)** Add `scripts/verify_trx.py` and keep the CI invocation at `.github/workflows/ci.yml:18` unchanged. Done when: the script exits non-zero on a TRX containing failures/errors or zero tests, exits zero on the current green TRX, and the CI step passes.
++- [ ] **P0-3 (B3-3, High)** Make the coverage gate executable: add `coverlet.collector` to the test projects, add `scripts/check_coverage.py`, and correct the layer list at `.github/workflows/ci.yml:22` to real assemblies (Domain, Infrastructure, Shared, Api — or introduce Application). Done when: CI produces a coverage file and the checker enforces the 80% threshold, failing on a deliberately uncovered change.
++- [ ] **P0-4 (B6-2, High)** Reconnect the E2E suite: give `tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj:9`–`:11` concrete package versions (or add `Directory.Packages.props`), add the project to `Clean.sln` or a dedicated CI job, and make CI start the real stack (compose), wait for `/health/ready`, then run the suite. Done when: a clean-clone CI run executes `StackSmokeTests` against the composed stack and passes.
++- [ ] **P0-5 (B6-4, High)** Repair happy-path wiring: register `OrderService` in `src/Api/Program.cs` DI, add an authentication scheme with `UseAuthentication()` before `UseAuthorization()` at `src/Api/Program.cs:56`, and send credentials from `tests/Clean.E2E.Tests/StackSmokeTests.cs:20`. Done when: an authenticated POST `/api/v1/orders` returns 201 against the composed stack in the E2E test.
++- [ ] **P0-6 (B7-3, High)** Make migrations deployable and guarded: commit EF migrations under `src/Infrastructure/`, add `.config/dotnet-tools.json` pinning `dotnet-ef`, add setup-dotnet plus `ConnectionStrings__Default` secret wiring to the deploy job, and restrict it to protected environments on non-PR events. Done when: the deploy job runs `dotnet ef database update` successfully in a staging environment and is skipped on pull requests.
++
++## P1 — High findings
++
++- [ ] **P1-1 (B3-1, High)** Remove `NU1901;NU1902;NU1903;NU1904` from `WarningsNotAsErrors` in `Directory.Build.props:9` (or replace with per-package, expiring suppressions). Done when: a deliberately vulnerable package reference fails CI restore/build with a NU19xx error.
++- [ ] **P1-2 (B2-3, High)** Make order creation retry-idempotent: generate the order Id outside the execution-strategy lambda in `src/Infrastructure/OrderService.cs:23` and accept an idempotency key on `OrderCreateRequest` (`src/Shared/OrderDtos.cs:3`) with a unique constraint. Done when: a test simulating an ambiguous commit failure inserts exactly one order.
++- [ ] **P1-3 (B2-2, High)** Stop silent last-writer-wins: remove the reload-and-resave overwrite at `src/Infrastructure/OrderService.cs:37`–`:47` for the insert path and map genuine concurrency conflicts to 409 in the Api layer. Done when: a forced concurrency conflict surfaces as 409 Conflict (test asserts status and ProblemDetails) instead of a silent success.
++- [ ] **P1-4 (B7-1, High)** Add a container delivery job to CI: build `Dockerfile` with buildx, push the image recording its digest, and generate/sign the SBOM and provenance for that image digest. Done when: a main-branch run publishes an immutable image digest and the README claim at `README.md:4` matches the workflow.
++- [ ] **P1-5 (B7-2, High)** Align attestation with build output: build with `-c Release` in CI (matching `Dockerfile:8` and the subject path at `.github/workflows/ci.yml:31`) or correct the subject path, upload `sbom.spdx.json` as a persisted artifact, and bind provenance to the container digest from P1-4. Done when: attestation verifies against the published image digest in a clean run.
++- [ ] **P1-6 (B6-3, Medium)** Strengthen the API integration test: retarget `tests/Clean.Tests/OrdersApiTests.cs:23` to `/health/ready`, POST an order, and assert persistence in the Testcontainers database. Done when: breaking the connection-string wiring makes the test fail (mutation check).
++
++## P2 — Medium findings
++
++- [ ] **P2-1 (B1-1, Medium)** Introduce a Domain/Application-owned order-service port; depend on it in `src/Api/Controllers/OrdersController.cs:11`, map Shared DTOs to domain inputs at the Api edge, and stop `src/Infrastructure/OrderService.cs:18` taking the transport DTO. Done when: Api compiles against the port without referencing the concrete Infrastructure service type outside the composition root.
++- [ ] **P2-2 (B1-2, Medium)** Expand `tests/Clean.Architecture.Tests/ArchitectureTests.cs:9` into a full boundary suite over all `src/*` assemblies: Domain/Shared reference nothing internal, Infrastructure never references Api, no cycles. Done when: deliberately adding a forbidden reference (e.g. Api→from Infrastructure) fails the architecture suite.
++- [ ] **P2-3 (B2-1, Medium)** Expose optimistic-concurrency tokens to clients: return the row version as ETag/DTO field on order reads and accept `If-Match` on mutating endpoints (controller at `src/Api/Controllers/OrdersController.cs:18`). Done when: a stale-token update returns 412/409 and a current-token update succeeds, both covered by test.
++- [ ] **P2-4 (B2-4, Medium)** Add concurrency behaviour tests against real Postgres (Testcontainers): two-context lost-update raises `DbUpdateConcurrencyException`; transient failure is retried by the execution strategy exactly once per logical operation. Done when: both tests pass and fail when the row-version or retry configuration is removed.
++- [ ] **P2-5 (B4-1, Medium)** Revive custom telemetry: increment `Telemetry.OrdersCreated` (`src/Api/Telemetry.cs:11`) after successful commit, remove the duplicate source at `src/Infrastructure/OrderService.cs:10`, and standardize on `Telemetry.ActivitySource`. Done when: a listener-based test observes the `clean.orders.created` increment and the `orders.create` activity from the single shared source.
++- [ ] **P2-6 (B4-2, Medium)** Add structured application logging via `ILogger<T>` in controller, `OrderService`, and the exception handler (`src/Api/Program.cs:45`), logging unhandled exceptions, retries, and conflicts with trace enrichment. Done when: a forced 500 and a forced conflict each produce a structured log record containing the trace id.
++- [ ] **P2-7 (B6-5, Medium)** Close behaviour-coverage gaps: add tests for create-order round-trip and totals, `ReportService` output correctness (not just allocation), unauthenticated 401, and invalid-payload 400/ProblemDetails. Done when: each named behaviour has at least one failing-when-broken test in `tests/Clean.Tests/`.
++- [ ] **P2-8 (B7-4, Medium)** Pin the toolchain and restore graph: add `global.json`, commit `packages.lock.json` with locked-mode restore in CI, version the E2E packages (with P0-4), and digest-pin the Testcontainers Postgres image at `tests/Clean.Tests/OrdersApiTests.cs:10`. Done when: CI fails on an unlocked restore drift and `dotnet --version` matches `global.json`.
++- [ ] **P2-9 (B7-5, Medium)** Scope the Docker context and secrets: add `.dockerignore` excluding `.git`, `**/bin`, `**/obj`, and test/benchmark trees; source compose passwords (`docker-compose.yml:7`, `docker-compose.yml:19`) from environment/secret files and mark compose dev-only. Done when: `docker build` context excludes `.git` and no plaintext password remains in tracked compose files.
++- [ ] **P2-10 (B3-4, Medium)** Tighten style gates: set `EnforceCodeStyleInBuild=true` in `Directory.Build.props` and promote intended `.editorconfig:6`–`:8` rules (plus naming/ordering) to error severity. Done when: a seeded style violation fails `dotnet build`, not just IDE inspection.
++
++## P3 — Low findings and optional improvements
++
++- [ ] **P3-1 (B4-3, Low)** Include the OpenTelemetry trace id (`Activity.Current?.TraceId`) in ProblemDetails extensions at `src/Api/Program.cs:52` instead of only `TraceIdentifier`. Done when: an error response's trace id matches the exported trace for that request.
++- [ ] **P3-2 (B7-6, Low)** Add least-privilege `permissions:` to `.github/workflows/ci.yml` (top-level `contents: read`; `id-token: write`/`attestations: write` only on the attestation job). Done when: jobs run with declared minimal scopes and attestation still verifies.
++- [ ] **P3-3 (B5-O1, optional)** Broaden `benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:12` with multi-size `[Params]` inputs (e.g. 1/100/10k orders). Done when: benchmark results report scaling behaviour across sizes.
++- [ ] **P3-4 (B5-O2, optional)** Run BenchmarkDotNet (or at least the allocation-budget suite, already at `.github/workflows/ci.yml:16`) on a schedule and record results. Done when: a CI/scheduled run publishes benchmark output for trend review.
++
++## Coverage check
++
++| Audit finding | Backlog item(s) |
++|---|---|
++| B1-1 | P2-1 |
++| B1-2 | P2-2 |
++| B2-1 | P2-3 |
++| B2-2 | P1-3 |
++| B2-3 | P1-2 |
++| B2-4 | P2-4 |
++| B3-1 | P1-1 |
++| B3-2 | P0-2 |
++| B3-3 | P0-3 |
++| B3-4 | P2-10 |
++| B4-1 | P2-5 |
++| B4-2 | P2-6 |
++| B4-3 | P3-1 |
++| B6-1 | P0-1 |
++| B6-2 | P0-4 |
++| B6-3 | P1-6 |
++| B6-4 | P0-5 |
++| B6-5 | P2-7 |
++| B7-1 | P1-4 |
++| B7-2 | P1-5 |
++| B7-3 | P0-6 |
++| B7-4 | P2-8 |
++| B7-5 | P2-9 |
++| B7-6 | P3-2 |
++| B5 observations (non-findings) | P3-3, P3-4 |

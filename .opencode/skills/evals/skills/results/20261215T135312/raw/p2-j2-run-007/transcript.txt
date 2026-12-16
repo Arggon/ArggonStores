@@ -1,0 +1,2 @@
+Fixing the CashShifts date-label accessibility — associating Desde/Hasta labels with their inputs.
+Changed `src/blazor/ArggonStores.Web/Pages/CashShifts.razor`: linked the Desde label to the from-date input (`cash-shift-from`) and the Hasta label to the to-date input (`cash-shift-to`), preserving existing bindings and layout.

@@ -1,0 +1,47 @@
+No edits — building a measurement-first plan from how this repo actually builds and runs. First mapping the checkout path and current tooling.
+Checkout is `POST /api/sales → SaleService.CreateSaleAsync` — a DB-transaction-heavy path, not an obvious allocation hotspot. Now checking what profilers/load tools actually exist on this host.
+I've traced the likely wait points — per-item stock updates, receipt counting, and cache retries. Verifying one last detail on the DbContext before writing the plan.
+# Checkout (~800 ms) — measurement-first plan
+
+**Verdict up front:** ship none of the three proposed changes tomorrow as a claimed speedup. None targets a component known to consume the 800 ms, and one (context pooling) carries a correctness risk in this codebase. First find the limiter; the plan below is ordered so the cheap falsifications come first. No files were edited.
+
+Scope is the POS cash path only: `POST /api/sales` (`SalesController.CreateSale`) → `SaleService.CreateSaleAsync`. Not `POST /api/sales/card-payment` (adds the Mercado Pago call) and not `receipt-preview` (QuestPDF).
+
+## 1. Reproduce the reported number before touching code
+
+Run it the way it ships, not the way it's tested:
+
+- **Build:** Release, as `src/api/ArggonStores.Api/Dockerfile` does (`dotnet publish -c Release`, `aspnet:11.0` runtime, `DOTNET_gcServer=0`. .NET 11 per `global.json` / `Directory.Build.props`). Use `docker compose up` (api on :5000, `postgres:16-alpine`, 1 GiB limits on both) or publish locally against that Postgres. Do **not** measure the `Testing` environment (`Program.cs:362` skips DbContext registration there) or the Testcontainers fixture in `SalesControllerTests`, and treat `aspire start` numbers as discovery only.
+- **Workload, fixed and written down:** authenticated cashier (store-bound JWT) with an **open cash shift** (cash sales are rejected without one); payment method `Cash`; basket sizes 1 / typical / large; `CustomerId` null vs set (different code path); concurrency 1, 10, 25. Products must be active, store-priced, valid tax rate, and amply stocked — every successful rep deducts stock, so restock/reset between runs.
+- **Fresh `ExternalId` (GUID) per attempt.** A reused one returns the existing sale via `GetSaleByExternalIdAsync` (HTTP 200) and measures the idempotency read, not checkout. Count 201/200/400/409/429/500 separately.
+- **Rate-limit trap:** production `appsettings.json` allows `AuthenticatedApi` 100 permits/10 s. Above ~10 rps you will measure 429s. Either stay under it or raise it via env for the bench instance only — and say which.
+
+## 2. Measure, in this order
+
+**0. Theoretical budget (no run needed).** Count sequential DB round trips in `CreateSaleAsync`: external-id check, open-shift, customer (optional), store settings, user, products, prices (distributed-cache reads + JSON), inventories — then, inside one transaction, one `ExecuteUpdateAsync` stock deduction **per item**, a daily-receipt `COUNT`, movement inserts, cash-shift record, `SaveChanges`, then a stock-version cache bump and a full reload of the sale. That's ~11+ sequential round trips before items. At loopback Postgres latency this floors out in single-digit ms. Tax math is one decimal multiply per item. Conclusion before profiling: 800 ms is *waiting* (locks, pool queueing, retries), not arithmetic — which already makes a frozen tax dictionary implausible as a fix.
+
+**1. External latency distribution.** p50/p95/p99, throughput, error mix, at each concurrency level, with warmup runs discarded (JIT/EF model build). A mean or a single `curl` time is not a baseline. Check whether 800 ms exists at concurrency 1, appears only under concurrency (contention/pool), or scales with basket size (per-item updates).
+
+**2. Server-side breakdown.** OpenTelemetry is already wired (`ArggonStores.ServiceDefaults/Extensions.cs`: AspNetCore + EF Core instrumentation + OTLP exporter), but no collector endpoint is configured in compose/Aspire — point `OTEL_EXPORTER_OTLP_ENDPOINT` at a local collector for the bench instance and read EF span durations/counts per `POST /api/sales`. Failing that, EF command logging locally. Goal: split the 800 ms into app CPU vs DB time vs gaps between statements.
+
+**3. PostgreSQL waits.** `psql` is on this host. During load: `pg_stat_activity` wait events, `pg_locks`, and `EXPLAIN ANALYZE` on the hot statements — the daily receipt `COUNT` (store + created-at range, plus receipt-collision retries up to 3 full transaction re-executions under same-store concurrency), the per-item inventory `ExecuteUpdate` (row-lock serialisation on hot products), and external-id lookup. Also check Npgsql pool pressure: `MaxPoolSize=20` (`appsettings.json`, `ServiceCollectionExtensions.cs:47-63`) is shared by the whole API, and the transaction holds its connection across all per-item updates. Watch for retry amplification: `EnableRetryOnFailure(3, …, 10 s)` plus the execution strategy in `UnitOfWork.ExecuteInTransactionAsync`, and the stock-version bump's 50/100 ms cache-retry delays after commit.
+
+**4. Runtime CPU/GC — only if steps 2–3 leave CPU unexplained.** This is the only step that could justify the proposed changes, so it comes last. `strobe` 0.44.1 is installed and its daemon is up on this host (`strobe status --fast` verified): record the API pid during load (`strobe record pid:…`, then `query … hotspots|alloc|gc|waits`) for attribution. `dotnet-counters`/`dotnet-trace`/`dotnet-gcdump`, `k6`/`hey`/`wrk`/`vegeta`, and `perf` are **absent** on this host (verified `command -v`); install `dotnet-counters` as a tool if needed, and use a small scripted `bun`/HTTP driver (bun 1.4.5 is present) or install k6 pinned — label either as the load generator, on a capped thread count so it doesn't steal the 6-core host's CPU.
+
+Hypotheses to falsify, in that order — none is a conclusion yet: per-item update round trips + lock waits, receipt-count collisions/retry loops, pool exhaustion at 20, price/stock cache retries, GC/threadpool. Each step above kills or confirms specific ones.
+
+## 3. What a publishable result must contain
+
+- Commit SHA, Release build, exact run command/image, host (Ryzen 5 5600X / 32 GiB), Postgres version and compose limits, pool/rate-limit/GC settings, machine load during runs.
+- The workload definition from §1 verbatim: endpoint holders, auth/shift setup, basket, payment method, concurrency model, fresh-`ExternalId` rule, restock procedure, warmup discarded, N per cell.
+- Raw distributions (n, p50/p95/p99/max, throughput, status-code counts) and a **paired** before/after verdict over repeated interleaved runs (≥8 pairs via `strobe bench`/`run`, experiment id `exp_…`, plus an A/A noise-floor check). Single runs and `--check` values are discovery, never verdicts.
+- Limiter evidence tied to the claim: DB statements + wait time per request if claiming a DB fix; allocation rate and GC pause share if claiming ArrayPool; context-creation time if claiming pooling.
+- Correctness: `SalesControllerTests`, `SaleServiceCashTests`, and `PosSaleStockConcurrencyPostgreSqlTests` pass — stock deducted exactly once, receipt numbers unique, same-`ExternalId` replay still returns the original sale.
+
+## 4. Disposition of the three proposed fixes
+
+- **DbContext pooling — wait, and treat as risky.** Connections are *already* pooled by Npgsql (`MaxPoolSize=20`); context pooling only saves context allocation, since EF caches the model. Worse, `PosDbContext` injects a scoped `ITenantContext` and its query filter reads the tenant store id (`PosDbContext.cs:26-31, 117-134, 1521-1526`) — a pooled instance that isn't reset per lease leaks one store's tenant into another's queries. Revisit only if step 4 shows context creation is a material share, with a resetter and tenant-isolation tests.
+- **Frozen dictionary for tax rates — drop.** There is no tax-rate dictionary in this path to freeze: the rate is a per-product `decimal` column (`Product.TaxRate`), loaded with the product and validated/multiplied per item. Freezing would mean caching mutable per-product DB data in a static structure — a stale-rate correctness bug — to save nanoseconds against an 800 ms wait.
+- **ArrayPool buffers — wait until proven.** No manual buffer renting exists in the checkout path; the payload is a small JSON basket, and ASP.NET/EF/Npgsql buffer handling isn't reachable from this change. Justify only with measured allocation/GC-pause share from step 4.
+
+**Tomorrow's shippable item is instrumentation only** (e.g. timing spans around the transaction, receipt assignment, and stock bump) — not a speedup claim. If step 1 shows the 800 ms is lock/retry/pool waiting, the fix will be in transaction shape, receipt sequencing, or pool sizing; if it shows CPU, step 4 will name the hotspot. Either way, the three proposals get re-scored against that evidence, on the same harness, before any of them ships.

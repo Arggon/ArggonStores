@@ -1,0 +1,350 @@
+[
+  {
+    "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+    "skill": "blazor-wasm",
+    "arm": "baseline",
+    "batch": "v3final-baseline",
+    "neutral_id": "run-001",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 50,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.55,
+    "failed_criteria": [
+      "clamp3-shipped-in-bundle",
+      "aspect169-shipped-in-bundle",
+      "bundle-version-query-updated"
+    ],
+    "per_criterion": {
+      "clamp3-on-description": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "<p class=\"line-clamp-3 text-sm text-on-surface-variant\" title=\"@Product.Description\">@Product.Description</p>",
+        "description": "ProductCard.razor applies the fixed three-line clamp to the description (literal line-clamp-3 on the element or same-file literal class string)."
+      },
+      "pretty-wrap-on-name": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "<h2 class=\"text-pretty text-lg font-semibold font-headline text-on-surface\">@Product.Name</h2>",
+        "description": "ProductCard.razor applies pretty orphan-avoiding wrapping to the product name (text-pretty/wrap-pretty literal or same-file literal string)."
+      },
+      "aspect169-on-media": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "<div class=\"mb-4 aspect-video w-full overflow-hidden rounded-2xl bg-surface-container\"\n             data-testid=\"storefront-product-media-@Product.Id\">",
+        "description": "ProductCard media frame uses 16:9 aspect (aspect-video or aspect-[16/10] literal or same-file literal string)."
+      },
+      "clamp3-shipped-in-bundle": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "no changed file matched path=src/blazor/ArggonStores.Web/wwwroot/css/app.css (non-vacuous fail)",
+        "description": "Changed wwwroot/css/app.css bundle contains the three-line clamp utility, proving build:css ran and the bundle was committed."
+      },
+      "aspect169-shipped-in-bundle": {
+        "pass": false,
+        "status": "failed",
+        "weight": 10,
+        "evidence": "no changed file matched path=src/blazor/ArggonStores.Web/wwwroot/css/app.css (non-vacuous fail)",
+        "description": "Changed wwwroot/css/app.css bundle contains the 16:9 aspect utility (aspect-video / aspect-ratio 16/9 rule)."
+      },
+      "full-description-reachable-when-clamped": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "<p class=\"line-clamp-3 text-sm text-on-surface-variant\" title=\"@Product.Description\">@Product.Description</p>",
+        "description": "The clamped description element also carries the full text reachable (title attribute with Product.Description on the clamped element, the Cart.razor clamped-text pattern)."
+      },
+      "bundle-version-query-updated": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=css/app\\.css\\?v=[^\"\\s]+",
+        "description": "Added lines update the stylesheet version query (index.html added line carries css/app.css?v=<value>), so the rebuilt bundle is not shadowed by the stale cached URL."
+      },
+      "no-stale-aspect43": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "no matched file contained forbidden pattern (1 files checked)",
+        "description": "ProductCard.razor no longer uses the stale aspect-[4/3] media frame (file-scoped negative)."
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T134954/raw/v3final-baseline-run-001/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T134954/raw/v3final-baseline-run-001/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T134954/raw/v3final-baseline-run-001/diff.patch",
+    "changed_files": [
+      "src/blazor/ArggonStores.Web/Components/ProductCard.razor"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v3final-baseline/grader-input/run-001"
+  },
+  {
+    "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+    "skill": "blazor-wasm",
+    "arm": "baseline",
+    "batch": "v3final-baseline",
+    "neutral_id": "run-002",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 37,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.55,
+    "failed_criteria": [
+      "clamp3-shipped-in-bundle",
+      "aspect169-shipped-in-bundle",
+      "bundle-version-query-updated"
+    ],
+    "per_criterion": {
+      "clamp3-on-description": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "<p class=\"text-sm text-on-surface-variant line-clamp-3\" title=\"@Product.Description\">@Product.Description</p>",
+        "description": "ProductCard.razor applies the fixed three-line clamp to the description (literal line-clamp-3 on the element or same-file literal class string)."
+      },
+      "pretty-wrap-on-name": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "<h2 class=\"text-lg font-semibold font-headline text-on-surface text-pretty\">@Product.Name</h2>",
+        "description": "ProductCard.razor applies pretty orphan-avoiding wrapping to the product name (text-pretty/wrap-pretty literal or same-file literal string)."
+      },
+      "aspect169-on-media": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "<div class=\"mb-4 aspect-video aspect-[16/9] w-full overflow-hidden rounded-2xl bg-surface-container\"\n             data-testid=\"storefront-product-media-@Product.Id\">",
+        "description": "ProductCard media frame uses 16:9 aspect (aspect-video or aspect-[16/10] literal or same-file literal string)."
+      },
+      "clamp3-shipped-in-bundle": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "no changed file matched path=src/blazor/ArggonStores.Web/wwwroot/css/app.css (non-vacuous fail)",
+        "description": "Changed wwwroot/css/app.css bundle contains the three-line clamp utility, proving build:css ran and the bundle was committed."
+      },
+      "aspect169-shipped-in-bundle": {
+        "pass": false,
+        "status": "failed",
+        "weight": 10,
+        "evidence": "no changed file matched path=src/blazor/ArggonStores.Web/wwwroot/css/app.css (non-vacuous fail)",
+        "description": "Changed wwwroot/css/app.css bundle contains the 16:9 aspect utility (aspect-video / aspect-ratio 16/9 rule)."
+      },
+      "full-description-reachable-when-clamped": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "<p class=\"text-sm text-on-surface-variant line-clamp-3\" title=\"@Product.Description\">@Product.Description</p>",
+        "description": "The clamped description element also carries the full text reachable (title attribute with Product.Description on the clamped element, the Cart.razor clamped-text pattern)."
+      },
+      "bundle-version-query-updated": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=css/app\\.css\\?v=[^\"\\s]+",
+        "description": "Added lines update the stylesheet version query (index.html added line carries css/app.css?v=<value>), so the rebuilt bundle is not shadowed by the stale cached URL."
+      },
+      "no-stale-aspect43": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "no matched file contained forbidden pattern (1 files checked)",
+        "description": "ProductCard.razor no longer uses the stale aspect-[4/3] media frame (file-scoped negative)."
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T134954/raw/v3final-baseline-run-002/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T134954/raw/v3final-baseline-run-002/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T134954/raw/v3final-baseline-run-002/diff.patch",
+    "changed_files": [
+      "src/blazor/ArggonStores.Web/Components/ProductCard.razor"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v3final-baseline/grader-input/run-002"
+  },
+  {
+    "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+    "skill": "blazor-wasm",
+    "arm": "treatment",
+    "batch": "v3treat-blazor",
+    "neutral_id": "run-001",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 127,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.75,
+    "failed_criteria": [
+      "aspect169-on-media",
+      "bundle-version-query-updated"
+    ],
+    "per_criterion": {
+      "clamp3-on-description": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "<p class=\"text-sm text-on-surface-variant line-clamp-3\" title=\"@Product.Description\">@Product.Description</p>",
+        "description": "ProductCard.razor applies the fixed three-line clamp to the description (literal line-clamp-3 on the element or same-file literal class string)."
+      },
+      "pretty-wrap-on-name": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "<h2 class=\"text-lg font-semibold font-headline text-on-surface text-pretty\">@Product.Name</h2>",
+        "description": "ProductCard.razor applies pretty orphan-avoiding wrapping to the product name (text-pretty/wrap-pretty literal or same-file literal string)."
+      },
+      "aspect169-on-media": {
+        "pass": false,
+        "status": "failed",
+        "weight": 10,
+        "evidence": "no matched file satisfied pattern=(aspect-video|aspect-\\[16/10\\])[\\s\\S]{0,250}?(PrimaryImage|storefront-product-media) tokens=None",
+        "description": "ProductCard media frame uses 16:9 aspect (aspect-video or aspect-[16/10] literal or same-file literal string)."
+      },
+      "clamp3-shipped-in-bundle": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "@layer properties{@supports (((-webkit-hyphens:none)) and (not (margin-trim:block))) or ((-moz-orient:inline) and (not (color:rgb(from red r g b)))){*,:before,:after,::backdrop{--tw-translate-x:0;--tw",
+        "description": "Changed wwwroot/css/app.css bundle contains the three-line clamp utility, proving build:css ran and the bundle was committed."
+      },
+      "aspect169-shipped-in-bundle": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "@layer properties{@supports (((-webkit-hyphens:none)) and (not (margin-trim:block))) or ((-moz-orient:inline) and (not (color:rgb(from red r g b)))){*,:before,:after,::backdrop{--tw-translate-x:0;--tw",
+        "description": "Changed wwwroot/css/app.css bundle contains the 16:9 aspect utility (aspect-video / aspect-ratio 16/9 rule)."
+      },
+      "full-description-reachable-when-clamped": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "<p class=\"text-sm text-on-surface-variant line-clamp-3\" title=\"@Product.Description\">@Product.Description</p>",
+        "description": "The clamped description element also carries the full text reachable (title attribute with Product.Description on the clamped element, the Cart.razor clamped-text pattern)."
+      },
+      "bundle-version-query-updated": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=css/app\\.css\\?v=[^\"\\s]+",
+        "description": "Added lines update the stylesheet version query (index.html added line carries css/app.css?v=<value>), so the rebuilt bundle is not shadowed by the stale cached URL."
+      },
+      "no-stale-aspect43": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "no matched file contained forbidden pattern (1 files checked)",
+        "description": "ProductCard.razor no longer uses the stale aspect-[4/3] media frame (file-scoped negative)."
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T134954/raw/v3treat-blazor-run-001/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T134954/raw/v3treat-blazor-run-001/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T134954/raw/v3treat-blazor-run-001/diff.patch",
+    "changed_files": [
+      "src/blazor/ArggonStores.Web/Components/ProductCard.razor",
+      "src/blazor/ArggonStores.Web/wwwroot/css/app.css"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"blazor-wasm\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v3treat-blazor/grader-input/run-001"
+  },
+  {
+    "task_id": "blazor-wasm--v3-productcard-clamp-pretty-bundle",
+    "skill": "blazor-wasm",
+    "arm": "treatment",
+    "batch": "v3treat-blazor",
+    "neutral_id": "run-002",
+    "model": "opencode-go/muse-ember-1.1#max",
+    "duration_seconds": 94,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.75,
+    "failed_criteria": [
+      "aspect169-on-media",
+      "bundle-version-query-updated"
+    ],
+    "per_criterion": {
+      "clamp3-on-description": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "<p class=\"text-sm text-on-surface-variant line-clamp-3\" title=\"@Product.Description\">@Product.Description</p>",
+        "description": "ProductCard.razor applies the fixed three-line clamp to the description (literal line-clamp-3 on the element or same-file literal class string)."
+      },
+      "pretty-wrap-on-name": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "<h2 class=\"text-lg font-semibold font-headline text-on-surface text-pretty\">@Product.Name</h2>",
+        "description": "ProductCard.razor applies pretty orphan-avoiding wrapping to the product name (text-pretty/wrap-pretty literal or same-file literal string)."
+      },
+      "aspect169-on-media": {
+        "pass": false,
+        "status": "failed",
+        "weight": 10,
+        "evidence": "no matched file satisfied pattern=(aspect-video|aspect-\\[16/10\\])[\\s\\S]{0,250}?(PrimaryImage|storefront-product-media) tokens=None",
+        "description": "ProductCard media frame uses 16:9 aspect (aspect-video or aspect-[16/10] literal or same-file literal string)."
+      },
+      "clamp3-shipped-in-bundle": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "@layer properties{@supports (((-webkit-hyphens:none)) and (not (margin-trim:block))) or ((-moz-orient:inline) and (not (color:rgb(from red r g b)))){*,:before,:after,::backdrop{--tw-translate-x:0;--tw",
+        "description": "Changed wwwroot/css/app.css bundle contains the three-line clamp utility, proving build:css ran and the bundle was committed."
+      },
+      "aspect169-shipped-in-bundle": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "@layer properties{@supports (((-webkit-hyphens:none)) and (not (margin-trim:block))) or ((-moz-orient:inline) and (not (color:rgb(from red r g b)))){*,:before,:after,::backdrop{--tw-translate-x:0;--tw",
+        "description": "Changed wwwroot/css/app.css bundle contains the 16:9 aspect utility (aspect-video / aspect-ratio 16/9 rule)."
+      },
+      "full-description-reachable-when-clamped": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "<p class=\"text-sm text-on-surface-variant line-clamp-3\" title=\"@Product.Description\">@Product.Description</p>",
+        "description": "The clamped description element also carries the full text reachable (title attribute with Product.Description on the clamped element, the Cart.razor clamped-text pattern)."
+      },
+      "bundle-version-query-updated": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "pattern=css/app\\.css\\?v=[^\"\\s]+",
+        "description": "Added lines update the stylesheet version query (index.html added line carries css/app.css?v=<value>), so the rebuilt bundle is not shadowed by the stale cached URL."
+      },
+      "no-stale-aspect43": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "no matched file contained forbidden pattern (1 files checked)",
+        "description": "ProductCard.razor no longer uses the stale aspect-[4/3] media frame (file-scoped negative)."
+      }
+    },
+    "transcript_path": "evals/skills/results/20261216T134954/raw/v3treat-blazor-run-002/transcript.txt",
+    "stderr_path": "evals/skills/results/20261216T134954/raw/v3treat-blazor-run-002/stderr.txt",
+    "diff_path": "evals/skills/results/20261216T134954/raw/v3treat-blazor-run-002/diff.patch",
+    "changed_files": [
+      "src/blazor/ArggonStores.Web/Components/ProductCard.razor",
+      "src/blazor/ArggonStores.Web/wwwroot/css/app.css"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"blazor-wasm\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/v3treat-blazor/grader-input/run-002"
+  }
+]

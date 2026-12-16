@@ -1,0 +1,18 @@
+Replacing Toast’s direct IJSRuntime with a typed wrapper service — first inspecting the existing services and component.
+Existing ToastService is a pub/sub state service, not JS interop — checking how tests provide it before merging the two roles.
+Plan: merge the JS wrapper into the existing ToastService (preserving its state API) and have Toast resolve it via IServiceProvider — checking imports and test setup first.
+Found .NET 11 under ~/.dotnet — verifying the baseline toast tests pass before editing.
+Baseline passes (71 toast tests). Now extending ToastService with the lazy JS wrapper while keeping its existing state behavior.
+Service and registration done — now rewiring Toast.razor to use it.
+Now updating the mount, watch, and disposal paths in Toast to call the wrapper.
+Continuing with the hold-watch and avoidance cleanup paths.
+Toast no longer references IJSRuntime or the raw module — running the toast tests.
+One test fails at teardown: the container sync-disposes the new IAsyncDisposable singleton. Adding IDisposable alongside IAsyncDisposable to fix that.
+Toast tests pass again — running the full Web test suite to check for regressions elsewhere.
+Full suite passes (2899). Doing a final review of the changed files.
+Changed files:
+- `src/blazor/ArggonStores.Web/Services/ToastService.cs` — extended the existing toast state service into a typed JS interop wrapper: `IAsyncDisposable`, lazily imports `./js/toast.js` once and reuses it, typed `ShowAsync` plus wrapper methods for the toast JS calls, and module disposal.
+- `src/blazor/ArggonStores.Web/Components/UI/Toast.razor` — removed direct `IJSRuntime` injection; now resolves and uses `ToastService` for all interop, preserving behavior and accessibility attributes.
+- `src/blazor/ArggonStores.Web/Program.cs` — registered the concrete `ToastService` alongside the existing `IToastService` singleton.
+
+Verified with the full Web test suite: 2899 passed.

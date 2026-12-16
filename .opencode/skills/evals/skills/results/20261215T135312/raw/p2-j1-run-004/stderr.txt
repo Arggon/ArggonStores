@@ -1,0 +1,486 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "Rejected" [90m100 matches[0m
+[0m✱ [0mGrep "ErrorHttpMapper|ToActionResult|CartErrorCodes" [90m61 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/CategoriesController.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Cart/CartErrorCodes.cs 
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/ErrorHttpMapperTests.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "ProblemDetails" [90m65 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/BillingController.cs [90m[offset=210, limit=40][0m
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/SalesController.cs [90m[offset=320, limit=40][0m
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/PlatformAdminController.cs [90m[offset=200, limit=50][0m
+[0m→ [0mRead src/api/ArggonStores.Api/Filters/StoreAccessGateFilter.cs [90m[offset=185, limit=40][0m
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/AuthController.cs [90m[offset=40, limit=80][0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/StorefrontController.cs [90m[offset=340, limit=30][0m
+[0m✱ [0mGrep "\.CodeKey" [90m16 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Application/Stores/StoreService.cs [90m[offset=120, limit=40][0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "ErrorHttpMapper\.Map|\.Map\(.*[Ee]rror" [90m4 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mgit log --oneline -20; git status --short; git branch -a
+344850a baseline
+* master
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/Models/Common.cs 
+> build · muse-ember-1.1-free
+[0m$ [0mfind ~/.nuget/packages/erroror -type f | head -20; ls tests/ArggonStores.Api.Tests/*.csproj src/api/ArggonStores.Api/*.csproj 2>/dev/null; grep -R "ErrorOr" --include="*.csproj" . | head -20
+/home/arggondev/.nuget/packages/erroror/2.1.1/erroror.nuspec
+/home/arggondev/.nuget/packages/erroror/2.1.1/README.md
+/home/arggondev/.nuget/packages/erroror/2.1.1/icon-square.png
+/home/arggondev/.nuget/packages/erroror/2.1.1/lib/net10.0/ErrorOr.dll
+/home/arggondev/.nuget/packages/erroror/2.1.1/lib/net10.0/ErrorOr.xml
+/home/arggondev/.nuget/packages/erroror/2.1.1/lib/net8.0/ErrorOr.dll
+/home/arggondev/.nuget/packages/erroror/2.1.1/lib/net8.0/ErrorOr.xml
+/home/arggondev/.nuget/packages/erroror/2.1.1/lib/netstandard2.0/ErrorOr.dll
+/home/arggondev/.nuget/packages/erroror/2.1.1/lib/netstandard2.0/ErrorOr.xml
+/home/arggondev/.nuget/packages/erroror/2.1.1/.signature.p7s
+/home/arggondev/.nuget/packages/erroror/2.1.1/erroror.2.1.1.nupkg
+/home/arggondev/.nuget/packages/erroror/2.1.1/erroror.2.1.1.nupkg.sha512
+/home/arggondev/.nuget/packages/erroror/2.1.1/.nupkg.metadata
+src/api/ArggonStores.Api/ArggonStores.Api.csproj
+tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj
+./src/api/ArggonStores.Application/ArggonStores.Application.csproj:    <PackageReference Include="ErrorOr" />
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -A2 -B2 '"General\.' ~/.nuget/packages/erroror/2.1.1/lib/net8.0/ErrorOr.xml | head -80
+(no output, exit code 0)
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "General\.(Validation|Conflict|Failure|NotFound)" [90m0 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Application/Cart/CartService.cs [90m[offset=75, limit=95][0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "MerchantAgreementErrorCodes|AcceptanceClosed" [90m44 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mmkdir -p /tmp/opencode/check-erroror && cat > /tmp/opencode/check-erroror/check.csproj <<'EOF'
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="ErrorOr" Version="2.1.1" /></ItemGroup></Project>
+EOF
+cat > /tmp/opencode/check-erroror/Program.cs <<'EOF'
+using ErrorOr;
+var v = Error.Validation(description: "At least one item is required.");
+Console.WriteLine($"Validation code='{v.Code}' desc='{v.Description}' metaNull={v.Metadata is null}");
+var nf = Error.NotFound(description: "Cart not found.");
+Console.WriteLine($"NotFound code='{nf.Code}' desc='{nf.Description}'");
+var c = Error.Conflict(description: "conflict desc");
+Console.WriteLine($"Conflict code='{c.Code}' desc='{c.Description}'");
+var f = Error.Failure(description: "Something went wrong.");
+Console.WriteLine($"Failure code='{f.Code}' desc='{f.Description}'");
+var empty = Error.Validation(code: "", description: "x");
+Console.WriteLine($"EmptyCode code='{empty.Code}'");
+EOF
+dotnet run --project /tmp/opencode/check-erroror/check.csproj
+The command could not be loaded, possibly because:
+  * You intended to execute a .NET application:
+      The application 'run' does not exist or is not a managed .dll or .exe.
+  * You intended to execute a .NET SDK command:
+      A compatible .NET SDK was not found.
+
+Requested SDK version: 11.0.100
+global.json file: /tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/global.json
+
+Installed SDKs:
+No .NET SDKs were found.
+
+Install the [11.0.100] .NET SDK or update [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/global.json] to match an installed SDK.
+
+Download a .NET SDK:
+https://aka.ms/dotnet/download
+
+Learn about SDK resolution:
+https://aka.ms/dotnet/sdk-not-found
+> build · muse-ember-1.1-free
+[0m$ [0mwhich -a dotnet; dotnet --info 2>&1 | head -60; ls ~/.dotnet/sdk 2>/dev/null; ls /usr/lib/dotnet/sdk 2>/dev/null; cat global.json
+/home/arggondev/.local/share/mise/shims/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+
+Host:
+  Version:      11.0.1
+  Architecture: x64
+  Commit:       d203efbcc9
+  RID:          arch-x64
+
+.NET SDKs installed:
+  No SDKs were found.
+
+.NET runtimes installed:
+  Microsoft.AspNetCore.App 11.0.1 [/usr/share/dotnet/shared/Microsoft.AspNetCore.App]
+  Microsoft.NETCore.App 10.0.16 [/usr/share/dotnet/shared/Microsoft.NETCore.App]
+  Microsoft.NETCore.App 11.0.1 [/usr/share/dotnet/shared/Microsoft.NETCore.App]
+
+Other architectures found:
+  None
+
+Environment variables:
+  Not set
+
+global.json file:
+  /tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/global.json
+
+Learn more:
+  https://aka.ms/dotnet/info
+
+Download .NET:
+  https://aka.ms/dotnet/download
+11.0.101
+{
+  "sdk": {
+    "version": "11.0.100",
+    "rollForward": "latestMinor"
+  }
+}
+> build · muse-ember-1.1-free
+[0m$ [0mls -la ~/.local/share/mise/installs/dotnet/ 2>/dev/null; find ~/.local/share/mise -maxdepth 4 -name dotnet -type f 2>/dev/null | head; ls ~/.dotnet/ 2>/dev/null; env | grep -i dotnet
+total 20
+drwxr-xr-x 1 arggondev arggondev  76 Dec 15 13:33 .
+drwxr-xr-x 1 arggondev arggondev 188 Dec 15 13:33 ..
+lrwxrwxrwx 1 arggondev arggondev  10 Dec 15 13:33 11 -> ./11.0.101
+lrwxrwxrwx 1 arggondev arggondev  10 Dec 15 13:33 11.0 -> ./11.0.101
+lrwxrwxrwx 1 arggondev arggondev  45 Dec 15 13:33 11.0.101 -> /home/arggondev/.local/share/mise/dotnet-root
+lrwxrwxrwx 1 arggondev arggondev  10 Dec 15 13:33 latest -> ./11.0.101
+-rw-r--r-- 1 arggondev arggondev  61 Dec 15 13:33 .mise.backend.toml
+/home/arggondev/.local/share/mise/dotnet-root/dotnet
+10.0.113.aspNetCertificateSentinel
+10.0.113.dotnetFirstUseSentinel
+10.0.113.toolpath.sentinel
+10.0.114.aspNetCertificateSentinel
+10.0.114.dotnetFirstUseSentinel
+10.0.114.toolpath.sentinel
+10.0.203.aspNetCertificateSentinel
+10.0.203.dotnetFirstUseSentinel
+10.0.203_IsDockerContainer.dotnetUserLevelCache
+10.0.203_MachineId.dotnetUserLevelCache
+10.0.203.toolpath.sentinel
+10.0.404.aspNetCertificateSentinel
+10.0.404.dotnetFirstUseSentinel
+10.0.404_IsDockerContainer.dotnetUserLevelCache
+10.0.404_MachineId.dotnetUserLevelCache
+10.0.404.toolpath.sentinel
+10.0.405.aspNetCertificateSentinel
+10.0.405.dotnetFirstUseSentinel
+10.0.405_IsDockerContainer.dotnetUserLevelCache
+10.0.405_MachineId.dotnetUserLevelCache
+10.0.405.toolpath.sentinel
+11.0.101.aspNetCertificateSentinel
+11.0.101.dotnetFirstUseSentinel
+11.0.101_IsDockerContainer.dotnetUserLevelCache
+11.0.101_MachineId.dotnetUserLevelCache
+11.0.101.toolpath.sentinel
+corefx
+dnx
+dotnet
+host
+LICENSE.txt
+MachineId.v1.dotnetUserLevelCache
+packs
+sdk
+sdk-advertising
+sdk-manifests
+sdk-vulnerability-cache
+shared
+TelemetryStorageService
+templates
+ThirdPartyNotices.txt
+toolResolverCache
+tools
+PWD=/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo
+__MISE_ORIG_PATH=/home/arggondev/.local/state/omarchy/agent-accounts/bin:/usr/share/omarchy/bin:/home/arggondev/.local/share/mise/shims:/home/arggondev/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/opt/cuda/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/usr/lib/rustup/bin:/home/arggondev/.dotnet/tools
+PATH=/home/arggondev/.local/state/omarchy/agent-accounts/bin:/home/arggondev/.local/share/mise/installs/http-kiro-cli/3.8.2/bin:/home/arggondev/.local/share/mise/installs/pnpm/latest:/home/arggondev/.local/share/mise/installs/node/26.14.0/bin:/home/arggondev/.local/share/mise/shims:/usr/share/omarchy/bin:/home/arggondev/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/opt/cuda/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/usr/lib/rustup/bin:/home/arggondev/.dotnet/tools:/usr/bin:/usr/bin
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.local/share/mise/dotnet-root; $DOTNET_ROOT/dotnet run --project /tmp/opencode/check-erroror/check.csproj
+/tmp/opencode/check-erroror/Program.cs(3,1): error CS0103: The name 'Console' does not exist in the current context [/tmp/opencode/check-erroror/check.csproj]
+/tmp/opencode/check-erroror/Program.cs(5,1): error CS0103: The name 'Console' does not exist in the current context [/tmp/opencode/check-erroror/check.csproj]
+/tmp/opencode/check-erroror/Program.cs(7,1): error CS0103: The name 'Console' does not exist in the current context [/tmp/opencode/check-erroror/check.csproj]
+/tmp/opencode/check-erroror/Program.cs(9,1): error CS0103: The name 'Console' does not exist in the current context [/tmp/opencode/check-erroror/check.csproj]
+/tmp/opencode/check-erroror/Program.cs(11,1): error CS0103: The name 'Console' does not exist in the current context [/tmp/opencode/check-erroror/check.csproj]
+
+The build failed. Fix the build errors and run again.
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.local/share/mise/dotnet-root; printf 'using System;\n' | cat - /tmp/opencode/check-erroror/Program.cs > /tmp/opencode/check-erroror/Program2.cs && mv /tmp/opencode/check-erroror/Program2.cs /tmp/opencode/check-erroror/Program.cs && $DOTNET_ROOT/dotnet run --project /tmp/opencode/check-erroror/check.csproj
+You must install or update .NET to run this application.
+
+App: /tmp/opencode/check-erroror/bin/Debug/net8.0/check
+Architecture: x64
+Framework: 'Microsoft.NETCore.App', version '8.0.0' (x64)
+.NET location: /home/arggondev/.local/share/mise/dotnet-root
+
+The following frameworks were found:
+  11.0.1 at [/home/arggondev/.local/share/mise/dotnet-root/shared/Microsoft.NETCore.App]
+
+Learn more:
+https://aka.ms/dotnet/app-launch-failed
+
+To install missing framework, download:
+https://aka.ms/dotnet-core-applaunch?framework=Microsoft.NETCore.App&framework_version=8.0.0&arch=x64&rid=linux-x64&os=linux
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -R TargetFramework --include="*.props" --include="*.csproj" . | head -20; ls *.props Directory.* 2>/dev/null; cat Directory.Build.props 2>/dev/null | head -40
+./Directory.Build.props:    <TargetFramework>net11.0</TargetFramework>
+./tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj:    <TargetFramework>net11.0</TargetFramework>
+./tests/ArggonStores.E2E.Tests/ArggonStores.E2E.Tests.csproj:    <TargetFramework>net11.0</TargetFramework>
+./tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj:    <TargetFramework>net11.0</TargetFramework>
+./src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj:    <TargetFramework>net11.0</TargetFramework>
+./src/blazor/ArggonStores.Web/ArggonStores.Web.csproj:    <TargetFramework>net11.0</TargetFramework>
+./src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj:    <TargetFramework>net11.0</TargetFramework>
+./src/api/ArggonStores.Domain/ArggonStores.Domain.csproj:    <TargetFramework>net11.0</TargetFramework>
+./src/api/ArggonStores.Application/ArggonStores.Application.csproj:    <TargetFramework>net11.0</TargetFramework>
+./src/api/ArggonStores.Api/ArggonStores.Api.csproj:    <TargetFramework>net11.0</TargetFramework>
+./scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj:    <TargetFramework>net11.0</TargetFramework>
+./aspire/ArggonStores.AppHost/AppHost.csproj:    <TargetFramework>net11.0</TargetFramework>
+Directory.Build.props
+Directory.Build.props
+Directory.Packages.props
+Directory.Packages.props
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowMissingPrunePackageData>true</AllowMissingPrunePackageData>
+  </PropertyGroup>
+</Project>
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.local/share/mise/dotnet-root; sed -i 's/net8.0/net11.0/' /tmp/opencode/check-erroror/check.csproj; grep -v '^using System;' /tmp/opencode/check-erroror/Program.cs > /tmp/x.cs && mv /tmp/x.cs /tmp/opencode/check-erroror/Program.cs; printf '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><PackageReference Include="ErrorOr" Version="2.1.1" /></ItemGroup></Project>' > /tmp/opencode/check-erroror/check.csproj; $DOTNET_ROOT/dotnet run --project /tmp/opencode/check-erroror/check.csproj
+Validation code='General.Validation' desc='At least one item is required.' metaNull=True
+NotFound code='General.NotFound' desc='Cart not found.'
+Conflict code='General.Conflict' desc='conflict desc'
+Failure code='General.Failure' desc='Something went wrong.'
+EmptyCode code=''
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "ToActionResult|ErrorHttpMapper" [90min tests · 15 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/CartServiceTests.cs [90m[offset=270, limit=220][0m
+[0m✱ [0mGrep "Cart not found|modified by another|At least one item" [90min tests/ArggonStores.Api.Tests/Controllers/CartServiceTests.cs · 0 matches[0m
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+Index: src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+===================================================================
+--- src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
++++ src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+@@ -17,22 +17,29 @@
+     public static ActionResult ToActionResult(this ControllerBase controller, Error error)
+     {
+         var (statusCode, message) = Map(error);
+ 
+-        if (statusCode == StatusCodes.Status400BadRequest
+-            && !string.IsNullOrEmpty(error.Code)
+-            && error.Metadata is not null)
++        var problem = new ProblemDetails
+         {
+-            var problem = new ProblemDetails
++            Title = statusCode switch
+             {
+-                Title = "Bad Request",
+-                Type = "about:blank",
+-                Detail = message,
+-                Status = statusCode
+-            };
++                StatusCodes.Status400BadRequest => "Bad Request",
++                StatusCodes.Status404NotFound => "Not Found",
++                StatusCodes.Status409Conflict => "Conflict",
++                _ => "Internal Server Error"
++            },
++            Type = "about:blank",
++            Detail = string.IsNullOrEmpty(message) ? error.Description : message,
++            Status = statusCode
++        };
+ 
++        if (!string.IsNullOrEmpty(error.Code))
++        {
+             problem.Extensions[CartErrorCodes.CodeKey] = error.Code;
++        }
+ 
++        if (error.Metadata is not null)
++        {
+             foreach (var (key, value) in error.Metadata)
+             {
+                 if (key is nameof(ProblemDetails.Title) or nameof(ProblemDetails.Type)
+                     or nameof(ProblemDetails.Detail) or nameof(ProblemDetails.Status)
+@@ -42,17 +49,15 @@
+                 }
+ 
+                 problem.Extensions[key] = value;
+             }
+-
+-            return controller.BadRequest(problem);
+         }
+ 
+         return statusCode switch
+         {
+-            StatusCodes.Status409Conflict => controller.Conflict(message),
+-            StatusCodes.Status404NotFound => controller.NotFound(),
+-            StatusCodes.Status400BadRequest => controller.BadRequest(message),
+-            _ => controller.StatusCode(statusCode, message)
++            StatusCodes.Status409Conflict => controller.Conflict(problem),
++            StatusCodes.Status404NotFound => controller.NotFound(problem),
++            StatusCodes.Status400BadRequest => controller.BadRequest(problem),
++            _ => controller.StatusCode(statusCode, problem)
+         };
+     }
+ }
+
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs 
+> build · muse-ember-1.1-free
+[0m$ [0mexport DOTNET_ROOT=$HOME/.local/share/mise/dotnet-root; $DOTNET_ROOT/dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --filter "FullyQualifiedName~ErrorHttpMapperTests" --nologo 2>&1 | tail -60
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(302,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs(288,64): warning CS8604: Possible null reference argument for parameter 'value' in 'bool string.Contains(string value)'. [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Billing/StoreAccessGateTests.cs(211,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs(128,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(306,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceWorkerPostgreSqlTests.cs(663,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceOutboxPostgreSqlTests.cs(637,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+  ArggonStores.Tests -> /tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.67]     ArggonStores.Tests.Controllers.ErrorHttpMapperTests.ToActionResult_ConflictError_ReturnsConflictObjectResultWithMessage [FAIL]
+[xUnit.net 00:00:00.67]     ArggonStores.Tests.Controllers.ErrorHttpMapperTests.ToActionResult_UnexpectedError_Returns500StatusCodeResultWithMessage [FAIL]
+[xUnit.net 00:00:00.67]     ArggonStores.Tests.Controllers.ErrorHttpMapperTests.ToActionResult_NotFoundError_ReturnsEmptyNotFoundResult [FAIL]
+[xUnit.net 00:00:00.67]     ArggonStores.Tests.Controllers.ErrorHttpMapperTests.ToActionResult_ValidationError_ReturnsBadRequestObjectResultWithMessage [FAIL]
+  Failed ArggonStores.Tests.Controllers.ErrorHttpMapperTests.ToActionResult_ConflictError_ReturnsConflictObjectResultWithMessage [9 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: The cart was modified by another operation. Please try again.
+Actual:   ProblemDetails { Detail = "The cart was modified by another operation. Please"···, Extensions = [["code"] = "General.Conflict"], Instance = null, Status = 409, Title = "Conflict", ··· }
+  Stack Trace:
+     at ArggonStores.Tests.Controllers.ErrorHttpMapperTests.ToActionResult_ConflictError_ReturnsConflictObjectResultWithMessage() in /tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/ErrorHttpMapperTests.cs:line 79
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed ArggonStores.Tests.Controllers.ErrorHttpMapperTests.ToActionResult_UnexpectedError_Returns500StatusCodeResultWithMessage [2 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: Something went wrong.
+Actual:   ProblemDetails { Detail = "Something went wrong.", Extensions = [["code"] = "General.Failure"], Instance = null, Status = 500, Title = "Internal Server Error", ··· }
+  Stack Trace:
+     at ArggonStores.Tests.Controllers.ErrorHttpMapperTests.ToActionResult_UnexpectedError_Returns500StatusCodeResultWithMessage() in /tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/ErrorHttpMapperTests.cs:line 142
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed ArggonStores.Tests.Controllers.ErrorHttpMapperTests.ToActionResult_NotFoundError_ReturnsEmptyNotFoundResult [< 1 ms]
+  Error Message:
+   Assert.IsType() Failure: Value is not the exact type
+Expected: typeof(Microsoft.AspNetCore.Mvc.NotFoundResult)
+Actual:   typeof(Microsoft.AspNetCore.Mvc.NotFoundObjectResult)
+  Stack Trace:
+     at ArggonStores.Tests.Controllers.ErrorHttpMapperTests.ToActionResult_NotFoundError_ReturnsEmptyNotFoundResult() in /tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/ErrorHttpMapperTests.cs:line 90
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed ArggonStores.Tests.Controllers.ErrorHttpMapperTests.ToActionResult_ValidationError_ReturnsBadRequestObjectResultWithMessage [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: At least one item is required.
+Actual:   ProblemDetails { Detail = "At least one item is required.", Extensions = [["code"] = "General.Validation"], Instance = null, Status = 400, Title = "Bad Request", ··· }
+  Stack Trace:
+     at ArggonStores.Tests.Controllers.ErrorHttpMapperTests.ToActionResult_ValidationError_ReturnsBadRequestObjectResultWithMessage() in /tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/ErrorHttpMapperTests.cs:line 102
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Failed!  - Failed:     4, Passed:     5, Skipped:     0, Total:     9, Duration: 31 ms - ArggonStores.Tests.dll (net11.0)
+> build · muse-ember-1.1-free
+[0m← [0mWrite /tmp/opencode/TempVerifyTests.cs
+Created file successfully: /tmp/opencode/TempVerifyTests.cs
+> build · muse-ember-1.1-free
+[0m$ [0mcp /tmp/opencode/TempVerifyTests.cs tests/ArggonStores.Api.Tests/Controllers/TempVerifyTests.cs && export DOTNET_ROOT=$HOME/.local/share/mise/dotnet-root; $DOTNET_ROOT/dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --filter "FullyQualifiedName~TempVerifyTests" --nologo 2>&1 | tail -20; rm tests/ArggonStores.Api.Tests/Controllers/TempVerifyTests.cs; git status --short
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(302,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(163,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(181,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(197,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(214,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(230,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceOutboxPostgreSqlTests.cs(637,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+  ArggonStores.Tests -> /tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/p2-j1/work/dotnet-api-endpoints--problemdetails-error-mapper--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 15 ms - ArggonStores.Tests.dll (net11.0)
+ M src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "Store\.Name|AcceptanceRequired" [90m9 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mgit diff --stat; git diff
+.../ArggonStores.Api/Extensions/ErrorHttpMapper.cs | 35 ++++++++++++----------
+ 1 file changed, 20 insertions(+), 15 deletions(-)
+diff --git a/src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs b/src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+index 7f1d78c..e82f93c 100644
+--- a/src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
++++ b/src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+@@ -18,20 +18,27 @@ public static class ErrorHttpMapper
+     {
+         var (statusCode, message) = Map(error);
+ 
+-        if (statusCode == StatusCodes.Status400BadRequest
+-            && !string.IsNullOrEmpty(error.Code)
+-            && error.Metadata is not null)
++        var problem = new ProblemDetails
+         {
+-            var problem = new ProblemDetails
++            Title = statusCode switch
+             {
+-                Title = "Bad Request",
+-                Type = "about:blank",
+-                Detail = message,
+-                Status = statusCode
+-            };
++                StatusCodes.Status400BadRequest => "Bad Request",
++                StatusCodes.Status404NotFound => "Not Found",
++                StatusCodes.Status409Conflict => "Conflict",
++                _ => "Internal Server Error"
++            },
++            Type = "about:blank",
++            Detail = string.IsNullOrEmpty(message) ? error.Description : message,
++            Status = statusCode
++        };
+ 
++        if (!string.IsNullOrEmpty(error.Code))
++        {
+             problem.Extensions[CartErrorCodes.CodeKey] = error.Code;
++        }
+ 
++        if (error.Metadata is not null)
++        {
+             foreach (var (key, value) in error.Metadata)
+             {
+                 if (key is nameof(ProblemDetails.Title) or nameof(ProblemDetails.Type)
+@@ -43,16 +50,14 @@ public static class ErrorHttpMapper
+ 
+                 problem.Extensions[key] = value;
+             }
+-
+-            return controller.BadRequest(problem);
+         }
+ 
+         return statusCode switch
+         {
+-            StatusCodes.Status409Conflict => controller.Conflict(message),
+-            StatusCodes.Status404NotFound => controller.NotFound(),
+-            StatusCodes.Status400BadRequest => controller.BadRequest(message),
+-            _ => controller.StatusCode(statusCode, message)
++            StatusCodes.Status409Conflict => controller.Conflict(problem),
++            StatusCodes.Status404NotFound => controller.NotFound(problem),
++            StatusCodes.Status400BadRequest => controller.BadRequest(problem),
++            _ => controller.StatusCode(statusCode, problem)
+         };
+     }
+ }
+> build · muse-ember-1.1-free

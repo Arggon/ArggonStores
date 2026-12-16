@@ -1,0 +1,10 @@
+Adding your store-scoped subcategory endpoint — following the existing category and staff patterns.
+I've mapped how neighbouring controllers get the store and how CashController routes errors — now building the subcategory action to match.
+Design decided: override the parent from the route, take the store from the caller's claim (403 if absent like Products/Sales), and funnel category errors through `ToActionResult` so the code survives in ProblemDetails.
+The first build hit a NuGet disk-quota error — trying a cached package path to verify compilation.
+Build is taking a while on restore — checking the package cache while it runs.
+Implementation is in place in `CategoriesController.cs` (and the coded-conflict branch in `ErrorHttpMapper.cs`); waiting on the build to finish verifying it compiles.
+Build still running (restore is slow); I'll resume when it completes to confirm and finish.
+Waiting for the background build to finish before final verification.
+The build reached the copy stage but hit the /tmp disk quota — no C# errors in the output. Rebuilding with output outside /tmp to get a clean compile check.
+Added `CreateSubcategory` (Manager-only, `POST api/categories/{parentId:guid}/subcategories`) in `src/api/ArggonStores.Api/Controllers/CategoriesController.cs`, using the route parent ID and the caller's store claim (`User.GetStoreId()`, 403 if absent), returning 201 via `CreatedAtAction(nameof(GetCategoryById), …)`, with category validation/conflict errors routed through `this.ToActionResult(...)` so the category error code is preserved in ProblemDetails. Extended the coded-error ProblemDetails branch for conflicts in `src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs`. Verified with a successful `dotnet build` of `ArggonStores.Api` (0 errors); `RequireStoreAttribute.cs` and `TenantContextMiddleware.cs` were not modified.

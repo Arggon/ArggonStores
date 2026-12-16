@@ -1,0 +1,8 @@
+Adding the shared low-stock DTOs and paginated endpoint — first checking the architecture rules and neighbouring Inventory files.
+Shared DTOs go in `ArggonStores.Shared/Inventory` as sealed records. Now locating the owning Application service and its inventory data access.
+Extending `IProductService` avoids breaking the existing `ProductsController` constructor used in tests, and `ProductService` already has the inventory repository. Checking low-stock query semantics before implementing.
+Plan settled: shared sealed records, `IProductService.GetLowStockAlertsAsync` filtering `Stock <= MinStock` for the caller's store, and a `GET low-stock` action delegating to it. Implementing now.
+Files created/edited. Verifying with a build of the affected projects.
+The default `dotnet` shim isn't finding SDK 11.0.101 — trying the user-local SDK directly.
+API builds and the existing Products controller tests pass. Doing a final check that no contract types leaked outside Shared.
+Created the shared low-stock DTOs in `src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs`, extended `src/api/ArggonStores.Application/Products/IProductService.cs` and `ProductService.cs` with the paginated low-stock query, and added the `GET api/products/low-stock` action to `src/api/ArggonStores.Api/Controllers/ProductsController.cs` delegating to that service. API build succeeds and existing Products catalog controller tests pass.

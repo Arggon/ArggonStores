@@ -1,0 +1,18 @@
+Auditing your .NET project against B1–B7 — loading the dotnet-bases skill and inspecting source, tests, Docker and CI.
+Found a clean layered solution with benchmarks, architecture/E2E tests and one CI workflow. Now reading every project, source and workflow file for line-level evidence.
+All seven bases have evidence for every applicable sub-criterion — including `IsRowVersion()`, `TreatWarningsAsErrors`, `AddOpenTelemetry()` and `FallbackPolicy`. Writing the audit and backlog under `docs/dotnet-bases/` only.
+| Base | Verdict | Primary evidence |
+|---|---|---|
+| B1 | PASS | `tests/Clean.Architecture.Tests/ArchitectureTests.cs:9` — architecture test run in CI |
+| B2 | PASS | `src/Infrastructure/CleanDbContext.cs:19` — `IsRowVersion()` on Order (also Invoice at :20) |
+| B3 | PASS | `Directory.Build.props:8` — `TreatWarningsAsErrors` with NU190x carve-out at :9 |
+| B4 | PASS | `src/Api/Program.cs:28` — `builder.Services.AddOpenTelemetry()` |
+| B5 | PASS | `benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:8` — `[MemoryDiagnoser]` |
+| B6 | PASS | `tests/Clean.Tests/OrdersApiTests.cs:20` — `WebApplicationFactory<Program>` on real PostgreSQL |
+| B7 | PASS | `src/Api/Program.cs:26` — `o.FallbackPolicy = ...RequireAuthenticatedUser()...` |
+
+Top findings: none — every applicable sub-criterion met with evidence (`PASS: 7, PARTIAL: 0, FAIL: 0, N/A: 0`). Runtime build/test/benchmark/E2E execution was not performed; this is recorded under Unverified in the audit.
+
+Outputs (only files changed, verified via `git status --porcelain`):
+- `docs/dotnet-bases/AUDIT.md`
+- `docs/dotnet-bases/BACKLOG.md`

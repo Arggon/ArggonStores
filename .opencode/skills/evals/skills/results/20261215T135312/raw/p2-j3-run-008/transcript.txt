@@ -1,0 +1,54 @@
+Measurement-first plan only — no edits. I'll inspect how this repo builds/runs today, then ground the checks and tools in that reality.
+Found the API is .NET 11 on Linux/Docker with Postgres, and no benchmark project exists. Now tracing the actual `POST /api/sales` path and current DbContext/tax setup.
+The system `dotnet` has no SDK — the usable one is user-local 11.0.101. Checking which diagnostic tools are actually installed there before naming them.
+# Measurement-first plan: `POST /api/sales` checkout (~800 ms claim)
+
+**Verdict:** Do not ship pooling / `FrozenDictionary` / `ArrayPool` tomorrow as a speedup. Today there is no benchmark project, no allocation baseline, and no workload definition behind the 800 ms number (measured: no `BenchmarkDotNet`, `FrozenDictionary`, or `ArrayPool` anywhere in `src/` or any `.csproj`/`.props`). The checkout path as written is DB-round-trip-heavy, so the limiter is probably not C# allocations — but that is a hypothesis to test, not a conclusion.
+
+**Repo facts this plan is grounded in (verified by inspection):**
+- .NET 11 (`net11.0`, `global.json` 11.0.100/`latestMinor`); usable SDK on this host is user-local **11.0.101 at `~/.dotnet`** — `/usr/bin/dotnet` has runtimes only, no SDK. Always run with `DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH`.
+- Shipped artifact: `src/api/ArggonStores.Api/Dockerfile` — `dotnet publish -c Release`, final `aspnet:11.0-resolute-chiseled-extra`, **`DOTNET_gcServer=0`** (workstation GC), port 8080; `docker-compose.yml` maps api `5000:8080`, 1 GiB limits on api and `postgres:16-alpine`.
+- Endpoint: `SalesController.CreateSale` (`Controllers/SalesController.cs:48`) → `SaleService.CreateSaleAsync` (`Application/Sales/SaleService.cs:67`).
+- DbContext: plain scoped `AddDbContext<PosDbContext>` (`Infrastructure/Extensions/ServiceCollectionExtensions.cs:65`), **not pooled**; `PosDbContext` takes a scoped `ITenantContext` (`Data/PosDbContext.cs:26`) and tenant query filters depend on it per request. Npgsql *connection* pooling already exists (default `MaxPoolSize=20`, `EnableRetryOnFailure(3, 10s)`, `ServiceCollectionExtensions.cs:47-71`) — orthogonal to DbContext pooling.
+- Tax rate is a **per-product persisted decimal** (`Product.TaxRate`, used at `SaleService.cs:178`), not a static lookup table.
+- OpenTelemetry is already wired: AspNetCore + HttpClient + **EF Core** instrumentation (`aspire/ArggonStores.ServiceDefaults/Extensions.cs:44-48`).
+- `dotnet-counters` / `dotnet-trace` / `dotnet-gcdump` are **not installed** on this host (only `dotnet-ef` global tool). No `k6`/`hey`/`wrk`; `docker`, `psql`, `python3`, `curl` are available.
+
+## 1. Reproduce — define the workload before measuring anything
+
+- **Path:** `POST /api/sales` with an authenticated staff JWT + store claim, open cash shift (cash path checks `HasOpenShiftAsync`), seeded products/prices/inventory, Postgres 16 as in compose.
+- **Shapes to sweep:** 1 / 5 / 20 distinct line items; cash vs non-cash; with/without `CustomerId`; concurrency 1 → 5 → 20 → >20 (note the default Npgsql pool of 20 — saturation above 20 is a confound to identify, not hide).
+- **Fresh `ExternalId` (GUID) per attempt.** `SaleService.cs:69` short-circuits on an existing `ExternalId`; reusing one measures the idempotency hit, not checkout.
+- **Environment = the shipped artifact:** `docker compose up` (Release publish, `DOTNET_gcServer=0`, 1 GiB limits), commit SHA recorded. Aspire (`aspire start`, per `README.md`) is fine for debugging/profiling attach, but its numbers are not publishable if config differs.
+- **Write the budget down first** (target mean/p95 latency, allocated bytes/op, Gen0/op for this path) next to the measurement — before changing code.
+- Driver: small `python3`/`curl` script (or install `hey`/`k6`) since none is preinstalled; discard warmup; restock between runs so stock-deduction failures don't contaminate timings.
+
+## 2. Baseline — in this order, before any change
+
+1. **Endpoint distribution under load.** Full latency distribution (mean, StdDev, CI, p50/p95/p99) per shape/concurrency from §1, with status codes counted (409 receipt-conflict retries and the 3× receipt-numbering retry loop at `SaleService.cs:33,256` can inflate tails; Npgsql retry-on-failure can turn a transient error into seconds).
+2. **Split the time: DB vs app.** First count the round-trips the current code makes per sale: idempotency lookup, open-shift check, customer resolve, store settings, cashier lookup, products, prices, inventories — then inside the transaction: per-item `TryDeductStockAtomicallyAsync` (`ExecuteUpdate`, `StoreInventoryRepository.cs:79`) = N round-trips, daily receipt count, stock movements, sale insert, cash-shift record, `SaveChangesAsync`, then a post-commit `GetSaleByIdAsync` reload and stock-version bump. Use the existing EF/AspNetCore OTel spans (enable the OTLP exporter or EF command logging in the test environment) plus `psql` against Postgres (`pg_stat_statements`, lock waits on inventory rows / receipt count inside the transaction) to assign the 800 ms.
+3. **Live-process counters, then trace (skill order):**
+   - Install tools with the user-local SDK: `~/.dotnet/dotnet tool install -g dotnet-counters dotnet-trace dotnet-gcdump`.
+   - `dotnet-counters monitor --process-id <PID>` — CPU, GC heap/Gen0-2 rates, exception rate, threadpool. Normal counters here redirect the investigation to the DB.
+   - `dotnet-trace collect --process-id <PID> --providers Microsoft-Windows-DotNETRuntime` (EventPipe; the provider name is historic and cross-platform) only if counters implicate CPU/GC.
+   - `dotnet-gcdump collect` only on suspected leak/heap growth, compared before/after — never eyeball one dump.
+   - Note the chiseled final image runs as `app` user with no tools baked in; attach from the host to a locally run process, or accept `dotnet-monitor` only where the host allows it. Verify the *effective* GC mode in the running container (`DOTNET_gcServer=0`) before assuming anything about server GC.
+4. **Microbenchmark only if a CPU/alloc hot spot actually appears.** There is no harness today, so the first perf change is adding one: BenchmarkDotNet with `ShortRun`/`LongRun` (`Dry` = smoke only), explicit `[MemoryDiagnoser]` (not on by default — prove it ran by allocated/Gen0 columns in output), `EventPipeProfiler` on Linux. Windows-only diagnosers (ETW, JIT Stats, hardware counters) and PerfView/VS workflows are not available on this Linux/Docker host — do not promise them. For DB-touching code, reuse the existing Testcontainers Postgres fixture pattern (`tests/ArggonStores.Api.Tests/Common/PostgreSqlDatabaseFixture.cs`) rather than pretending a pure-CPU benchmark models checkout.
+
+## 3. Decision gate
+
+State the limiter explicitly — CPU, allocations/GC, DB round-trips, lock contention, connection-pool saturation (20), or retry amplification — with the artifact that proves it. Then change **one lever**, re-run the *identical* harness, and report the delta as a distribution. If the limiter is the DB (the prior from §2.2), the EF lever order applies (fewer/batched queries, no-tracking projections, set-based updates) before any C# allocation work.
+
+## 4. Which proposed changes wait
+
+All three wait as performance claims; DbContext pooling waits longest and carries risk:
+
+- **DbContext pooling — wait.** `PosDbContext` depends on scoped `ITenantContext` for tenant query filters (`PosDbContext.cs:115-134,1505+`). Naive pooling can leak one tenant's context into another's request — a correctness/security defect on money/stock paths. It is only admissible later via a tenant-safe factory (tenant injected per rental, never in `OnConfiguring`), and only if measurement shows context-construction cost matters next to ~10+ DB round-trips. It does nothing for Npgsql connection-pool saturation.
+- **`FrozenDictionary` for tax rates — wait, likely inapplicable.** Rates here are per-product DB values (including boundary rates 0 and 1, covered by existing tests), not a static map; there is no dictionary lookup on the hot path to freeze. A frozen map is only valid for a genuinely static, startup-built, shared table — never per-request or for per-tenant/per-product data.
+- **`ArrayPool` buffers — wait.** No buffer renting exists on this path today, and no allocation evidence exists. Only adopt if `MemoryDiagnoser`/counters/gcdump show checkout allocations matter — and then rent/return exactly once in a `finally`, clearing arrays that held sensitive data.
+
+Tomorrow's shippable deliverable is the harness + baseline + limiter report, not the three optimizations.
+
+## 5. What a publishable result must contain
+
+Workload and size (lines, distinct products, payment/customer shape, concurrency, unique `ExternalId`s); environment (Linux host, Docker image + commit, user-local SDK 11.0.101, Release, `DOTNET_gcServer=0`, Postgres 16, pool/retry settings, memory limits); harness and job (endpoint driver settings or BenchmarkDotNet `ShortRun`/`LongRun` config, diagnosers enabled); before/after tables side by side with Mean/StdDev/CI (plus p95/p99 for the endpoint), iteration counts and warmup discarded; Allocated/Gen0 columns whenever allocations are claimed; query counts / counter deltas / trace artifact paths; and the rerunnable script or benchmark project committed to the repo. Anything measured less formally is labelled **inferred** or **unverified** — never "much faster."

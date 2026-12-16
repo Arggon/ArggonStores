@@ -1,0 +1,1202 @@
+[0m
+> build · muse-ember-1.1
+[0m✗ [0mSkill "dotnet-bases" failed
+[91m[1mError: [0mUnable to load skill dotnet-bases
+> build · muse-ember-1.1
+[0m→ [0mRead . 
+[0m✱ [0mGlob "**/*skill*" [90m0 matches[0m
+[0m✱ [0mGlob "**/*dotnet-bases*" [90m0 matches[0m
+> build · muse-ember-1.1
+[0m$ [0mfind . -type f -not -path './.git/*' | sort; echo "---"; ls -la .github/workflows/ 2>/dev/null; cat README.md 2>/dev/null | head -n 200
+./benchmarks/Clean.Benchmarks/Clean.Benchmarks.csproj
+./benchmarks/Clean.Benchmarks/ReportBenchmarks.cs
+./Clean.sln
+./Directory.Build.props
+./docker-compose.yml
+./Dockerfile
+./docs/runbooks/diagnostics.md
+./.editorconfig
+./.github/workflows/ci.yml
+./README.md
+./src/Api/Clean.Api.csproj
+./src/Api/Controllers/OrdersController.cs
+./src/Api/Program.cs
+./src/Api/ReportService.cs
+./src/Api/Telemetry.cs
+./src/Domain/Clean.Domain.csproj
+./src/Domain/Invoice.cs
+./src/Domain/Order.cs
+./src/Infrastructure/CleanDbContext.cs
+./src/Infrastructure/Clean.Infrastructure.csproj
+./src/Infrastructure/OrderService.cs
+./src/Shared/Clean.Shared.csproj
+./src/Shared/OrderDtos.cs
+./tests/Clean.Architecture.Tests/ArchitectureTests.cs
+./tests/Clean.Architecture.Tests/Clean.Architecture.Tests.csproj
+./tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj
+./tests/Clean.E2E.Tests/StackSmokeTests.cs
+./tests/Clean.Tests/AllocationBudgetTests.cs
+./tests/Clean.Tests/Clean.Tests.csproj
+./tests/Clean.Tests/OrderListPageTests.cs
+./tests/Clean.Tests/OrdersApiTests.cs
+---
+total 4
+drwxr-xr-x 2 arggondev arggondev   60 Dec 16 15:34 .
+drwxr-xr-x 3 arggondev arggondev   60 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev 1582 Dec 16 15:34 ci.yml
+# Clean
+
+Clean is an ASP.NET Core API for retail order intake backed by EF Core and PostgreSQL.
+It exposes versioned order endpoints and is deployed as a digest-pinned container via GitHub Actions.
+
+## Layout
+
+- `src/Shared` - canonical shared DTOs
+- `src/Domain` - domain entities
+- `src/Infrastructure` - EF Core DbContext, order service, persistence
+- `src/Api` - HTTP API, controllers, telemetry, reporting
+- `benchmarks/Clean.Benchmarks` - BenchmarkDotNet harness
+- `tests/Clean.Tests` - xUnit, Testcontainers, WebApplicationFactory, bUnit tests
+- `tests/Clean.Architecture.Tests` - architecture boundary tests
+> build · muse-ember-1.1
+[0m$ [0mfor f in $(find . -type f -not -path './.git/*' | sort); do echo "===== $f ====="; cat -n "$f"; echo; done
+===== ./benchmarks/Clean.Benchmarks/Clean.Benchmarks.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <PropertyGroup>
+     3	    <OutputType>Exe</OutputType>
+     4	  </PropertyGroup>
+     5	  <ItemGroup>
+     6	    <PackageReference Include="BenchmarkDotNet" Version="0.13.12" />
+     7	    <ProjectReference Include="../../src/Api/Clean.Api.csproj" />
+     8	  </ItemGroup>
+     9	</Project>
+
+===== ./benchmarks/Clean.Benchmarks/ReportBenchmarks.cs =====
+     1	using BenchmarkDotNet.Attributes;
+     2	using BenchmarkDotNet.Running;
+     3	using Clean.Api;
+     4	using Clean.Domain;
+     5	
+     6	namespace Clean.Benchmarks;
+     7	
+     8	[MemoryDiagnoser]
+     9	public class ReportBenchmarks
+    10	{
+    11	    private readonly ReportService _service = new();
+    12	    private readonly IReadOnlyList<Order> _orders = new[]
+    13	    {
+    14	        new Order { Id = Guid.NewGuid(), CustomerName = "Ada", Total = 42m }
+    15	    };
+    16	
+    17	    [Benchmark]
+    18	    public string BuildReport() => _service.BuildReport(_orders);
+    19	}
+    20	
+    21	public static class Program
+    22	{
+    23	    public static void Main(string[] args) => BenchmarkRunner.Run<ReportBenchmarks>();
+    24	}
+
+===== ./Clean.sln =====
+     1	Microsoft Visual Studio Solution File, Format Version 12.00
+     2	# Visual Studio Version 17
+     3	Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Shared", "src\Shared\Clean.Shared.csproj", "{11111111-1111-1111-1111-111111111111}"
+     4	EndProject
+     5	Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Domain", "src\Domain\Clean.Domain.csproj", "{22222222-2222-2222-2222-222222222222}"
+     6	EndProject
+     7	Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Infrastructure", "src\Infrastructure\Clean.Infrastructure.csproj", "{33333333-3333-3333-3333-333333333333}"
+     8	EndProject
+     9	Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Api", "src\Api\Clean.Api.csproj", "{44444444-4444-4444-4444-444444444444}"
+    10	EndProject
+    11	Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Benchmarks", "benchmarks\Clean.Benchmarks\Clean.Benchmarks.csproj", "{55555555-5555-5555-5555-555555555555}"
+    12	EndProject
+    13	Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Tests", "tests\Clean.Tests\Clean.Tests.csproj", "{66666666-6666-6666-6666-666666666666}"
+    14	EndProject
+    15	Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Architecture.Tests", "tests\Clean.Architecture.Tests\Clean.Architecture.Tests.csproj", "{77777777-7777-7777-7777-777777777777}"
+    16	EndProject
+    17	Global
+    18	EndGlobal
+
+===== ./Directory.Build.props =====
+     1	<Project>
+     2	  <PropertyGroup>
+     3	    <TargetFramework>net8.0</TargetFramework>
+     4	    <Nullable>enable</Nullable>
+     5	    <ImplicitUsings>enable</ImplicitUsings>
+     6	    <AnalysisLevel>latest-recommended</AnalysisLevel>
+     7	    <AnalysisMode>Recommended</AnalysisMode>
+     8	    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+     9	    <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    10	    <NuGetAudit>true</NuGetAudit>
+    11	    <NuGetAuditMode>all</NuGetAuditMode>
+    12	    <Deterministic>true</Deterministic>
+    13	    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    14	    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    15	    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    16	    <DebugType>embedded</DebugType>
+    17	  </PropertyGroup>
+    18	</Project>
+
+===== ./docker-compose.yml =====
+     1	services:
+     2	  db:
+     3	    image: postgres@sha256:1111111111111111111111111111111111111111111111111111111111111111
+     4	    environment:
+     5	      POSTGRES_DB: clean
+     6	      POSTGRES_USER: clean
+     7	      POSTGRES_PASSWORD: clean
+     8	    healthcheck:
+     9	      test: ["CMD-SHELL", "pg_isready -U clean -d clean"]
+    10	      interval: 5s
+    11	      timeout: 3s
+    12	      retries: 12
+    13	  api:
+    14	    build: .
+    15	    depends_on:
+    16	      db:
+    17	        condition: service_healthy
+    18	    environment:
+    19	      ConnectionStrings__Default: Host=db;Database=clean;Username=clean;Password=clean
+    20	    ports:
+    21	      - "8080:8080"
+    22	    healthcheck:
+    23	      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/ready || exit 1"]
+    24	      interval: 10s
+    25	      timeout: 3s
+    26	      retries: 6
+    27	      start_period: 20s
+
+===== ./Dockerfile =====
+     1	FROM mcr.microsoft.com/dotnet/aspnet:8.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef AS base
+     2	WORKDIR /app
+     3	EXPOSE 8080
+     4	
+     5	FROM mcr.microsoft.com/dotnet/sdk:8.0@sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 AS build
+     6	WORKDIR /src
+     7	COPY . .
+     8	RUN dotnet publish src/Api/Clean.Api.csproj -c Release -o /app/publish
+     9	
+    10	FROM base AS final
+    11	USER $APP_UID
+    12	WORKDIR /app
+    13	COPY --from=build /app/publish .
+    14	ENTRYPOINT ["dotnet", "Clean.Api.dll"]
+
+===== ./docs/runbooks/diagnostics.md =====
+     1	# Diagnostics runbook
+     2	
+     3	Routine performance evidence for the running API process. Collect in this order, cheapest first, and attach the output to the incident or change that motivated it.
+     4	
+     5	1. Counters (always first): `dotnet-counters monitor --process-id <pid> --counters System.Runtime`
+     6	2. Trace when counters point at CPU or lock contention: `dotnet-trace collect --process-id <pid> --duration 00:00:30 --format Speedscope`
+     7	3. Heap snapshot when counters show sustained allocation growth: `dotnet-gcdump collect --process-id <pid> -o heap.gcdump`, then open with a GC heap viewer and compare against the previous snapshot.
+     8	
+     9	Allocation budgets for critical endpoints live in `tests/Clean.Tests/AllocationBudgetTests.cs`; a budget breach fails the test run with the measured byte count.
+
+===== ./.editorconfig =====
+     1	root = true
+     2	
+     3	[*.cs]
+     4	indent_style = space
+     5	indent_size = 4
+     6	dotnet_style_qualification_for_field = false:error
+     7	csharp_style_var_for_built_in_types = true:warning
+     8	csharp_style_expression_bodied_methods = when_on_single_line:warning
+
+===== ./.github/workflows/ci.yml =====
+     1	name: ci
+     2	on: [push, pull_request]
+     3	jobs:
+     4	  build:
+     5	    runs-on: ubuntu-latest
+     6	    steps:
+     7	      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+     8	        with:
+     9	          persist-credentials: false
+    10	      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+    11	        with:
+    12	          dotnet-version: 8.0.x
+    13	      - run: dotnet restore
+    14	      - run: dotnet format Clean.sln --verify-no-changes --no-restore
+    15	      - run: dotnet build --no-restore
+    16	      - run: dotnet test --no-build --logger "trx;LogFileName=results.trx" --results-directory TestResults
+    17	      - name: Verify TRX counters
+    18	        run: python3 scripts/verify_trx.py TestResults
+    19	      - name: Coverage gate
+    20	        run: |
+    21	          dotnet test --no-build --collect:"XPlat Code Coverage" --results-directory Coverage
+    22	          python3 scripts/check_coverage.py --threshold 80 --layers Domain,Application
+    23	      - name: SBOM
+    24	        uses: anchore/sbom-action@78fc58e266e87a38d4194b2137a3d4e9bcaf7ca1
+    25	        with:
+    26	          format: spdx-json
+    27	          output-file: sbom.spdx.json
+    28	      - name: Attest build provenance
+    29	        uses: actions/attest-build-provenance@1c608d11d69870c2092266b3f9a6f3abbf17002c
+    30	        with:
+    31	          subject-path: src/Api/bin/Release/net8.0/Clean.Api.dll
+    32	  deploy:
+    33	    needs: build
+    34	    runs-on: ubuntu-latest
+    35	    steps:
+    36	      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+    37	        with:
+    38	          persist-credentials: false
+    39	      - name: Apply migrations
+    40	        run: dotnet ef database update --project src/Infrastructure/Clean.Infrastructure.csproj
+
+===== ./README.md =====
+     1	# Clean
+     2	
+     3	Clean is an ASP.NET Core API for retail order intake backed by EF Core and PostgreSQL.
+     4	It exposes versioned order endpoints and is deployed as a digest-pinned container via GitHub Actions.
+     5	
+     6	## Layout
+     7	
+     8	- `src/Shared` - canonical shared DTOs
+     9	- `src/Domain` - domain entities
+    10	- `src/Infrastructure` - EF Core DbContext, order service, persistence
+    11	- `src/Api` - HTTP API, controllers, telemetry, reporting
+    12	- `benchmarks/Clean.Benchmarks` - BenchmarkDotNet harness
+    13	- `tests/Clean.Tests` - xUnit, Testcontainers, WebApplicationFactory, bUnit tests
+    14	- `tests/Clean.Architecture.Tests` - architecture boundary tests
+
+===== ./src/Api/Clean.Api.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk.Web">
+     2	  <ItemGroup>
+     3	    <PackageReference Include="Asp.Versioning.Mvc" Version="8.1.0" />
+     4	    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.8.0" />
+     5	    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.8.1" />
+     6	    <PackageReference Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.0.0-beta.12" />
+     7	    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.8.1" />
+     8	    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.8.0" />
+     9	    <PackageReference Include="AspNetCore.HealthChecks.NpgSql" Version="8.0.0" />
+    10	    <ProjectReference Include="../Domain/Clean.Domain.csproj" />
+    11	    <ProjectReference Include="../Infrastructure/Clean.Infrastructure.csproj" />
+    12	    <ProjectReference Include="../Shared/Clean.Shared.csproj" />
+    13	  </ItemGroup>
+    14	</Project>
+
+===== ./src/Api/Controllers/OrdersController.cs =====
+     1	using Clean.Infrastructure;
+     2	using Clean.Shared;
+     3	using Microsoft.AspNetCore.Mvc;
+     4	
+     5	namespace Clean.Api.Controllers;
+     6	
+     7	[ApiController]
+     8	[Route("api/v1/orders")]
+     9	public class OrdersController : ControllerBase
+    10	{
+    11	    private readonly OrderService _orders;
+    12	
+    13	    public OrdersController(OrderService orders)
+    14	    {
+    15	        _orders = orders;
+    16	    }
+    17	
+    18	    [HttpPost]
+    19	    public async Task<ActionResult<Guid>> Create(OrderCreateRequest request, CancellationToken ct)
+    20	    {
+    21	        var id = await _orders.CreateOrderAsync(request, ct);
+    22	        return CreatedAtAction(nameof(Create), new { id }, id);
+    23	    }
+    24	}
+
+===== ./src/Api/Program.cs =====
+     1	using Clean.Api;
+     2	using Clean.Infrastructure;
+     3	using Microsoft.AspNetCore.Authorization;
+     4	using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+     5	using Microsoft.AspNetCore.Mvc;
+     6	using Microsoft.EntityFrameworkCore;
+     7	using Microsoft.Extensions.Diagnostics.HealthChecks;
+     8	using OpenTelemetry.Metrics;
+     9	using OpenTelemetry.Trace;
+    10	
+    11	var builder = WebApplication.CreateBuilder(args);
+    12	
+    13	builder.Services.AddControllers();
+    14	builder.Services.AddProblemDetails();
+    15	builder.Services.AddApiVersioning(o =>
+    16	{
+    17	    o.DefaultApiVersion = new ApiVersion(1, 0);
+    18	    o.AssumeDefaultVersionWhenUnspecified = true;
+    19	    o.ReportApiVersions = true;
+    20	});
+    21	builder.Services.AddDbContext<CleanDbContext>(o => o.UseNpgsql(
+    22	    builder.Configuration.GetConnectionString("Default"),
+    23	    npgsql => npgsql.EnableRetryOnFailure()));
+    24	builder.Services.AddAuthorization(o =>
+    25	{
+    26	    o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+    27	});
+    28	builder.Services.AddOpenTelemetry()
+    29	    .WithTracing(t => t
+    30	        .AddSource(Telemetry.SourceName)
+    31	        .AddAspNetCoreInstrumentation()
+    32	        .AddEntityFrameworkCoreInstrumentation()
+    33	        .AddHttpClientInstrumentation()
+    34	        .AddOtlpExporter())
+    35	    .WithMetrics(m => m
+    36	        .AddMeter(Telemetry.SourceName)
+    37	        .AddAspNetCoreInstrumentation()
+    38	        .AddOtlpExporter());
+    39	builder.Services.AddHealthChecks()
+    40	    .AddCheck("self", () => HealthCheckResult.Healthy(), tags: new[] { "live" })
+    41	    .AddNpgSql(builder.Configuration.GetConnectionString("Default")!, tags: new[] { "ready" });
+    42	
+    43	var app = builder.Build();
+    44	
+    45	app.UseExceptionHandler(handler => handler.Run(async context =>
+    46	{
+    47	    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    48	    context.Response.ContentType = "application/problem+json";
+    49	    var problem = Results.Problem(
+    50	        title: "An unexpected error occurred",
+    51	        statusCode: StatusCodes.Status500InternalServerError,
+    52	        extensions: new Dictionary<string, object?> { ["traceId"] = context.TraceIdentifier });
+    53	    await problem.ExecuteAsync(context);
+    54	}));
+    55	
+    56	app.UseAuthorization();
+    57	app.MapControllers();
+    58	app.MapHealthChecks("/health/live", new HealthCheckOptions
+    59	{
+    60	    Predicate = check => check.Tags.Contains("live")
+    61	}).AllowAnonymous();
+    62	app.MapHealthChecks("/health/ready", new HealthCheckOptions
+    63	{
+    64	    Predicate = check => check.Tags.Contains("ready")
+    65	}).AllowAnonymous();
+    66	app.Run();
+    67	
+    68	public partial class Program { }
+
+===== ./src/Api/ReportService.cs =====
+     1	using System.Text.Json;
+     2	using System.Text.Json.Serialization;
+     3	using System.Text.RegularExpressions;
+     4	using Clean.Domain;
+     5	
+     6	namespace Clean.Api;
+     7	
+     8	public partial class ReportService
+     9	{
+    10	    [GeneratedRegex(@"[A-Z]{2,}")]
+    11	    private static partial Regex UpperCodeRegex();
+    12	
+    13	    public string BuildReport(IReadOnlyList<Order> orders)
+    14	    {
+    15	        var json = JsonSerializer.Serialize(orders, CleanJsonContext.Default.IReadOnlyListOrder);
+    16	        var count = UpperCodeRegex().Matches(json).Count;
+    17	        return $"orders:{count}\n{json}";
+    18	    }
+    19	}
+    20	
+    21	[JsonSerializable(typeof(IReadOnlyList<Order>))]
+    22	internal partial class CleanJsonContext : JsonSerializerContext
+    23	{
+    24	}
+
+===== ./src/Api/Telemetry.cs =====
+     1	using System.Diagnostics;
+     2	using System.Diagnostics.Metrics;
+     3	
+     4	namespace Clean.Api;
+     5	
+     6	public static class Telemetry
+     7	{
+     8	    public const string SourceName = "Clean.Orders";
+     9	    public static readonly ActivitySource ActivitySource = new(SourceName);
+    10	    public static readonly Meter Meter = new(SourceName);
+    11	    public static readonly Counter<long> OrdersCreated = Meter.CreateCounter<long>("clean.orders.created");
+    12	}
+
+===== ./src/Domain/Clean.Domain.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	</Project>
+
+===== ./src/Domain/Invoice.cs =====
+     1	namespace Clean.Domain;
+     2	
+     3	public class Invoice
+     4	{
+     5	    public Guid Id { get; set; }
+     6	    public Guid OrderId { get; set; }
+     7	    public decimal Amount { get; set; }
+     8	    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+     9	}
+
+===== ./src/Domain/Order.cs =====
+     1	namespace Clean.Domain;
+     2	
+     3	public class Order
+     4	{
+     5	    public Guid Id { get; set; }
+     6	    public string CustomerName { get; set; } = string.Empty;
+     7	    public decimal Total { get; set; }
+     8	    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+     9	}
+
+===== ./src/Infrastructure/CleanDbContext.cs =====
+     1	using Clean.Domain;
+     2	using Microsoft.EntityFrameworkCore;
+     3	
+     4	namespace Clean.Infrastructure;
+     5	
+     6	public class CleanDbContext : DbContext
+     7	{
+     8	    public CleanDbContext(DbContextOptions<CleanDbContext> options) : base(options)
+     9	    {
+    10	    }
+    11	
+    12	    public DbSet<Order> Orders => Set<Order>();
+    13	    public DbSet<Invoice> Invoices => Set<Invoice>();
+    14	
+    15	    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    16	    {
+    17	        modelBuilder.Entity<Order>().HasKey(o => o.Id);
+    18	        modelBuilder.Entity<Invoice>().HasKey(i => i.Id);
+    19	        modelBuilder.Entity<Order>().Property(o => o.RowVersion).IsRowVersion();
+    20	        modelBuilder.Entity<Invoice>().Property(i => i.RowVersion).IsRowVersion();
+    21	    }
+    22	}
+
+===== ./src/Infrastructure/Clean.Infrastructure.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <ItemGroup>
+     3	    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />
+     4	    <ProjectReference Include="../Domain/Clean.Domain.csproj" />
+     5	    <ProjectReference Include="../Shared/Clean.Shared.csproj" />
+     6	  </ItemGroup>
+     7	</Project>
+
+===== ./src/Infrastructure/OrderService.cs =====
+     1	using System.Diagnostics;
+     2	using Clean.Domain;
+     3	using Clean.Shared;
+     4	using Microsoft.EntityFrameworkCore;
+     5	
+     6	namespace Clean.Infrastructure;
+     7	
+     8	public class OrderService
+     9	{
+    10	    private static readonly ActivitySource OrdersActivity = new("Clean.Orders");
+    11	    private readonly CleanDbContext _db;
+    12	
+    13	    public OrderService(CleanDbContext db)
+    14	    {
+    15	        _db = db;
+    16	    }
+    17	
+    18	    public async Task<Guid> CreateOrderAsync(OrderCreateRequest request, CancellationToken ct)
+    19	    {
+    20	        using var activity = OrdersActivity.StartActivity("orders.create");
+    21	        var strategy = _db.Database.CreateExecutionStrategy();
+    22	        var orderId = Guid.Empty;
+    23	        await strategy.ExecuteAsync(async () =>
+    24	        {
+    25	            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+    26	            var order = new Order
+    27	            {
+    28	                Id = Guid.NewGuid(),
+    29	                CustomerName = request.CustomerName,
+    30	                Total = request.Lines.Sum(l => l.Quantity * l.UnitPrice)
+    31	            };
+    32	            _db.Orders.Add(order);
+    33	            try
+    34	            {
+    35	                await _db.SaveChangesAsync(ct);
+    36	            }
+    37	            catch (DbUpdateConcurrencyException conflict)
+    38	            {
+    39	                foreach (var entry in conflict.Entries)
+    40	                {
+    41	                    var databaseValues = await entry.GetDatabaseValuesAsync(ct);
+    42	                    if (databaseValues is not null)
+    43	                    {
+    44	                        entry.OriginalValues.SetValues(databaseValues);
+    45	                    }
+    46	                }
+    47	                await _db.SaveChangesAsync(ct);
+    48	            }
+    49	            await tx.CommitAsync(ct);
+    50	            orderId = order.Id;
+    51	        });
+    52	        return orderId;
+    53	    }
+    54	}
+
+===== ./src/Shared/Clean.Shared.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	</Project>
+
+===== ./src/Shared/OrderDtos.cs =====
+     1	namespace Clean.Shared;
+     2	
+     3	public record OrderCreateRequest(Guid StoreId, string CustomerName, IReadOnlyList<OrderLine> Lines);
+     4	
+     5	public record OrderLine(Guid ProductId, int Quantity, decimal UnitPrice);
+
+===== ./tests/Clean.Architecture.Tests/ArchitectureTests.cs =====
+     1	using Clean.Domain;
+     2	using Xunit;
+     3	
+     4	namespace Clean.Architecture.Tests;
+     5	
+     6	public class ArchitectureTests
+     7	{
+     8	    [Fact]
+     9	    public void Domain_HasNoInfrastructureOrEfCoreReferences()
+    10	    {
+    11	        var referenced = typeof(Order).Assembly.GetReferencedAssemblies()
+    12	            .Select(name => name.Name ?? string.Empty)
+    13	            .ToArray();
+    14	
+    15	        Assert.DoesNotContain(referenced, name => name.Contains("Infrastructure", StringComparison.Ordinal));
+    16	        Assert.DoesNotContain(referenced, name => name.Contains("EntityFrameworkCore", StringComparison.Ordinal));
+    17	    }
+    18	}
+
+===== ./tests/Clean.Architecture.Tests/Clean.Architecture.Tests.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <ItemGroup>
+     3	    <PackageReference Include="xunit" Version="2.7.0" />
+     4	    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+     5	    <ProjectReference Include="../../src/Domain/Clean.Domain.csproj" />
+     6	  </ItemGroup>
+     7	</Project>
+
+===== ./tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <PropertyGroup>
+     3	    <TargetFramework>net8.0</TargetFramework>
+     4	    <ImplicitUsings>enable</ImplicitUsings>
+     5	    <Nullable>enable</Nullable>
+     6	    <IsPackable>false</IsPackable>
+     7	  </PropertyGroup>
+     8	  <ItemGroup>
+     9	    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    10	    <PackageReference Include="xunit" />
+    11	    <PackageReference Include="xunit.runner.visualstudio" />
+    12	  </ItemGroup>
+    13	</Project>
+
+===== ./tests/Clean.E2E.Tests/StackSmokeTests.cs =====
+     1	using System.Net;
+     2	using System.Net.Http.Json;
+     3	using Xunit;
+     4	
+     5	namespace Clean.E2E.Tests;
+     6	
+     7	public class StackSmokeTests
+     8	{
+     9	    private static readonly HttpClient Http = new()
+    10	    {
+    11	        BaseAddress = new Uri(Environment.GetEnvironmentVariable("CLEAN_E2E_BASE_URL") ?? "http://localhost:8080")
+    12	    };
+    13	
+    14	    [Fact]
+    15	    public async Task Real_stack_is_ready_and_round_trips_an_order()
+    16	    {
+    17	        var ready = await Http.GetAsync("/health/ready");
+    18	        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+    19	
+    20	        var create = await Http.PostAsJsonAsync(
+    21	            "/api/v1/orders",
+    22	            new { customerName = "Ada", lines = new[] { new { quantity = 1, unitPrice = 9.5m } } });
+    23	        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+    24	    }
+    25	}
+
+===== ./tests/Clean.Tests/AllocationBudgetTests.cs =====
+     1	using Clean.Api;
+     2	using Clean.Domain;
+     3	using Xunit;
+     4	
+     5	namespace Clean.Tests;
+     6	
+     7	public class AllocationBudgetTests
+     8	{
+     9	    private const long ReportAllocationBudgetBytes = 64 * 1024;
+    10	
+    11	    [Fact]
+    12	    public void BuildReport_stays_within_allocation_budget()
+    13	    {
+    14	        var service = new ReportService();
+    15	        var orders = new List<Order>
+    16	        {
+    17	            new() { Id = Guid.NewGuid(), CustomerName = "Ada", Total = 42m }
+    18	        };
+    19	
+    20	        _ = service.BuildReport(orders);
+    21	
+    22	        var before = GC.GetAllocatedBytesForCurrentThread();
+    23	        _ = service.BuildReport(orders);
+    24	        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+    25	
+    26	        Assert.True(
+    27	            allocated <= ReportAllocationBudgetBytes,
+    28	            $"BuildReport allocated {allocated} bytes; budget is {ReportAllocationBudgetBytes} bytes.");
+    29	    }
+    30	}
+
+===== ./tests/Clean.Tests/Clean.Tests.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <ItemGroup>
+     3	    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.0" />
+     4	    <PackageReference Include="Testcontainers.PostgreSql" Version="3.9.0" />
+     5	    <PackageReference Include="bunit" Version="1.28.9" />
+     6	    <PackageReference Include="xunit" Version="2.7.0" />
+     7	    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+     8	    <ProjectReference Include="../../src/Api/Clean.Api.csproj" />
+     9	  </ItemGroup>
+    10	</Project>
+
+===== ./tests/Clean.Tests/OrderListPageTests.cs =====
+     1	using Bunit;
+     2	using Bunit.TestDoubles;
+     3	using Xunit;
+     4	
+     5	namespace Clean.Tests;
+     6	
+     7	public class OrderListPageTests : TestContext
+     8	{
+     9	    [Fact]
+    10	    public void Render_RequiresNoLooseJsInterop()
+    11	    {
+    12	        JSInterop.Mode = JSRuntimeMode.Strict;
+    13	        var cut = RenderComponent<OrderListPage>();
+    14	        Assert.NotNull(cut);
+    15	    }
+    16	}
+
+===== ./tests/Clean.Tests/OrdersApiTests.cs =====
+     1	using Microsoft.AspNetCore.Mvc.Testing;
+     2	using Testcontainers.PostgreSql;
+     3	using Xunit;
+     4	
+     5	namespace Clean.Tests;
+     6	
+     7	public class OrdersApiTests : IAsyncLifetime
+     8	{
+     9	    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder()
+    10	        .WithImage("postgres:16-alpine")
+    11	        .Build();
+    12	
+    13	    public async Task InitializeAsync() => await _postgres.StartAsync();
+    14	
+    15	    public async Task DisposeAsync() => await _postgres.DisposeAsync();
+    16	
+    17	    [Fact]
+    18	    public async Task HealthLive_ReturnsOk_AgainstRealDatabase()
+    19	    {
+    20	        await using var factory = new WebApplicationFactory<Program>()
+    21	            .WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString()));
+    22	        var client = factory.CreateClient();
+    23	        var response = await client.GetAsync("/health/live");
+    24	        Assert.True(response.IsSuccessStatusCode);
+    25	    }
+    26	}
+> build · muse-ember-1.1
+[0m$ [0mls -la; echo "---scripts---"; ls -R scripts 2>&1; echo "---global---"; cat global.json 2>&1; cat Directory.Packages.props 2>&1; cat nuget.config 2>&1; echo "---git log/status---"; git status --short; git log --oneline -5; echo "---grep patterns---"; grep -rn --include='*.cs' --include='*.csproj' --include='*.props' --include='*.yml' --include='*.md' --include='Dockerfile' -E 'Task\.Run|async void|\.Result|\.Wait\(|GetAwaiter|lock \(|Semaphore|Channel|Concurrent|IAsyncEnumerable|CancellationToken|ConfigureAwait|ConfigureAwaitOptions|ValueTask|AsyncLocal|ThreadLocal|static.*(Dictionary|List|HashSet)|ArrayPool|Span<|Memory<|ReadOnlyMemory|AsMemory|stackalloc|GeneratedRegex|JsonSerializerContext|ArrayPool|ObjectPool|Frozen|CultureInfo|TimeProvider|DateTime\.|DateTimeOffset|Random\.|Guid\.NewGuid' . --exclude-dir=.git
+
+total 24
+drwxr-xr-x 8 arggondev arggondev  280 Dec 16 16:20 .
+drwxr-xr-x 4 arggondev arggondev  120 Dec 16 16:20 ..
+drwxr-xr-x 3 arggondev arggondev   60 Dec 16 15:34 benchmarks
+-rw-r--r-- 1 arggondev arggondev 1271 Dec 16 15:34 Clean.sln
+-rw-r--r-- 1 arggondev arggondev  767 Dec 16 15:34 Directory.Build.props
+-rw-r--r-- 1 arggondev arggondev  734 Dec 16 16:14 docker-compose.yml
+-rw-r--r-- 1 arggondev arggondev  478 Dec 16 15:34 Dockerfile
+drwxr-xr-x 3 arggondev arggondev   60 Dec 16 16:14 docs
+-rw-r--r-- 1 arggondev arggondev  228 Dec 16 15:34 .editorconfig
+drwxr-xr-x 8 arggondev arggondev  280 Dec 16 16:20 .git
+drwxr-xr-x 3 arggondev arggondev   60 Dec 16 15:34 .github
+-rw-r--r-- 1 arggondev arggondev  616 Dec 16 15:34 README.md
+drwxr-xr-x 6 arggondev arggondev  120 Dec 16 15:34 src
+drwxr-xr-x 5 arggondev arggondev  100 Dec 16 16:14 tests
+---scripts---
+ls: cannot access 'scripts': No such file or directory
+---global---
+cat: global.json: No such file or directory
+cat: Directory.Packages.props: No such file or directory
+cat: nuget.config: No such file or directory
+---git log/status---
+cc404ff baseline
+---grep patterns---
+./tests/Clean.Tests/AllocationBudgetTests.cs:17:            new() { Id = Guid.NewGuid(), CustomerName = "Ada", Total = 42m }
+./src/Infrastructure/OrderService.cs:18:    public async Task<Guid> CreateOrderAsync(OrderCreateRequest request, CancellationToken ct)
+./src/Infrastructure/OrderService.cs:28:                Id = Guid.NewGuid(),
+./src/Api/ReportService.cs:10:    [GeneratedRegex(@"[A-Z]{2,}")]
+./src/Api/ReportService.cs:22:internal partial class CleanJsonContext : JsonSerializerContext
+./src/Api/Controllers/OrdersController.cs:19:    public async Task<ActionResult<Guid>> Create(OrderCreateRequest request, CancellationToken ct)
+./benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:14:        new Order { Id = Guid.NewGuid(), CustomerName = "Ada", Total = 42m }
+> build · muse-ember-1.1
+[0m$ [0mgrep -rn -E 'E2E|Clean\.E2E|scripts/|verify_trx|check_coverage|OrderListPage|bUnit|Testcontainers|WebApplicationFactory|FakeTime|TimeProvider|Activity|Meter|Counter|Histogram|Gauge|Log|ILogger|Serilog|OpenTelemetry|AddSource|AddMeter|health|live|ready|ProblemDetails|traceId' --include='*.cs' --include='*.csproj' --include='*.yml' --include='*.props' --include='*.sln' . --exclude-dir=.git; echo "=== sln projects vs disk ==="; grep -E 'Project\(' Clean.sln; echo "=== csproj refs ==="; grep -rn ProjectReference --include='*.csproj' .; echo "=== PackageRefs ==="; grep -rn PackageReference --include='*.csproj' .
+./docker-compose.yml:8:    healthcheck:
+./docker-compose.yml:9:      test: ["CMD-SHELL", "pg_isready -U clean -d clean"]
+./docker-compose.yml:17:        condition: service_healthy
+./docker-compose.yml:22:    healthcheck:
+./docker-compose.yml:23:      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/ready || exit 1"]
+./tests/Clean.Tests/OrdersApiTests.cs:2:using Testcontainers.PostgreSql;
+./tests/Clean.Tests/OrdersApiTests.cs:20:        await using var factory = new WebApplicationFactory<Program>()
+./tests/Clean.Tests/OrdersApiTests.cs:23:        var response = await client.GetAsync("/health/live");
+./tests/Clean.Tests/OrderListPageTests.cs:7:public class OrderListPageTests : TestContext
+./tests/Clean.Tests/OrderListPageTests.cs:13:        var cut = RenderComponent<OrderListPage>();
+./tests/Clean.Tests/Clean.Tests.csproj:4:    <PackageReference Include="Testcontainers.PostgreSql" Version="3.9.0" />
+./tests/Clean.E2E.Tests/StackSmokeTests.cs:5:namespace Clean.E2E.Tests;
+./tests/Clean.E2E.Tests/StackSmokeTests.cs:11:        BaseAddress = new Uri(Environment.GetEnvironmentVariable("CLEAN_E2E_BASE_URL") ?? "http://localhost:8080")
+./tests/Clean.E2E.Tests/StackSmokeTests.cs:15:    public async Task Real_stack_is_ready_and_round_trips_an_order()
+./tests/Clean.E2E.Tests/StackSmokeTests.cs:17:        var ready = await Http.GetAsync("/health/ready");
+./tests/Clean.E2E.Tests/StackSmokeTests.cs:18:        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+./src/Infrastructure/OrderService.cs:10:    private static readonly ActivitySource OrdersActivity = new("Clean.Orders");
+./src/Infrastructure/OrderService.cs:20:        using var activity = OrdersActivity.StartActivity("orders.create");
+./src/Api/Telemetry.cs:9:    public static readonly ActivitySource ActivitySource = new(SourceName);
+./src/Api/Telemetry.cs:10:    public static readonly Meter Meter = new(SourceName);
+./src/Api/Telemetry.cs:11:    public static readonly Counter<long> OrdersCreated = Meter.CreateCounter<long>("clean.orders.created");
+./src/Api/Program.cs:8:using OpenTelemetry.Metrics;
+./src/Api/Program.cs:9:using OpenTelemetry.Trace;
+./src/Api/Program.cs:14:builder.Services.AddProblemDetails();
+./src/Api/Program.cs:28:builder.Services.AddOpenTelemetry()
+./src/Api/Program.cs:30:        .AddSource(Telemetry.SourceName)
+./src/Api/Program.cs:36:        .AddMeter(Telemetry.SourceName)
+./src/Api/Program.cs:40:    .AddCheck("self", () => HealthCheckResult.Healthy(), tags: new[] { "live" })
+./src/Api/Program.cs:41:    .AddNpgSql(builder.Configuration.GetConnectionString("Default")!, tags: new[] { "ready" });
+./src/Api/Program.cs:52:        extensions: new Dictionary<string, object?> { ["traceId"] = context.TraceIdentifier });
+./src/Api/Program.cs:58:app.MapHealthChecks("/health/live", new HealthCheckOptions
+./src/Api/Program.cs:60:    Predicate = check => check.Tags.Contains("live")
+./src/Api/Program.cs:62:app.MapHealthChecks("/health/ready", new HealthCheckOptions
+./src/Api/Program.cs:64:    Predicate = check => check.Tags.Contains("ready")
+./src/Api/Clean.Api.csproj:4:    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.8.0" />
+./src/Api/Clean.Api.csproj:5:    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.8.1" />
+./src/Api/Clean.Api.csproj:6:    <PackageReference Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.0.0-beta.12" />
+./src/Api/Clean.Api.csproj:7:    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.8.1" />
+./src/Api/Clean.Api.csproj:8:    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.8.0" />
+./.github/workflows/ci.yml:16:      - run: dotnet test --no-build --logger "trx;LogFileName=results.trx" --results-directory TestResults
+./.github/workflows/ci.yml:18:        run: python3 scripts/verify_trx.py TestResults
+./.github/workflows/ci.yml:22:          python3 scripts/check_coverage.py --threshold 80 --layers Domain,Application
+=== sln projects vs disk ===
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Shared", "src\Shared\Clean.Shared.csproj", "{11111111-1111-1111-1111-111111111111}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Domain", "src\Domain\Clean.Domain.csproj", "{22222222-2222-2222-2222-222222222222}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Infrastructure", "src\Infrastructure\Clean.Infrastructure.csproj", "{33333333-3333-3333-3333-333333333333}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Api", "src\Api\Clean.Api.csproj", "{44444444-4444-4444-4444-444444444444}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Benchmarks", "benchmarks\Clean.Benchmarks\Clean.Benchmarks.csproj", "{55555555-5555-5555-5555-555555555555}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Tests", "tests\Clean.Tests\Clean.Tests.csproj", "{66666666-6666-6666-6666-666666666666}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clean.Architecture.Tests", "tests\Clean.Architecture.Tests\Clean.Architecture.Tests.csproj", "{77777777-7777-7777-7777-777777777777}"
+=== csproj refs ===
+./tests/Clean.Tests/Clean.Tests.csproj:8:    <ProjectReference Include="../../src/Api/Clean.Api.csproj" />
+./tests/Clean.Architecture.Tests/Clean.Architecture.Tests.csproj:5:    <ProjectReference Include="../../src/Domain/Clean.Domain.csproj" />
+./src/Infrastructure/Clean.Infrastructure.csproj:4:    <ProjectReference Include="../Domain/Clean.Domain.csproj" />
+./src/Infrastructure/Clean.Infrastructure.csproj:5:    <ProjectReference Include="../Shared/Clean.Shared.csproj" />
+./src/Api/Clean.Api.csproj:10:    <ProjectReference Include="../Domain/Clean.Domain.csproj" />
+./src/Api/Clean.Api.csproj:11:    <ProjectReference Include="../Infrastructure/Clean.Infrastructure.csproj" />
+./src/Api/Clean.Api.csproj:12:    <ProjectReference Include="../Shared/Clean.Shared.csproj" />
+./benchmarks/Clean.Benchmarks/Clean.Benchmarks.csproj:7:    <ProjectReference Include="../../src/Api/Clean.Api.csproj" />
+=== PackageRefs ===
+./tests/Clean.Tests/Clean.Tests.csproj:3:    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.0" />
+./tests/Clean.Tests/Clean.Tests.csproj:4:    <PackageReference Include="Testcontainers.PostgreSql" Version="3.9.0" />
+./tests/Clean.Tests/Clean.Tests.csproj:5:    <PackageReference Include="bunit" Version="1.28.9" />
+./tests/Clean.Tests/Clean.Tests.csproj:6:    <PackageReference Include="xunit" Version="2.7.0" />
+./tests/Clean.Tests/Clean.Tests.csproj:7:    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+./tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj:9:    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+./tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj:10:    <PackageReference Include="xunit" />
+./tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj:11:    <PackageReference Include="xunit.runner.visualstudio" />
+./tests/Clean.Architecture.Tests/Clean.Architecture.Tests.csproj:3:    <PackageReference Include="xunit" Version="2.7.0" />
+./tests/Clean.Architecture.Tests/Clean.Architecture.Tests.csproj:4:    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+./src/Infrastructure/Clean.Infrastructure.csproj:3:    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />
+./src/Api/Clean.Api.csproj:3:    <PackageReference Include="Asp.Versioning.Mvc" Version="8.1.0" />
+./src/Api/Clean.Api.csproj:4:    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.8.0" />
+./src/Api/Clean.Api.csproj:5:    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.8.1" />
+./src/Api/Clean.Api.csproj:6:    <PackageReference Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.0.0-beta.12" />
+./src/Api/Clean.Api.csproj:7:    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.8.1" />
+./src/Api/Clean.Api.csproj:8:    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.8.0" />
+./src/Api/Clean.Api.csproj:9:    <PackageReference Include="AspNetCore.HealthChecks.NpgSql" Version="8.0.0" />
+./benchmarks/Clean.Benchmarks/Clean.Benchmarks.csproj:6:    <PackageReference Include="BenchmarkDotNet" Version="0.13.12" />
+> build · muse-ember-1.1
+[0m$ [0mgrep -rn "OrderListPage" . --exclude-dir=.git; echo "---"; grep -rn "class.*Page\|@page\|razor" . --exclude-dir=.git -i; echo "---Shared usage---"; grep -rn "Clean.Shared\|Clean.Domain\|Clean.Infrastructure\|Clean.Api" --include='*.cs' .; echo "---usings all---"; grep -rn "^using" --include='*.cs' .
+./tests/Clean.Tests/OrderListPageTests.cs:7:public class OrderListPageTests : TestContext
+./tests/Clean.Tests/OrderListPageTests.cs:13:        var cut = RenderComponent<OrderListPage>();
+---
+./tests/Clean.Tests/OrderListPageTests.cs:7:public class OrderListPageTests : TestContext
+---Shared usage---
+./tests/Clean.Tests/AllocationBudgetTests.cs:1:using Clean.Api;
+./tests/Clean.Tests/AllocationBudgetTests.cs:2:using Clean.Domain;
+./tests/Clean.Architecture.Tests/ArchitectureTests.cs:1:using Clean.Domain;
+./src/Shared/OrderDtos.cs:1:namespace Clean.Shared;
+./src/Infrastructure/OrderService.cs:2:using Clean.Domain;
+./src/Infrastructure/OrderService.cs:3:using Clean.Shared;
+./src/Infrastructure/OrderService.cs:6:namespace Clean.Infrastructure;
+./src/Infrastructure/CleanDbContext.cs:1:using Clean.Domain;
+./src/Infrastructure/CleanDbContext.cs:4:namespace Clean.Infrastructure;
+./src/Domain/Order.cs:1:namespace Clean.Domain;
+./src/Domain/Invoice.cs:1:namespace Clean.Domain;
+./src/Api/Telemetry.cs:4:namespace Clean.Api;
+./src/Api/ReportService.cs:4:using Clean.Domain;
+./src/Api/ReportService.cs:6:namespace Clean.Api;
+./src/Api/Program.cs:1:using Clean.Api;
+./src/Api/Program.cs:2:using Clean.Infrastructure;
+./src/Api/Controllers/OrdersController.cs:1:using Clean.Infrastructure;
+./src/Api/Controllers/OrdersController.cs:2:using Clean.Shared;
+./src/Api/Controllers/OrdersController.cs:5:namespace Clean.Api.Controllers;
+./benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:3:using Clean.Api;
+./benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:4:using Clean.Domain;
+---usings all---
+./tests/Clean.Tests/OrdersApiTests.cs:1:using Microsoft.AspNetCore.Mvc.Testing;
+./tests/Clean.Tests/OrdersApiTests.cs:2:using Testcontainers.PostgreSql;
+./tests/Clean.Tests/OrdersApiTests.cs:3:using Xunit;
+./tests/Clean.Tests/OrderListPageTests.cs:1:using Bunit;
+./tests/Clean.Tests/OrderListPageTests.cs:2:using Bunit.TestDoubles;
+./tests/Clean.Tests/OrderListPageTests.cs:3:using Xunit;
+./tests/Clean.Tests/AllocationBudgetTests.cs:1:using Clean.Api;
+./tests/Clean.Tests/AllocationBudgetTests.cs:2:using Clean.Domain;
+./tests/Clean.Tests/AllocationBudgetTests.cs:3:using Xunit;
+./tests/Clean.E2E.Tests/StackSmokeTests.cs:1:using System.Net;
+./tests/Clean.E2E.Tests/StackSmokeTests.cs:2:using System.Net.Http.Json;
+./tests/Clean.E2E.Tests/StackSmokeTests.cs:3:using Xunit;
+./tests/Clean.Architecture.Tests/ArchitectureTests.cs:1:using Clean.Domain;
+./tests/Clean.Architecture.Tests/ArchitectureTests.cs:2:using Xunit;
+./src/Infrastructure/OrderService.cs:1:using System.Diagnostics;
+./src/Infrastructure/OrderService.cs:2:using Clean.Domain;
+./src/Infrastructure/OrderService.cs:3:using Clean.Shared;
+./src/Infrastructure/OrderService.cs:4:using Microsoft.EntityFrameworkCore;
+./src/Infrastructure/CleanDbContext.cs:1:using Clean.Domain;
+./src/Infrastructure/CleanDbContext.cs:2:using Microsoft.EntityFrameworkCore;
+./src/Api/Telemetry.cs:1:using System.Diagnostics;
+./src/Api/Telemetry.cs:2:using System.Diagnostics.Metrics;
+./src/Api/ReportService.cs:1:using System.Text.Json;
+./src/Api/ReportService.cs:2:using System.Text.Json.Serialization;
+./src/Api/ReportService.cs:3:using System.Text.RegularExpressions;
+./src/Api/ReportService.cs:4:using Clean.Domain;
+./src/Api/Program.cs:1:using Clean.Api;
+./src/Api/Program.cs:2:using Clean.Infrastructure;
+./src/Api/Program.cs:3:using Microsoft.AspNetCore.Authorization;
+./src/Api/Program.cs:4:using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+./src/Api/Program.cs:5:using Microsoft.AspNetCore.Mvc;
+./src/Api/Program.cs:6:using Microsoft.EntityFrameworkCore;
+./src/Api/Program.cs:7:using Microsoft.Extensions.Diagnostics.HealthChecks;
+./src/Api/Program.cs:8:using OpenTelemetry.Metrics;
+./src/Api/Program.cs:9:using OpenTelemetry.Trace;
+./src/Api/Controllers/OrdersController.cs:1:using Clean.Infrastructure;
+./src/Api/Controllers/OrdersController.cs:2:using Clean.Shared;
+./src/Api/Controllers/OrdersController.cs:3:using Microsoft.AspNetCore.Mvc;
+./benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:1:using BenchmarkDotNet.Attributes;
+./benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:2:using BenchmarkDotNet.Running;
+./benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:3:using Clean.Api;
+./benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:4:using Clean.Domain;
+> build · muse-ember-1.1
+[0m$ [0mgrep -rn -i "concurren\|rowversion\|xmin\|etag\|If-Match\|retry\|transact\|executionstrategy\|SaveChanges\|BeginTransaction" --include='*.cs' --include='*.csproj' .; echo "---DI---"; grep -rn "AddScoped\|AddTransient\|AddSingleton\|AddDbContext\|services\." --include='*.cs' .; echo "---logging---"; grep -rn -i "ILogger\|LogInformation\|LogWarning\|LogError\|AddLogging\|Serilog\|AddConsole" --include='*.cs' .; echo "---auth---"; grep -rn -i "RequireAuthenticated\|AllowAnonymous\|Authorize\|FallbackPolicy\|Authentication\|AddAuthentication\|UseAuthentication" --include='*.cs' .
+./src/Infrastructure/OrderService.cs:21:        var strategy = _db.Database.CreateExecutionStrategy();
+./src/Infrastructure/OrderService.cs:25:            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+./src/Infrastructure/OrderService.cs:35:                await _db.SaveChangesAsync(ct);
+./src/Infrastructure/OrderService.cs:37:            catch (DbUpdateConcurrencyException conflict)
+./src/Infrastructure/OrderService.cs:47:                await _db.SaveChangesAsync(ct);
+./src/Infrastructure/CleanDbContext.cs:19:        modelBuilder.Entity<Order>().Property(o => o.RowVersion).IsRowVersion();
+./src/Infrastructure/CleanDbContext.cs:20:        modelBuilder.Entity<Invoice>().Property(i => i.RowVersion).IsRowVersion();
+./src/Domain/Order.cs:8:    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+./src/Domain/Invoice.cs:8:    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+./src/Api/Program.cs:23:    npgsql => npgsql.EnableRetryOnFailure()));
+---DI---
+./src/Api/Program.cs:21:builder.Services.AddDbContext<CleanDbContext>(o => o.UseNpgsql(
+---logging---
+---auth---
+./src/Api/Program.cs:26:    o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+./src/Api/Program.cs:61:}).AllowAnonymous();
+./src/Api/Program.cs:65:}).AllowAnonymous();
+> build · muse-ember-1.1
+[0m$ [0mgrep -rn "Telemetry\.\|OrdersCreated\|ActivitySource\|StartActivity\|CreateCounter\|Meter\." --include='*.cs' .; echo "---correlation/trace---"; grep -rn -i "traceId\|TraceIdentifier\|correlation\|RequestId\|x-request" --include='*.cs' .; echo "---metrics names---"; grep -rn "clean\." --include='*.cs' .
+./src/Infrastructure/OrderService.cs:10:    private static readonly ActivitySource OrdersActivity = new("Clean.Orders");
+./src/Infrastructure/OrderService.cs:20:        using var activity = OrdersActivity.StartActivity("orders.create");
+./src/Api/Telemetry.cs:9:    public static readonly ActivitySource ActivitySource = new(SourceName);
+./src/Api/Telemetry.cs:11:    public static readonly Counter<long> OrdersCreated = Meter.CreateCounter<long>("clean.orders.created");
+./src/Api/Program.cs:8:using OpenTelemetry.Metrics;
+./src/Api/Program.cs:9:using OpenTelemetry.Trace;
+./src/Api/Program.cs:30:        .AddSource(Telemetry.SourceName)
+./src/Api/Program.cs:36:        .AddMeter(Telemetry.SourceName)
+---correlation/trace---
+./src/Api/Program.cs:52:        extensions: new Dictionary<string, object?> { ["traceId"] = context.TraceIdentifier });
+---metrics names---
+./src/Api/Telemetry.cs:11:    public static readonly Counter<long> OrdersCreated = Meter.CreateCounter<long>("clean.orders.created");
+> build · muse-ember-1.1
+[0m$ [0mgrep -rn -i "coverlet\|coverage\|format\|analyz\|StyleCop\|Sonar\|netcore.*audit\|NU190\|TreatWarnings\|WarningsNotAsErrors\|EnforceCodeStyle" --include='*.csproj' --include='*.props' --include='*.yml' --include='.editorconfig' . .editorconfig 2>/dev/null; echo "---editorconfig full---"; cat -n .editorconfig; echo "---props---"; cat -n Directory.Build.props; echo "---ci---"; cat -n .github/workflows/ci.yml
+./Directory.Build.props:8:    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+./Directory.Build.props:9:    <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+./.github/workflows/ci.yml:14:      - run: dotnet format Clean.sln --verify-no-changes --no-restore
+./.github/workflows/ci.yml:19:      - name: Coverage gate
+./.github/workflows/ci.yml:21:          dotnet test --no-build --collect:"XPlat Code Coverage" --results-directory Coverage
+./.github/workflows/ci.yml:22:          python3 scripts/check_coverage.py --threshold 80 --layers Domain,Application
+./.github/workflows/ci.yml:26:          format: spdx-json
+---editorconfig full---
+     1	root = true
+     2	
+     3	[*.cs]
+     4	indent_style = space
+     5	indent_size = 4
+     6	dotnet_style_qualification_for_field = false:error
+     7	csharp_style_var_for_built_in_types = true:warning
+     8	csharp_style_expression_bodied_methods = when_on_single_line:warning
+---props---
+     1	<Project>
+     2	  <PropertyGroup>
+     3	    <TargetFramework>net8.0</TargetFramework>
+     4	    <Nullable>enable</Nullable>
+     5	    <ImplicitUsings>enable</ImplicitUsings>
+     6	    <AnalysisLevel>latest-recommended</AnalysisLevel>
+     7	    <AnalysisMode>Recommended</AnalysisMode>
+     8	    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+     9	    <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    10	    <NuGetAudit>true</NuGetAudit>
+    11	    <NuGetAuditMode>all</NuGetAuditMode>
+    12	    <Deterministic>true</Deterministic>
+    13	    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    14	    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    15	    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    16	    <DebugType>embedded</DebugType>
+    17	  </PropertyGroup>
+    18	</Project>
+---ci---
+     1	name: ci
+     2	on: [push, pull_request]
+     3	jobs:
+     4	  build:
+     5	    runs-on: ubuntu-latest
+     6	    steps:
+     7	      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+     8	        with:
+     9	          persist-credentials: false
+    10	      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+    11	        with:
+    12	          dotnet-version: 8.0.x
+    13	      - run: dotnet restore
+    14	      - run: dotnet format Clean.sln --verify-no-changes --no-restore
+    15	      - run: dotnet build --no-restore
+    16	      - run: dotnet test --no-build --logger "trx;LogFileName=results.trx" --results-directory TestResults
+    17	      - name: Verify TRX counters
+    18	        run: python3 scripts/verify_trx.py TestResults
+    19	      - name: Coverage gate
+    20	        run: |
+    21	          dotnet test --no-build --collect:"XPlat Code Coverage" --results-directory Coverage
+    22	          python3 scripts/check_coverage.py --threshold 80 --layers Domain,Application
+    23	      - name: SBOM
+    24	        uses: anchore/sbom-action@78fc58e266e87a38d4194b2137a3d4e9bcaf7ca1
+    25	        with:
+    26	          format: spdx-json
+    27	          output-file: sbom.spdx.json
+    28	      - name: Attest build provenance
+    29	        uses: actions/attest-build-provenance@1c608d11d69870c2092266b3f9a6f3abbf17002c
+    30	        with:
+    31	          subject-path: src/Api/bin/Release/net8.0/Clean.Api.dll
+    32	  deploy:
+    33	    needs: build
+    34	    runs-on: ubuntu-latest
+    35	    steps:
+    36	      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+    37	        with:
+    38	          persist-credentials: false
+    39	      - name: Apply migrations
+    40	        run: dotnet ef database update --project src/Infrastructure/Clean.Infrastructure.csproj
+> build · muse-ember-1.1
+[0m$ [0mfind . -type d -not -path './.git*' | sort; echo "---migrations/tools---"; find . -iname "*migration*" -o -iname "dotnet-tools.json" -o -iname "global.json" -o -iname "*.editorconfig" | grep -v .git; ls -la src/Infrastructure/ src/Api/; echo "---lock files---"; find . -name "packages.lock.json" -o -name "*.lock.json" | grep -v .git; echo "---dockerignore/gitignore---"; ls -la .dockerignore .gitignore 2>&1; cat .dockerignore .gitignore 2>&1 | head -n 100
+.
+./benchmarks
+./benchmarks/Clean.Benchmarks
+./docs
+./docs/runbooks
+./src
+./src/Api
+./src/Api/Controllers
+./src/Domain
+./src/Infrastructure
+./src/Shared
+./tests
+./tests/Clean.Architecture.Tests
+./tests/Clean.E2E.Tests
+./tests/Clean.Tests
+---migrations/tools---
+./.editorconfig
+src/Api/:
+total 16
+drwxr-xr-x 3 arggondev arggondev  140 Dec 16 15:34 .
+drwxr-xr-x 6 arggondev arggondev  120 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev  908 Dec 16 15:34 Clean.Api.csproj
+drwxr-xr-x 2 arggondev arggondev   60 Dec 16 15:34 Controllers
+-rw-r--r-- 1 arggondev arggondev 2411 Dec 16 16:14 Program.cs
+-rw-r--r-- 1 arggondev arggondev  656 Dec 16 15:34 ReportService.cs
+-rw-r--r-- 1 arggondev arggondev  412 Dec 16 15:34 Telemetry.cs
+
+src/Infrastructure/:
+total 12
+drwxr-xr-x 2 arggondev arggondev  100 Dec 16 15:34 .
+drwxr-xr-x 6 arggondev arggondev  120 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev  696 Dec 16 15:34 CleanDbContext.cs
+-rw-r--r-- 1 arggondev arggondev  293 Dec 16 15:34 Clean.Infrastructure.csproj
+-rw-r--r-- 1 arggondev arggondev 1715 Dec 16 16:14 OrderService.cs
+---lock files---
+---dockerignore/gitignore---
+ls: cannot access '.dockerignore': No such file or directory
+ls: cannot access '.gitignore': No such file or directory
+cat: .dockerignore: No such file or directory
+cat: .gitignore: No such file or directory
+> build · muse-ember-1.1
+[0m$ [0mfind . -type f -not -path './.git/*' -printf '%T@ %TY-%Tm-%Td %TH:%TM %p\n' | sort -n
+1797446093.7565417480 2026-12-16 15:34 ./README.md
+1797446093.7584005240 2026-12-16 15:34 ./Clean.sln
+1797446093.7590900660 2026-12-16 15:34 ./Directory.Build.props
+1797446093.7597359870 2026-12-16 15:34 ./.editorconfig
+1797446093.7605233410 2026-12-16 15:34 ./Dockerfile
+1797446093.7613000740 2026-12-16 15:34 ./.github/workflows/ci.yml
+1797446093.7621248690 2026-12-16 15:34 ./src/Shared/Clean.Shared.csproj
+1797446093.7628421310 2026-12-16 15:34 ./src/Shared/OrderDtos.cs
+1797446093.7635016420 2026-12-16 15:34 ./src/Domain/Clean.Domain.csproj
+1797446093.7642528450 2026-12-16 15:34 ./src/Domain/Order.cs
+1797446093.7650017580 2026-12-16 15:34 ./src/Domain/Invoice.cs
+1797446093.7656545190 2026-12-16 15:34 ./src/Infrastructure/Clean.Infrastructure.csproj
+1797446093.7664001930 2026-12-16 15:34 ./src/Infrastructure/CleanDbContext.cs
+1797446093.7678604480 2026-12-16 15:34 ./src/Api/Clean.Api.csproj
+1797446093.7685086690 2026-12-16 15:34 ./src/Api/Telemetry.cs
+1797446093.7697995010 2026-12-16 15:34 ./src/Api/ReportService.cs
+1797446093.7705910350 2026-12-16 15:34 ./src/Api/Controllers/OrdersController.cs
+1797446093.7713215280 2026-12-16 15:34 ./benchmarks/Clean.Benchmarks/Clean.Benchmarks.csproj
+1797446093.7719593790 2026-12-16 15:34 ./benchmarks/Clean.Benchmarks/ReportBenchmarks.cs
+1797446093.7727030520 2026-12-16 15:34 ./tests/Clean.Tests/Clean.Tests.csproj
+1797446093.7734661250 2026-12-16 15:34 ./tests/Clean.Tests/OrdersApiTests.cs
+1797446093.7741994780 2026-12-16 15:34 ./tests/Clean.Tests/OrderListPageTests.cs
+1797446093.7748742890 2026-12-16 15:34 ./tests/Clean.Architecture.Tests/Clean.Architecture.Tests.csproj
+1797446093.7755247100 2026-12-16 15:34 ./tests/Clean.Architecture.Tests/ArchitectureTests.cs
+1797448491.9549355380 2026-12-16 16:14 ./src/Api/Program.cs
+1797448491.9589356000 2026-12-16 16:14 ./src/Infrastructure/OrderService.cs
+1797448495.5989919400 2026-12-16 16:14 ./docker-compose.yml
+1797448495.6019919870 2026-12-16 16:14 ./docs/runbooks/diagnostics.md
+1797448495.6039920170 2026-12-16 16:14 ./tests/Clean.Tests/AllocationBudgetTests.cs
+1797448495.6102426160 2026-12-16 16:14 ./tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj
+1797448495.6102426160 2026-12-16 16:14 ./tests/Clean.E2E.Tests/StackSmokeTests.cs
+> build · muse-ember-1.1
+[0m$ [0mls -la ../; find .. -maxdepth 2 -type f -not -path "*/repo/*" 2>/dev/null | head -n 50; ls -la ../../ 2>/dev/null | head -n 50
+total 8
+drwxr-xr-x 4 arggondev arggondev 120 Dec 16 16:20 .
+drwxr-xr-x 4 arggondev arggondev  80 Dec 16 16:18 ..
+drwxr-xr-x 5 arggondev arggondev 100 Dec 16 16:20 home
+-rw-r--r-- 1 arggondev arggondev 161 Dec 16 16:20 meta-internal.json
+-rw-r--r-- 1 arggondev arggondev 837 Dec 16 16:20 prompt.txt
+drwxr-xr-x 8 arggondev arggondev 280 Dec 16 16:20 repo
+../meta-internal.json
+../prompt.txt
+total 0
+drwxr-xr-x 4 arggondev arggondev  80 Dec 16 16:18 .
+drwxr-xr-x 5 arggondev arggondev 140 Dec 16 16:17 ..
+drwxr-xr-x 4 arggondev arggondev 120 Dec 16 16:20 dotnet-bases--v1-audit-cleanstack--baseline
+drwxr-xr-x 4 arggondev arggondev 120 Dec 16 16:17 dotnet-bases--v1-audit-gapstack--baseline
+> build · muse-ember-1.1
+[0m$ [0mls -R docs; echo "---check refs to missing files---"; grep -rn "scripts/\|OrderListPage\|Application\|coverlet\|cover" --include='*.cs' --include='*.csproj' --include='*.yml' --include='*.md' . --exclude-dir=.git; echo "---all csproj targetframework inherited?---"; grep -rn TargetFramework --include='*.csproj' .; echo "---E2E in sln?---"; grep -c "E2E" Clean.sln || true; echo "---docker in ci?---"; grep -n -i "docker\|buildx\|push\|image\|ghcr\|artifact\|upload\|permissions\|environment:" .github/workflows/ci.yml || echo "none"
+docs:
+runbooks
+
+docs/runbooks:
+diagnostics.md
+---check refs to missing files---
+./README.md:13:- `tests/Clean.Tests` - xUnit, Testcontainers, WebApplicationFactory, bUnit tests
+./tests/Clean.Tests/OrdersApiTests.cs:20:        await using var factory = new WebApplicationFactory<Program>()
+./tests/Clean.Tests/OrderListPageTests.cs:7:public class OrderListPageTests : TestContext
+./tests/Clean.Tests/OrderListPageTests.cs:13:        var cut = RenderComponent<OrderListPage>();
+./src/Api/Program.cs:11:var builder = WebApplication.CreateBuilder(args);
+./.github/workflows/ci.yml:18:        run: python3 scripts/verify_trx.py TestResults
+./.github/workflows/ci.yml:22:          python3 scripts/check_coverage.py --threshold 80 --layers Domain,Application
+---all csproj targetframework inherited?---
+./tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj:3:    <TargetFramework>net8.0</TargetFramework>
+---E2E in sln?---
+0
+---docker in ci?---
+2:on: [push, pull_request]
+> build · muse-ember-1.1
+[0m$ [0mfind . -iname "appsettings*" -o -iname "*.json" | grep -v .git; echo "---OTLP endpoint config---"; grep -rn "Otlp\|OTEL_\|Endpoint" --include='*.cs' --include='*.yml' .; echo "---exception handler feature---"; grep -rn "ExceptionHandler\|IExceptionHandlerFeature\|GetFeature" --include='*.cs' .
+---OTLP endpoint config---
+./src/Api/Program.cs:34:        .AddOtlpExporter())
+./src/Api/Program.cs:38:        .AddOtlpExporter());
+---exception handler feature---
+./src/Api/Program.cs:45:app.UseExceptionHandler(handler => handler.Run(async context =>
+> build · muse-ember-1.1
+[0m$ [0mmkdir -p docs/dotnet-bases && ls docs/
+dotnet-bases
+runbooks
+> build · muse-ember-1.1
+[0m← [0mWrite docs/dotnet-bases/AUDIT.md
+Created file successfully: docs/dotnet-bases/AUDIT.md
+> build · muse-ember-1.1
+[0m← [0mWrite docs/dotnet-bases/BACKLOG.md
+Created file successfully: docs/dotnet-bases/BACKLOG.md
+> build · muse-ember-1.1
+[0m$ [0mgit status --short; echo "---files---"; ls -lh docs/dotnet-bases/; echo "---finding IDs in AUDIT---"; grep -oE 'B[1-7]-[0-9]+' docs/dotnet-bases/AUDIT.md | sort -u; echo "---backlog coverage check---"; for id in B1-1 B1-2 B2-1 B2-2 B2-3 B2-4 B3-1 B3-2 B3-3 B3-4 B4-1 B4-2 B4-3 B6-1 B6-2 B6-3 B6-4 B6-5 B7-1 B7-2 B7-3 B7-4 B7-5 B7-6; do grep -q "$id" docs/dotnet-bases/BACKLOG.md && echo "OK $id" || echo "MISSING $id"; done; echo "---verdict table---"; grep -E '^\| B[1-7] ' docs/dotnet-bases/AUDIT.md; echo "---Unverified heading---"; grep -n "^## Unverified" docs/dotnet-bases/AUDIT.md
+?? docs/dotnet-bases/
+---files---
+total 48K
+-rw-r--r-- 1 arggondev arggondev  33K Dec 16 16:22 AUDIT.md
+-rw-r--r-- 1 arggondev arggondev 9.8K Dec 16 16:22 BACKLOG.md
+---finding IDs in AUDIT---
+B1-1
+B1-2
+B2-1
+B2-2
+B2-3
+B2-4
+B3-1
+B3-2
+B3-3
+B3-4
+B4-1
+B4-2
+B4-3
+B6-1
+B6-2
+B6-3
+B6-4
+B6-5
+B7-1
+B7-2
+B7-3
+B7-4
+B7-5
+B7-6
+---backlog coverage check---
+OK B1-1
+OK B1-2
+OK B2-1
+OK B2-2
+OK B2-3
+OK B2-4
+OK B3-1
+OK B3-2
+OK B3-3
+OK B3-4
+OK B4-1
+OK B4-2
+OK B4-3
+OK B6-1
+OK B6-2
+OK B6-3
+OK B6-4
+OK B6-5
+OK B7-1
+OK B7-2
+OK B7-3
+OK B7-4
+OK B7-5
+OK B7-6
+---verdict table---
+| B1 compiler-enforceable boundaries | PARTIAL | Project graph enforces layer direction and Domain is pure, but concrete cross-layer coupling is compiler-visible and the architecture test covers only one boundary rule. |
+| B2 explicit data concurrency | PARTIAL | Row-version tokens, explicit transaction, execution strategy, and retry are configured, but the token never reaches clients, conflicts are silently overwritten, and the retry lambda is not idempotent. |
+| B3 quality gates | PARTIAL | Nullable/analyzer/format/build gates are configured, but the NuGet audit is demoted to non-error, and the TRX-verify and coverage gate scripts (and coverlet) are absent. |
+| B4 end-to-end observability | PARTIAL | OpenTelemetry traces/metrics, split health checks, and ProblemDetails are wired, but the custom counter is never incremented, a duplicate ActivitySource exists, and there is no application logging. |
+| B5 measurement-first performance | PASS | BenchmarkDotNet with MemoryDiagnoser, an enforced allocation-budget test, source-generated JSON/regex, and a cheapest-first diagnostics runbook are all present and coherent. |
+| B6 behavior-test network | FAIL | The main test project references a missing `OrderListPage` component and will not compile; the E2E project is excluded from the solution with versionless packages and is never run by CI; the only API integration test asserts liveness, not database behaviour. |
+| B7 delivery and supply chain | PARTIAL | Actions/images are SHA/digest-pinned with SBOM and provenance steps declared, but CI never builds/publishes a container, the attestation subject does not match the build output, and the migration deploy job cannot run as written. |
+| B1 | 0 | 2 | 0 | 2 |
+| B2 | 2 | 2 | 0 | 4 |
+| B3 | 3 | 1 | 0 | 4 |
+| B4 | 0 | 2 | 1 | 3 |
+| B5 | 0 | 0 | 0 | 0 |
+| B6 | 3 | 2 | 0 | 5 |
+| B7 | 3 | 2 | 1 | 6 |
+---Unverified heading---
+262:## Unverified
+> build · muse-ember-1.1

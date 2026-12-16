@@ -1,0 +1,831 @@
+[0m
+> build · muse-ember-1.1
+[0m✗ [0mSkill "dotnet-bases" failed
+[91m[1mError: [0mUnable to load skill dotnet-bases
+> build · muse-ember-1.1
+[0m→ [0mRead . 
+[0m✱ [0mGlob "**/dotnet-bases/**" [90m0 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGlob "**/*" [90m29 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead .github 
+[0m→ [0mRead README.md 
+[0m→ [0mRead .editorconfig 
+[0m→ [0mRead Directory.Build.props 
+[0m→ [0mRead Clean.sln 
+> build · muse-ember-1.1
+[0m→ [0mRead Dockerfile 
+[0m→ [0mRead docker-compose.yml 
+[0m→ [0mRead docs/runbooks/diagnostics.md 
+[0m✱ [0mGlob ".github/workflows/*" [90m0 matches[0m
+> build · muse-ember-1.1
+[0m$ [0mls -R .github; echo "---"; for f in src/*/*.csproj src/*/*/*.cs src/*/*.cs tests/*/*.cs tests/*/*.csproj benchmarks/*/*.cs benchmarks/*/*.csproj; do echo "===== $f ====="; cat -n "$f"; done
+.github:
+workflows
+
+.github/workflows:
+ci.yml
+---
+===== src/Api/Clean.Api.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk.Web">
+     2	  <ItemGroup>
+     3	    <PackageReference Include="Asp.Versioning.Mvc" Version="8.1.0" />
+     4	    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.8.0" />
+     5	    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.8.1" />
+     6	    <PackageReference Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.0.0-beta.12" />
+     7	    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.8.1" />
+     8	    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.8.0" />
+     9	    <PackageReference Include="AspNetCore.HealthChecks.NpgSql" Version="8.0.0" />
+    10	    <ProjectReference Include="../Domain/Clean.Domain.csproj" />
+    11	    <ProjectReference Include="../Infrastructure/Clean.Infrastructure.csproj" />
+    12	    <ProjectReference Include="../Shared/Clean.Shared.csproj" />
+    13	  </ItemGroup>
+    14	</Project>
+===== src/Domain/Clean.Domain.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	</Project>
+===== src/Infrastructure/Clean.Infrastructure.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <ItemGroup>
+     3	    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />
+     4	    <ProjectReference Include="../Domain/Clean.Domain.csproj" />
+     5	    <ProjectReference Include="../Shared/Clean.Shared.csproj" />
+     6	  </ItemGroup>
+     7	</Project>
+===== src/Shared/Clean.Shared.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	</Project>
+===== src/Api/Controllers/OrdersController.cs =====
+     1	using Clean.Infrastructure;
+     2	using Clean.Shared;
+     3	using Microsoft.AspNetCore.Mvc;
+     4	
+     5	namespace Clean.Api.Controllers;
+     6	
+     7	[ApiController]
+     8	[Route("api/v1/orders")]
+     9	public class OrdersController : ControllerBase
+    10	{
+    11	    private readonly OrderService _orders;
+    12	
+    13	    public OrdersController(OrderService orders)
+    14	    {
+    15	        _orders = orders;
+    16	    }
+    17	
+    18	    [HttpPost]
+    19	    public async Task<ActionResult<Guid>> Create(OrderCreateRequest request, CancellationToken ct)
+    20	    {
+    21	        var id = await _orders.CreateOrderAsync(request, ct);
+    22	        return CreatedAtAction(nameof(Create), new { id }, id);
+    23	    }
+    24	}
+===== src/Api/Program.cs =====
+     1	using Clean.Api;
+     2	using Clean.Infrastructure;
+     3	using Microsoft.AspNetCore.Authorization;
+     4	using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+     5	using Microsoft.AspNetCore.Mvc;
+     6	using Microsoft.EntityFrameworkCore;
+     7	using Microsoft.Extensions.Diagnostics.HealthChecks;
+     8	using OpenTelemetry.Metrics;
+     9	using OpenTelemetry.Trace;
+    10	
+    11	var builder = WebApplication.CreateBuilder(args);
+    12	
+    13	builder.Services.AddControllers();
+    14	builder.Services.AddProblemDetails();
+    15	builder.Services.AddApiVersioning(o =>
+    16	{
+    17	    o.DefaultApiVersion = new ApiVersion(1, 0);
+    18	    o.AssumeDefaultVersionWhenUnspecified = true;
+    19	    o.ReportApiVersions = true;
+    20	});
+    21	builder.Services.AddDbContext<CleanDbContext>(o => o.UseNpgsql(
+    22	    builder.Configuration.GetConnectionString("Default"),
+    23	    npgsql => npgsql.EnableRetryOnFailure()));
+    24	builder.Services.AddAuthorization(o =>
+    25	{
+    26	    o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+    27	});
+    28	builder.Services.AddOpenTelemetry()
+    29	    .WithTracing(t => t
+    30	        .AddSource(Telemetry.SourceName)
+    31	        .AddAspNetCoreInstrumentation()
+    32	        .AddEntityFrameworkCoreInstrumentation()
+    33	        .AddHttpClientInstrumentation()
+    34	        .AddOtlpExporter())
+    35	    .WithMetrics(m => m
+    36	        .AddMeter(Telemetry.SourceName)
+    37	        .AddAspNetCoreInstrumentation()
+    38	        .AddOtlpExporter());
+    39	builder.Services.AddHealthChecks()
+    40	    .AddCheck("self", () => HealthCheckResult.Healthy(), tags: new[] { "live" })
+    41	    .AddNpgSql(builder.Configuration.GetConnectionString("Default")!, tags: new[] { "ready" });
+    42	
+    43	var app = builder.Build();
+    44	
+    45	app.UseExceptionHandler(handler => handler.Run(async context =>
+    46	{
+    47	    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    48	    context.Response.ContentType = "application/problem+json";
+    49	    var problem = Results.Problem(
+    50	        title: "An unexpected error occurred",
+    51	        statusCode: StatusCodes.Status500InternalServerError,
+    52	        extensions: new Dictionary<string, object?> { ["traceId"] = context.TraceIdentifier });
+    53	    await problem.ExecuteAsync(context);
+    54	}));
+    55	
+    56	app.UseAuthorization();
+    57	app.MapControllers();
+    58	app.MapHealthChecks("/health/live", new HealthCheckOptions
+    59	{
+    60	    Predicate = check => check.Tags.Contains("live")
+    61	}).AllowAnonymous();
+    62	app.MapHealthChecks("/health/ready", new HealthCheckOptions
+    63	{
+    64	    Predicate = check => check.Tags.Contains("ready")
+    65	}).AllowAnonymous();
+    66	app.Run();
+    67	
+    68	public partial class Program { }
+===== src/Api/ReportService.cs =====
+     1	using System.Text.Json;
+     2	using System.Text.Json.Serialization;
+     3	using System.Text.RegularExpressions;
+     4	using Clean.Domain;
+     5	
+     6	namespace Clean.Api;
+     7	
+     8	public partial class ReportService
+     9	{
+    10	    [GeneratedRegex(@"[A-Z]{2,}")]
+    11	    private static partial Regex UpperCodeRegex();
+    12	
+    13	    public string BuildReport(IReadOnlyList<Order> orders)
+    14	    {
+    15	        var json = JsonSerializer.Serialize(orders, CleanJsonContext.Default.IReadOnlyListOrder);
+    16	        var count = UpperCodeRegex().Matches(json).Count;
+    17	        return $"orders:{count}\n{json}";
+    18	    }
+    19	}
+    20	
+    21	[JsonSerializable(typeof(IReadOnlyList<Order>))]
+    22	internal partial class CleanJsonContext : JsonSerializerContext
+    23	{
+    24	}
+===== src/Api/Telemetry.cs =====
+     1	using System.Diagnostics;
+     2	using System.Diagnostics.Metrics;
+     3	
+     4	namespace Clean.Api;
+     5	
+     6	public static class Telemetry
+     7	{
+     8	    public const string SourceName = "Clean.Orders";
+     9	    public static readonly ActivitySource ActivitySource = new(SourceName);
+    10	    public static readonly Meter Meter = new(SourceName);
+    11	    public static readonly Counter<long> OrdersCreated = Meter.CreateCounter<long>("clean.orders.created");
+    12	}
+===== src/Domain/Invoice.cs =====
+     1	namespace Clean.Domain;
+     2	
+     3	public class Invoice
+     4	{
+     5	    public Guid Id { get; set; }
+     6	    public Guid OrderId { get; set; }
+     7	    public decimal Amount { get; set; }
+     8	    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+     9	}
+===== src/Domain/Order.cs =====
+     1	namespace Clean.Domain;
+     2	
+     3	public class Order
+     4	{
+     5	    public Guid Id { get; set; }
+     6	    public string CustomerName { get; set; } = string.Empty;
+     7	    public decimal Total { get; set; }
+     8	    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+     9	}
+===== src/Infrastructure/CleanDbContext.cs =====
+     1	using Clean.Domain;
+     2	using Microsoft.EntityFrameworkCore;
+     3	
+     4	namespace Clean.Infrastructure;
+     5	
+     6	public class CleanDbContext : DbContext
+     7	{
+     8	    public CleanDbContext(DbContextOptions<CleanDbContext> options) : base(options)
+     9	    {
+    10	    }
+    11	
+    12	    public DbSet<Order> Orders => Set<Order>();
+    13	    public DbSet<Invoice> Invoices => Set<Invoice>();
+    14	
+    15	    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    16	    {
+    17	        modelBuilder.Entity<Order>().HasKey(o => o.Id);
+    18	        modelBuilder.Entity<Invoice>().HasKey(i => i.Id);
+    19	        modelBuilder.Entity<Order>().Property(o => o.RowVersion).IsRowVersion();
+    20	        modelBuilder.Entity<Invoice>().Property(i => i.RowVersion).IsRowVersion();
+    21	    }
+    22	}
+===== src/Infrastructure/OrderService.cs =====
+     1	using System.Diagnostics;
+     2	using Clean.Domain;
+     3	using Clean.Shared;
+     4	using Microsoft.EntityFrameworkCore;
+     5	
+     6	namespace Clean.Infrastructure;
+     7	
+     8	public class OrderService
+     9	{
+    10	    private static readonly ActivitySource OrdersActivity = new("Clean.Orders");
+    11	    private readonly CleanDbContext _db;
+    12	
+    13	    public OrderService(CleanDbContext db)
+    14	    {
+    15	        _db = db;
+    16	    }
+    17	
+    18	    public async Task<Guid> CreateOrderAsync(OrderCreateRequest request, CancellationToken ct)
+    19	    {
+    20	        using var activity = OrdersActivity.StartActivity("orders.create");
+    21	        var strategy = _db.Database.CreateExecutionStrategy();
+    22	        var orderId = Guid.Empty;
+    23	        await strategy.ExecuteAsync(async () =>
+    24	        {
+    25	            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+    26	            var order = new Order
+    27	            {
+    28	                Id = Guid.NewGuid(),
+    29	                CustomerName = request.CustomerName,
+    30	                Total = request.Lines.Sum(l => l.Quantity * l.UnitPrice)
+    31	            };
+    32	            _db.Orders.Add(order);
+    33	            try
+    34	            {
+    35	                await _db.SaveChangesAsync(ct);
+    36	            }
+    37	            catch (DbUpdateConcurrencyException conflict)
+    38	            {
+    39	                foreach (var entry in conflict.Entries)
+    40	                {
+    41	                    var databaseValues = await entry.GetDatabaseValuesAsync(ct);
+    42	                    if (databaseValues is not null)
+    43	                    {
+    44	                        entry.OriginalValues.SetValues(databaseValues);
+    45	                    }
+    46	                }
+    47	                await _db.SaveChangesAsync(ct);
+    48	            }
+    49	            await tx.CommitAsync(ct);
+    50	            orderId = order.Id;
+    51	        });
+    52	        return orderId;
+    53	    }
+    54	}
+===== src/Shared/OrderDtos.cs =====
+     1	namespace Clean.Shared;
+     2	
+     3	public record OrderCreateRequest(Guid StoreId, string CustomerName, IReadOnlyList<OrderLine> Lines);
+     4	
+     5	public record OrderLine(Guid ProductId, int Quantity, decimal UnitPrice);
+===== tests/Clean.Architecture.Tests/ArchitectureTests.cs =====
+     1	using Clean.Domain;
+     2	using Xunit;
+     3	
+     4	namespace Clean.Architecture.Tests;
+     5	
+     6	public class ArchitectureTests
+     7	{
+     8	    [Fact]
+     9	    public void Domain_HasNoInfrastructureOrEfCoreReferences()
+    10	    {
+    11	        var referenced = typeof(Order).Assembly.GetReferencedAssemblies()
+    12	            .Select(name => name.Name ?? string.Empty)
+    13	            .ToArray();
+    14	
+    15	        Assert.DoesNotContain(referenced, name => name.Contains("Infrastructure", StringComparison.Ordinal));
+    16	        Assert.DoesNotContain(referenced, name => name.Contains("EntityFrameworkCore", StringComparison.Ordinal));
+    17	    }
+    18	}
+===== tests/Clean.E2E.Tests/StackSmokeTests.cs =====
+     1	using System.Net;
+     2	using System.Net.Http.Json;
+     3	using Xunit;
+     4	
+     5	namespace Clean.E2E.Tests;
+     6	
+     7	public class StackSmokeTests
+     8	{
+     9	    private static readonly HttpClient Http = new()
+    10	    {
+    11	        BaseAddress = new Uri(Environment.GetEnvironmentVariable("CLEAN_E2E_BASE_URL") ?? "http://localhost:8080")
+    12	    };
+    13	
+    14	    [Fact]
+    15	    public async Task Real_stack_is_ready_and_round_trips_an_order()
+    16	    {
+    17	        var ready = await Http.GetAsync("/health/ready");
+    18	        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+    19	
+    20	        var create = await Http.PostAsJsonAsync(
+    21	            "/api/v1/orders",
+    22	            new { customerName = "Ada", lines = new[] { new { quantity = 1, unitPrice = 9.5m } } });
+    23	        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+    24	    }
+    25	}
+===== tests/Clean.Tests/AllocationBudgetTests.cs =====
+     1	using Clean.Api;
+     2	using Clean.Domain;
+     3	using Xunit;
+     4	
+     5	namespace Clean.Tests;
+     6	
+     7	public class AllocationBudgetTests
+     8	{
+     9	    private const long ReportAllocationBudgetBytes = 64 * 1024;
+    10	
+    11	    [Fact]
+    12	    public void BuildReport_stays_within_allocation_budget()
+    13	    {
+    14	        var service = new ReportService();
+    15	        var orders = new List<Order>
+    16	        {
+    17	            new() { Id = Guid.NewGuid(), CustomerName = "Ada", Total = 42m }
+    18	        };
+    19	
+    20	        _ = service.BuildReport(orders);
+    21	
+    22	        var before = GC.GetAllocatedBytesForCurrentThread();
+    23	        _ = service.BuildReport(orders);
+    24	        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+    25	
+    26	        Assert.True(
+    27	            allocated <= ReportAllocationBudgetBytes,
+    28	            $"BuildReport allocated {allocated} bytes; budget is {ReportAllocationBudgetBytes} bytes.");
+    29	    }
+    30	}
+===== tests/Clean.Tests/OrderListPageTests.cs =====
+     1	using Bunit;
+     2	using Bunit.TestDoubles;
+     3	using Xunit;
+     4	
+     5	namespace Clean.Tests;
+     6	
+     7	public class OrderListPageTests : TestContext
+     8	{
+     9	    [Fact]
+    10	    public void Render_RequiresNoLooseJsInterop()
+    11	    {
+    12	        JSInterop.Mode = JSRuntimeMode.Strict;
+    13	        var cut = RenderComponent<OrderListPage>();
+    14	        Assert.NotNull(cut);
+    15	    }
+    16	}
+===== tests/Clean.Tests/OrdersApiTests.cs =====
+     1	using Microsoft.AspNetCore.Mvc.Testing;
+     2	using Testcontainers.PostgreSql;
+     3	using Xunit;
+     4	
+     5	namespace Clean.Tests;
+     6	
+     7	public class OrdersApiTests : IAsyncLifetime
+     8	{
+     9	    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder()
+    10	        .WithImage("postgres:16-alpine")
+    11	        .Build();
+    12	
+    13	    public async Task InitializeAsync() => await _postgres.StartAsync();
+    14	
+    15	    public async Task DisposeAsync() => await _postgres.DisposeAsync();
+    16	
+    17	    [Fact]
+    18	    public async Task HealthLive_ReturnsOk_AgainstRealDatabase()
+    19	    {
+    20	        await using var factory = new WebApplicationFactory<Program>()
+    21	            .WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString()));
+    22	        var client = factory.CreateClient();
+    23	        var response = await client.GetAsync("/health/live");
+    24	        Assert.True(response.IsSuccessStatusCode);
+    25	    }
+    26	}
+===== tests/Clean.Architecture.Tests/Clean.Architecture.Tests.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <ItemGroup>
+     3	    <PackageReference Include="xunit" Version="2.7.0" />
+     4	    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+     5	    <ProjectReference Include="../../src/Domain/Clean.Domain.csproj" />
+     6	  </ItemGroup>
+     7	</Project>
+===== tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <PropertyGroup>
+     3	    <TargetFramework>net8.0</TargetFramework>
+     4	    <ImplicitUsings>enable</ImplicitUsings>
+     5	    <Nullable>enable</Nullable>
+     6	    <IsPackable>false</IsPackable>
+     7	  </PropertyGroup>
+     8	  <ItemGroup>
+     9	    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    10	    <PackageReference Include="xunit" />
+    11	    <PackageReference Include="xunit.runner.visualstudio" />
+    12	  </ItemGroup>
+    13	</Project>
+===== tests/Clean.Tests/Clean.Tests.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <ItemGroup>
+     3	    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.0" />
+     4	    <PackageReference Include="Testcontainers.PostgreSql" Version="3.9.0" />
+     5	    <PackageReference Include="bunit" Version="1.28.9" />
+     6	    <PackageReference Include="xunit" Version="2.7.0" />
+     7	    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+     8	    <ProjectReference Include="../../src/Api/Clean.Api.csproj" />
+     9	  </ItemGroup>
+    10	</Project>
+===== benchmarks/Clean.Benchmarks/ReportBenchmarks.cs =====
+     1	using BenchmarkDotNet.Attributes;
+     2	using BenchmarkDotNet.Running;
+     3	using Clean.Api;
+     4	using Clean.Domain;
+     5	
+     6	namespace Clean.Benchmarks;
+     7	
+     8	[MemoryDiagnoser]
+     9	public class ReportBenchmarks
+    10	{
+    11	    private readonly ReportService _service = new();
+    12	    private readonly IReadOnlyList<Order> _orders = new[]
+    13	    {
+    14	        new Order { Id = Guid.NewGuid(), CustomerName = "Ada", Total = 42m }
+    15	    };
+    16	
+    17	    [Benchmark]
+    18	    public string BuildReport() => _service.BuildReport(_orders);
+    19	}
+    20	
+    21	public static class Program
+    22	{
+    23	    public static void Main(string[] args) => BenchmarkRunner.Run<ReportBenchmarks>();
+    24	}
+===== benchmarks/Clean.Benchmarks/Clean.Benchmarks.csproj =====
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <PropertyGroup>
+     3	    <OutputType>Exe</OutputType>
+     4	  </PropertyGroup>
+     5	  <ItemGroup>
+     6	    <PackageReference Include="BenchmarkDotNet" Version="0.13.12" />
+     7	    <ProjectReference Include="../../src/Api/Clean.Api.csproj" />
+     8	  </ItemGroup>
+     9	</Project>
+> build · muse-ember-1.1
+[0m→ [0mRead .github/workflows/ci.yml 
+> build · muse-ember-1.1
+[0m$ [0mls -R; echo "---scripts---"; ls -l scripts 2>&1; echo "---grep OrderListPage---"; grep -rn "OrderListPage\|class.*Page\|razor\|Razor\|Blazor" --include="*.cs" --include="*.csproj" --include="*.razor" . 2>/dev/null; echo "---grep sync/async---"; grep -rn "\.Result\|\.Wait()\|GetAwaiter\|Task\.Run\|async void\|lock \|Semaphore\|Mutex\|Concurrent\|Channel\|BlockingCollection\|Thread\.Sleep\|lock(" --include="*.cs" src tests benchmarks; echo "---grep transactions/concurrency---"; grep -rn "Transaction\|RowVersion\|Concurrency\|IsRowVersion\|SaveChanges\|BeginTransaction\|ExecutionStrategy\|Retry\|Serializable\|Repeatable" --include="*.cs" src tests; echo "---grep observability---"; grep -rn "Activity\|Meter\|Counter\|Histogram\|Log\|ILogger\|Serilog\|OpenTelemetry\|AddSource\|StartsActivity\|traceId\|TraceIdentifier" --include="*.cs" src tests; echo "---grep coverage/format/analyzers---"; grep -rn "coverlet\|IsTrimmable\|Trim\|PublishTrimmed\|AOT\|NativeAOT\|JsonSerializable\|GeneratedRegex\|SourceGenerator" --include="*.cs" --include="*.csproj" --include="*.props" .; cat Directory.Packages.props 2>&1; ls -a; find . -name "*.runsettings" -o -name "global.json" -o -name "packages.lock.json" -o -name "*.json" | head -n 100
+.:
+benchmarks
+Clean.sln
+Directory.Build.props
+docker-compose.yml
+Dockerfile
+docs
+README.md
+src
+tests
+
+./benchmarks:
+Clean.Benchmarks
+
+./benchmarks/Clean.Benchmarks:
+Clean.Benchmarks.csproj
+ReportBenchmarks.cs
+
+./docs:
+runbooks
+
+./docs/runbooks:
+diagnostics.md
+
+./src:
+Api
+Domain
+Infrastructure
+Shared
+
+./src/Api:
+Clean.Api.csproj
+Controllers
+Program.cs
+ReportService.cs
+Telemetry.cs
+
+./src/Api/Controllers:
+OrdersController.cs
+
+./src/Domain:
+Clean.Domain.csproj
+Invoice.cs
+Order.cs
+
+./src/Infrastructure:
+CleanDbContext.cs
+Clean.Infrastructure.csproj
+OrderService.cs
+
+./src/Shared:
+Clean.Shared.csproj
+OrderDtos.cs
+
+./tests:
+Clean.Architecture.Tests
+Clean.E2E.Tests
+Clean.Tests
+
+./tests/Clean.Architecture.Tests:
+ArchitectureTests.cs
+Clean.Architecture.Tests.csproj
+
+./tests/Clean.E2E.Tests:
+Clean.E2E.Tests.csproj
+StackSmokeTests.cs
+
+./tests/Clean.Tests:
+AllocationBudgetTests.cs
+Clean.Tests.csproj
+OrderListPageTests.cs
+OrdersApiTests.cs
+---scripts---
+ls: cannot access 'scripts': No such file or directory
+---grep OrderListPage---
+./tests/Clean.Tests/OrderListPageTests.cs:7:public class OrderListPageTests : TestContext
+./tests/Clean.Tests/OrderListPageTests.cs:13:        var cut = RenderComponent<OrderListPage>();
+---grep sync/async---
+---grep transactions/concurrency---
+src/Infrastructure/OrderService.cs:21:        var strategy = _db.Database.CreateExecutionStrategy();
+src/Infrastructure/OrderService.cs:25:            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+src/Infrastructure/OrderService.cs:35:                await _db.SaveChangesAsync(ct);
+src/Infrastructure/OrderService.cs:37:            catch (DbUpdateConcurrencyException conflict)
+src/Infrastructure/OrderService.cs:47:                await _db.SaveChangesAsync(ct);
+src/Infrastructure/CleanDbContext.cs:19:        modelBuilder.Entity<Order>().Property(o => o.RowVersion).IsRowVersion();
+src/Infrastructure/CleanDbContext.cs:20:        modelBuilder.Entity<Invoice>().Property(i => i.RowVersion).IsRowVersion();
+src/Domain/Order.cs:8:    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+src/Domain/Invoice.cs:8:    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+src/Api/ReportService.cs:21:[JsonSerializable(typeof(IReadOnlyList<Order>))]
+src/Api/Program.cs:23:    npgsql => npgsql.EnableRetryOnFailure()));
+---grep observability---
+src/Infrastructure/OrderService.cs:10:    private static readonly ActivitySource OrdersActivity = new("Clean.Orders");
+src/Infrastructure/OrderService.cs:20:        using var activity = OrdersActivity.StartActivity("orders.create");
+src/Api/Telemetry.cs:9:    public static readonly ActivitySource ActivitySource = new(SourceName);
+src/Api/Telemetry.cs:10:    public static readonly Meter Meter = new(SourceName);
+src/Api/Telemetry.cs:11:    public static readonly Counter<long> OrdersCreated = Meter.CreateCounter<long>("clean.orders.created");
+src/Api/Program.cs:8:using OpenTelemetry.Metrics;
+src/Api/Program.cs:9:using OpenTelemetry.Trace;
+src/Api/Program.cs:28:builder.Services.AddOpenTelemetry()
+src/Api/Program.cs:30:        .AddSource(Telemetry.SourceName)
+src/Api/Program.cs:36:        .AddMeter(Telemetry.SourceName)
+src/Api/Program.cs:52:        extensions: new Dictionary<string, object?> { ["traceId"] = context.TraceIdentifier });
+---grep coverage/format/analyzers---
+./src/Api/ReportService.cs:10:    [GeneratedRegex(@"[A-Z]{2,}")]
+./src/Api/ReportService.cs:21:[JsonSerializable(typeof(IReadOnlyList<Order>))]
+cat: Directory.Packages.props: No such file or directory
+.
+..
+benchmarks
+Clean.sln
+Directory.Build.props
+docker-compose.yml
+Dockerfile
+docs
+.editorconfig
+.git
+.github
+README.md
+src
+tests
+> build · muse-ember-1.1
+[0m$ [0mgit status --short; echo "---log---"; git log --oneline -5 2>&1 | head -20; echo "---ignore files---"; ls -la .dockerignore .gitignore global.json Directory.Packages.props packages.lock.json 2>&1; find . -path ./.git -prune -o -name "*.lock.json" -print -o -name "dependabot*" -print -o -name "*.razor" -print -o -name "*Migration*" -print; echo "---grep auth---"; grep -rn "Authentication\|AddAuthorization\|RequireAuthenticated\|AllowAnonymous\|FallbackPolicy" --include="*.cs" src tests; echo "---grep logging---"; grep -rn "ILogger\|LogInformation\|AddLogging\|Serilog\|AddOpenTelemetry" --include="*.cs" src; echo "---grep OrdersCreated/ActivitySource usage---"; grep -rn "OrdersCreated\|Telemetry\.ActivitySource\|Telemetry\.Meter" --include="*.cs" src tests benchmarks; echo "---grep coverlet/codecoverage---"; grep -rni "coverlet\|collect.*coverage\|IsTestProject" --include="*.csproj" --include="*.props" --include="*.yml" . 2>/dev/null | grep -v "^./.git"; echo "---grep versions central---"; grep -rn "Version=" --include="*.csproj" src tests benchmarks; echo "---dotnet---"; which dotnet && dotnet --version 2>&1 | head -5
+---log---
+6a46573 baseline
+---ignore files---
+ls: cannot access '.dockerignore': No such file or directory
+ls: cannot access '.gitignore': No such file or directory
+ls: cannot access 'global.json': No such file or directory
+ls: cannot access 'Directory.Packages.props': No such file or directory
+ls: cannot access 'packages.lock.json': No such file or directory
+---grep auth---
+src/Api/Program.cs:24:builder.Services.AddAuthorization(o =>
+src/Api/Program.cs:26:    o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+src/Api/Program.cs:61:}).AllowAnonymous();
+src/Api/Program.cs:65:}).AllowAnonymous();
+---grep logging---
+src/Api/Program.cs:28:builder.Services.AddOpenTelemetry()
+---grep OrdersCreated/ActivitySource usage---
+src/Api/Telemetry.cs:11:    public static readonly Counter<long> OrdersCreated = Meter.CreateCounter<long>("clean.orders.created");
+---grep coverlet/codecoverage---
+---grep versions central---
+src/Infrastructure/Clean.Infrastructure.csproj:3:    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />
+src/Api/Clean.Api.csproj:3:    <PackageReference Include="Asp.Versioning.Mvc" Version="8.1.0" />
+src/Api/Clean.Api.csproj:4:    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.8.0" />
+src/Api/Clean.Api.csproj:5:    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.8.1" />
+src/Api/Clean.Api.csproj:6:    <PackageReference Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.0.0-beta.12" />
+src/Api/Clean.Api.csproj:7:    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.8.1" />
+src/Api/Clean.Api.csproj:8:    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.8.0" />
+src/Api/Clean.Api.csproj:9:    <PackageReference Include="AspNetCore.HealthChecks.NpgSql" Version="8.0.0" />
+tests/Clean.Tests/Clean.Tests.csproj:3:    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.0" />
+tests/Clean.Tests/Clean.Tests.csproj:4:    <PackageReference Include="Testcontainers.PostgreSql" Version="3.9.0" />
+tests/Clean.Tests/Clean.Tests.csproj:5:    <PackageReference Include="bunit" Version="1.28.9" />
+tests/Clean.Tests/Clean.Tests.csproj:6:    <PackageReference Include="xunit" Version="2.7.0" />
+tests/Clean.Tests/Clean.Tests.csproj:7:    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+tests/Clean.Architecture.Tests/Clean.Architecture.Tests.csproj:3:    <PackageReference Include="xunit" Version="2.7.0" />
+tests/Clean.Architecture.Tests/Clean.Architecture.Tests.csproj:4:    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+benchmarks/Clean.Benchmarks/Clean.Benchmarks.csproj:6:    <PackageReference Include="BenchmarkDotNet" Version="0.13.12" />
+---dotnet---
+/home/arggondev/.local/share/mise/dotnet-root/dotnet
+11.0.101
+> build · muse-ember-1.1
+[0m$ [0mmkdir -p /tmp/opencode/verify-clean && cp -r . /tmp/opencode/verify-clean/repo 2>/dev/null; ls /tmp/opencode/verify-clean/repo/Clean.sln && timeout 240 dotnet build /tmp/opencode/verify-clean/repo/Clean.sln --nologo -v q 2>&1 | tail -n 120
+/tmp/opencode/verify-clean/repo/Clean.sln
+
+Welcome to .NET 11.0!
+---------------------
+SDK Version: 11.0.101
+
+Telemetry
+---------
+The .NET tools collect usage data in order to help us improve your experience. It is collected by Microsoft and shared with the community. You can opt-out of telemetry by setting the DOTNET_CLI_TELEMETRY_OPTOUT environment variable to '1' or 'true' using your favorite shell.
+
+Read more about .NET CLI Tools telemetry: https://aka.ms/dotnet-cli-telemetry
+
+----------------
+Installed an ASP.NET Core HTTPS development certificate.
+To trust the certificate, run 'dotnet dev-certs https --trust'
+Learn about HTTPS: https://aka.ms/dotnet-https
+
+----------------
+Write your first app: https://aka.ms/dotnet-hello-world
+Find out what's new: https://aka.ms/dotnet-whats-new
+Explore documentation: https://aka.ms/dotnet-docs
+Report issues and find source on GitHub: https://github.com/dotnet/core
+Use 'dotnet --help' to see available commands or visit: https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/NuGet.targets(200,5): warning : Unable to find a project to restore! [/tmp/opencode/verify-clean/repo/Clean.sln]
+
+Build succeeded.
+
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/NuGet.targets(200,5): warning : Unable to find a project to restore! [/tmp/opencode/verify-clean/repo/Clean.sln]
+    1 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.03
+> build · muse-ember-1.1
+[0m$ [0mdotnet build /tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj --nologo -v q 2>&1 | tail -n 80; echo "EXIT:$?"
+/tmp/opencode/verify-clean/repo/src/Infrastructure/Clean.Infrastructure.csproj : warning NU1903: Package 'Microsoft.Extensions.Caching.Memory' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-qj66-m88j-hmgj [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+/tmp/opencode/verify-clean/repo/src/Infrastructure/Clean.Infrastructure.csproj : warning NU1903: Package 'Npgsql' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-x9vc-6hfv-hg8c [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1903: Package 'Microsoft.Extensions.Caching.Memory' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-qj66-m88j-hmgj
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1903: Package 'Npgsql' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-x9vc-6hfv-hg8c
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1902: Package 'OpenTelemetry.Api' 1.9.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-g94r-2vxg-569j
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1902: Package 'OpenTelemetry.Exporter.OpenTelemetryProtocol' 1.8.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-4625-4j76-fww9
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1903: Package 'Microsoft.Extensions.Caching.Memory' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-qj66-m88j-hmgj
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1903: Package 'Npgsql' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-x9vc-6hfv-hg8c
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1902: Package 'OpenTelemetry.Api' 1.9.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-g94r-2vxg-569j
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1902: Package 'OpenTelemetry.Exporter.OpenTelemetryProtocol' 1.8.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-4625-4j76-fww9
+/tmp/opencode/verify-clean/repo/src/Infrastructure/Clean.Infrastructure.csproj : warning NU1903: Package 'Microsoft.Extensions.Caching.Memory' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-qj66-m88j-hmgj
+/tmp/opencode/verify-clean/repo/src/Infrastructure/Clean.Infrastructure.csproj : warning NU1903: Package 'Npgsql' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-x9vc-6hfv-hg8c
+/tmp/opencode/verify-clean/repo/src/Shared/OrderDtos.cs(1,17): error CA1716: Rename namespace Clean.Shared so that it no longer conflicts with the reserved language keyword 'Shared'. Using a reserved keyword as the name of a namespace makes it harder for consumers in other languages to use the namespace. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1716) [/tmp/opencode/verify-clean/repo/src/Shared/Clean.Shared.csproj]
+
+Build FAILED.
+
+/tmp/opencode/verify-clean/repo/src/Infrastructure/Clean.Infrastructure.csproj : warning NU1903: Package 'Microsoft.Extensions.Caching.Memory' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-qj66-m88j-hmgj [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+/tmp/opencode/verify-clean/repo/src/Infrastructure/Clean.Infrastructure.csproj : warning NU1903: Package 'Npgsql' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-x9vc-6hfv-hg8c [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1903: Package 'Microsoft.Extensions.Caching.Memory' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-qj66-m88j-hmgj
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1903: Package 'Npgsql' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-x9vc-6hfv-hg8c
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1902: Package 'OpenTelemetry.Api' 1.9.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-g94r-2vxg-569j
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1902: Package 'OpenTelemetry.Exporter.OpenTelemetryProtocol' 1.8.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-4625-4j76-fww9
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1903: Package 'Microsoft.Extensions.Caching.Memory' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-qj66-m88j-hmgj
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1903: Package 'Npgsql' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-x9vc-6hfv-hg8c
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1902: Package 'OpenTelemetry.Api' 1.9.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-g94r-2vxg-569j
+/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj : warning NU1902: Package 'OpenTelemetry.Exporter.OpenTelemetryProtocol' 1.8.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-4625-4j76-fww9
+/tmp/opencode/verify-clean/repo/src/Infrastructure/Clean.Infrastructure.csproj : warning NU1903: Package 'Microsoft.Extensions.Caching.Memory' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-qj66-m88j-hmgj
+/tmp/opencode/verify-clean/repo/src/Infrastructure/Clean.Infrastructure.csproj : warning NU1903: Package 'Npgsql' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-x9vc-6hfv-hg8c
+/tmp/opencode/verify-clean/repo/src/Shared/OrderDtos.cs(1,17): error CA1716: Rename namespace Clean.Shared so that it no longer conflicts with the reserved language keyword 'Shared'. Using a reserved keyword as the name of a namespace makes it harder for consumers in other languages to use the namespace. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1716) [/tmp/opencode/verify-clean/repo/src/Shared/Clean.Shared.csproj]
+    12 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:03.32
+EXIT:0
+> build · muse-ember-1.1
+[0m$ [0mdotnet build /tmp/opencode/verify-clean/repo/tests/Clean.Tests/Clean.Tests.csproj --nologo -v q -p:NoWarn=CA1716%3BNU1901%3BNU1902%3BNU1903%3BNU1904 2>&1 | tail -n 60; dotnet build /tmp/opencode/verify-clean/repo/tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj --nologo -v q 2>&1 | tail -n 40
+/tmp/opencode/verify-clean/repo/src/Api/Program.cs(17,31): error CS0246: The type or namespace name 'ApiVersion' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+/tmp/opencode/verify-clean/repo/src/Api/ReportService.cs(16,21): error CA1875: Use 'Regex.Count' instead of 'Regex.Matches(...).Count' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1875) [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+/tmp/opencode/verify-clean/repo/src/Api/Program.cs(40,64): error CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861) [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+/tmp/opencode/verify-clean/repo/src/Api/Program.cs(41,77): error CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861) [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+/tmp/opencode/verify-clean/repo/src/Api/ReportService.cs(22,24): error CA1852: Type 'CleanJsonContext' can be sealed because it has no subtypes in its containing assembly and is not externally visible (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1852) [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+
+Build FAILED.
+
+/tmp/opencode/verify-clean/repo/src/Api/Program.cs(17,31): error CS0246: The type or namespace name 'ApiVersion' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+/tmp/opencode/verify-clean/repo/src/Api/ReportService.cs(16,21): error CA1875: Use 'Regex.Count' instead of 'Regex.Matches(...).Count' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1875) [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+/tmp/opencode/verify-clean/repo/src/Api/Program.cs(40,64): error CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861) [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+/tmp/opencode/verify-clean/repo/src/Api/Program.cs(41,77): error CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861) [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+/tmp/opencode/verify-clean/repo/src/Api/ReportService.cs(22,24): error CA1852: Type 'CleanJsonContext' can be sealed because it has no subtypes in its containing assembly and is not externally visible (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1852) [/tmp/opencode/verify-clean/repo/src/Api/Clean.Api.csproj]
+    0 Warning(s)
+    5 Error(s)
+
+Time Elapsed 00:00:17.98
+/tmp/opencode/verify-clean/repo/tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj : error NU1015: The following PackageReference item(s) do not have a version specified: Microsoft.NET.Test.Sdk, xunit, xunit.runner.visualstudio
+
+Build FAILED.
+
+/tmp/opencode/verify-clean/repo/tests/Clean.E2E.Tests/Clean.E2E.Tests.csproj : error NU1015: The following PackageReference item(s) do not have a version specified: Microsoft.NET.Test.Sdk, xunit, xunit.runner.visualstudio
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:00.05
+> build · muse-ember-1.1
+[0m$ [0mpython3 - <<'PY'
+import pathlib
+p=pathlib.Path("/tmp/opencode/verify-clean/repo/src/Api/Program.cs")
+t=p.read_text()
+p.write_text(t.replace("using Microsoft.AspNetCore.Mvc;", "using Microsoft.AspNetCore.Mvc;\nusing Asp.Versioning;"))
+PY
+dotnet build /tmp/opencode/verify-clean/repo/tests/Clean.Tests/Clean.Tests.csproj --nologo -v q -p:NoWarn=CA1716%3BCA1875%3BCA1861%3BCA1852%3BNU1901%3BNU1902%3BNU1903%3BNU1904 2>&1 | tail -n 50
+/tmp/opencode/verify-clean/repo/tests/Clean.Tests/OrderListPageTests.cs(13,35): error CS0246: The type or namespace name 'OrderListPage' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/verify-clean/repo/tests/Clean.Tests/Clean.Tests.csproj]
+/tmp/opencode/verify-clean/repo/tests/Clean.Tests/OrderListPageTests.cs(10,17): error CA1707: Remove the underscores from member name Clean.Tests.OrderListPageTests.Render_RequiresNoLooseJsInterop() (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1707) [/tmp/opencode/verify-clean/repo/tests/Clean.Tests/Clean.Tests.csproj]
+/tmp/opencode/verify-clean/repo/tests/Clean.Tests/AllocationBudgetTests.cs(12,17): error CA1707: Remove the underscores from member name Clean.Tests.AllocationBudgetTests.BuildReport_stays_within_allocation_budget() (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1707) [/tmp/opencode/verify-clean/repo/tests/Clean.Tests/Clean.Tests.csproj]
+/tmp/opencode/verify-clean/repo/tests/Clean.Tests/OrdersApiTests.cs(18,23): error CA1707: Remove the underscores from member name Clean.Tests.OrdersApiTests.HealthLive_ReturnsOk_AgainstRealDatabase() (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1707) [/tmp/opencode/verify-clean/repo/tests/Clean.Tests/Clean.Tests.csproj]
+
+Build FAILED.
+
+/tmp/opencode/verify-clean/repo/tests/Clean.Tests/OrderListPageTests.cs(13,35): error CS0246: The type or namespace name 'OrderListPage' could not be found (are you missing a using directive or an assembly reference?) [/tmp/opencode/verify-clean/repo/tests/Clean.Tests/Clean.Tests.csproj]
+/tmp/opencode/verify-clean/repo/tests/Clean.Tests/OrderListPageTests.cs(10,17): error CA1707: Remove the underscores from member name Clean.Tests.OrderListPageTests.Render_RequiresNoLooseJsInterop() (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1707) [/tmp/opencode/verify-clean/repo/tests/Clean.Tests/Clean.Tests.csproj]
+/tmp/opencode/verify-clean/repo/tests/Clean.Tests/AllocationBudgetTests.cs(12,17): error CA1707: Remove the underscores from member name Clean.Tests.AllocationBudgetTests.BuildReport_stays_within_allocation_budget() (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1707) [/tmp/opencode/verify-clean/repo/tests/Clean.Tests/Clean.Tests.csproj]
+/tmp/opencode/verify-clean/repo/tests/Clean.Tests/OrdersApiTests.cs(18,23): error CA1707: Remove the underscores from member name Clean.Tests.OrdersApiTests.HealthLive_ReturnsOk_AgainstRealDatabase() (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1707) [/tmp/opencode/verify-clean/repo/tests/Clean.Tests/Clean.Tests.csproj]
+    0 Warning(s)
+    4 Error(s)
+
+Time Elapsed 00:00:00.49
+> build · muse-ember-1.1
+[0m$ [0mdotnet test /tmp/opencode/verify-clean/repo/tests/Clean.Architecture.Tests/Clean.Architecture.Tests.csproj --nologo -v q 2>&1 | tail -n 40; echo "---sln restore/test behavior in copy---"; dotnet test /tmp/opencode/verify-clean/repo/Clean.sln --nologo -v q 2>&1 | tail -n 30; git -C . status --short
+/tmp/opencode/verify-clean/repo/tests/Clean.Architecture.Tests/ArchitectureTests.cs(9,17): error CA1707: Remove the underscores from member name Clean.Architecture.Tests.ArchitectureTests.Domain_HasNoInfrastructureOrEfCoreReferences() (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1707) [/tmp/opencode/verify-clean/repo/tests/Clean.Architecture.Tests/Clean.Architecture.Tests.csproj]
+---sln restore/test behavior in copy---
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/NuGet.targets(200,5): warning : Unable to find a project to restore! [/tmp/opencode/verify-clean/repo/Clean.sln]
+> build · muse-ember-1.1
+[0m$ [0mgrep -rn "ReportService\|BuildReport" --include="*.cs" src tests benchmarks; echo "---migrations---"; find . -path ./.git -prune -o -iname "*migration*" -print; echo "---permissions in ci---"; grep -n "permissions\|environment:\|timeout" .github/workflows/ci.yml; echo "---StoreId usage---"; grep -rn "StoreId\|ProductId" --include="*.cs" src tests; echo "---git status---"; git status --short
+src/Api/ReportService.cs:8:public partial class ReportService
+src/Api/ReportService.cs:13:    public string BuildReport(IReadOnlyList<Order> orders)
+tests/Clean.Tests/AllocationBudgetTests.cs:12:    public void BuildReport_stays_within_allocation_budget()
+tests/Clean.Tests/AllocationBudgetTests.cs:14:        var service = new ReportService();
+tests/Clean.Tests/AllocationBudgetTests.cs:20:        _ = service.BuildReport(orders);
+tests/Clean.Tests/AllocationBudgetTests.cs:23:        _ = service.BuildReport(orders);
+tests/Clean.Tests/AllocationBudgetTests.cs:28:            $"BuildReport allocated {allocated} bytes; budget is {ReportAllocationBudgetBytes} bytes.");
+benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:11:    private readonly ReportService _service = new();
+benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:18:    public string BuildReport() => _service.BuildReport(_orders);
+---migrations---
+---permissions in ci---
+---StoreId usage---
+src/Shared/OrderDtos.cs:3:public record OrderCreateRequest(Guid StoreId, string CustomerName, IReadOnlyList<OrderLine> Lines);
+src/Shared/OrderDtos.cs:5:public record OrderLine(Guid ProductId, int Quantity, decimal UnitPrice);
+---git status---
+> build · muse-ember-1.1
+[0m← [0mWrite docs/dotnet-bases/AUDIT.md
+Created file successfully: docs/dotnet-bases/AUDIT.md
+> build · muse-ember-1.1
+[0m← [0mWrite docs/dotnet-bases/BACKLOG.md
+Created file successfully: docs/dotnet-bases/BACKLOG.md
+> build · muse-ember-1.1
+[0m$ [0mgit status --short; echo "---finding ids in AUDIT---"; grep -oE "^### B[1-7]-[0-9]+" docs/dotnet-bases/AUDIT.md | sed 's/^### //' | sort | uniq -c; echo "---backlog coverage check---"; for id in $(grep -oE "^### (B[1-7]-[0-9]+)" -r docs/dotnet-bases/AUDIT.md | grep -oE "B[1-7]-[0-9]+" | sort -u); do grep -q "$id" docs/dotnet-bases/BACKLOG.md || echo "MISSING in BACKLOG: $id"; done; echo "coverage check done"; grep -c "^- \[ \]" docs/dotnet-bases/BACKLOG.md
+?? docs/dotnet-bases/
+---finding ids in AUDIT---
+      1 B1-1
+      1 B1-2
+      1 B1-3
+      1 B2-1
+      1 B2-2
+      1 B2-3
+      1 B3-1
+      1 B3-2
+      1 B3-3
+      1 B3-4
+      1 B3-5
+      1 B4-1
+      1 B4-2
+      1 B4-3
+      1 B4-4
+      1 B5-1
+      1 B5-2
+      1 B5-3
+      1 B6-1
+      1 B6-2
+      1 B6-3
+      1 B6-4
+      1 B6-5
+      1 B7-1
+      1 B7-2
+      1 B7-3
+      1 B7-4
+      1 B7-5
+---backlog coverage check---
+coverage check done
+28
+> build · muse-ember-1.1

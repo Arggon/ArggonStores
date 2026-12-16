@@ -1,0 +1,4 @@
+Fixing your uneven product cards — clamping descriptions, pretty-wrapping names, and switching media to 16:9.
+I've pinpointed the three card tweaks needed; now I'll verify the correct Tailwind utilities used in this codebase before applying them.
+Edits are in and the component compiled (the test run hit a disk-quota limit in the WASM build step). I'll clean up the build artifacts.
+Changed `src/blazor/ArggonStores.Web/Components/ProductCard.razor` only: media frame now uses 16:9 (`aspect-video`), product name uses `text-pretty`, and the description (still conditional) uses `line-clamp-3` with the full text preserved in its `title` attribute.

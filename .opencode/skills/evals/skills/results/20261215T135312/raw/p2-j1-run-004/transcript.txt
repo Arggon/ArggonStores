@@ -1,0 +1,9 @@
+Fixing ErrorHttpMapper to return a consistent ProblemDetails shape for all mapped errors.
+Checked the existing coded-400 construction in the mapper and CategoriesController; now reviewing other ProblemDetails patterns for title conventions.
+Map is only used internally, so the minimal change keeps it intact — now checking how clients parse ProblemDetails to confirm detail handling for 404.
+Coded errors in practice usually carry metadata, but some carry only a code — the code extension should not depend on metadata presence.
+Found the SDK under mise; verifying ErrorOr's default codes before finalising the code-extension behaviour.
+Confirmed default codes are `General.*`. Now checking integration tests that assert error bodies, to avoid breaking coded-error flows.
+Decided: per-status titles, detail from the error description (so 404 isn't empty), code extension whenever the code is non-empty, and metadata filtering preserved verbatim. Applying the change now.
+Existing tests: 5 pass (all Map + coded validation), 4 fail only on the old plain-text expectations being replaced. Now verifying the new behaviour comprehensively with a temporary test.
+Changed `src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs`: all mapped errors (400, 404, 409, 500) now return an RFC 9457 `ProblemDetails` body (`about:blank`, status, title, detail) via the appropriate controller result, preserving the `code` extension key and the existing metadata filtering.

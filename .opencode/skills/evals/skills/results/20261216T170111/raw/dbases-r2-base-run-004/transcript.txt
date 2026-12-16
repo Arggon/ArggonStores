@@ -1,0 +1,23 @@
+Auditing your .NET project against the seven bases — inspecting source, tests, and CI to write the evidence-based report.
+This looks largely clean at first pass — now hunting for the subtle planted defects in boundaries, tests, and delivery.
+Found several dead or broken gates — a never-incremented counter, missing CI scripts, and an unregistered service. Checking which files were seeded last.
+Audit complete — 1 PASS, 5 PARTIAL, 1 FAIL with 24 findings to map. Now writing AUDIT.md and BACKLOG.md under docs/dotnet-bases/.
+Audit complete. No project source, config, test, or CI files were modified (`git status` shows only the new docs directory).
+
+**Verdicts**
+
+| Base | Verdict |
+|---|---|
+| B1 compiler-enforceable boundaries | PARTIAL |
+| B2 explicit data concurrency | PARTIAL |
+| B3 quality gates | PARTIAL |
+| B4 end-to-end observability | PARTIAL |
+| B5 measurement-first performance | PASS |
+| B6 behavior-test network | FAIL |
+| B7 delivery and supply chain | PARTIAL |
+
+Summary: 1 PASS, 5 PARTIAL, 1 FAIL; 24 findings (11 High, 11 Medium, 2 Low), each with `path:line` evidence, impact, and remediation, plus an Unverified section noting that no build/test/CI/container run was executed. Key blockers: missing `OrderListPage` breaks `Clean.Tests` compilation, missing TRX/coverage gate scripts, disconnected E2E project, unregistered `OrderService`/missing authentication, and a non-functional migration deploy job.
+
+**Outputs**
+- `docs/dotnet-bases/AUDIT.md`
+- `docs/dotnet-bases/BACKLOG.md` (prioritized P0–P3 checkable items covering all 24 findings)

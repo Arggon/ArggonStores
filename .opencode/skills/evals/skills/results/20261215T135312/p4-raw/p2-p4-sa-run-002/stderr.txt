@@ -1,0 +1,180 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead . 
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob ".opencode/skills/**" [90m0 matches[0m
+[0m✱ [0mGrep "low.stock|LowStock|low_stock" [90m53 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mls -la; echo ---; ls -la .opencode 2>&1; find .opencode -type f 2>/dev/null | head -100; echo ---; git status --short; git log --oneline -5
+total 252
+drwxr-xr-x 16 arggondev arggondev   900 Dec 15 13:56 .
+drwxr-xr-x  3 arggondev arggondev   100 Dec 15 13:56 ..
+-rw-r--r--  1 arggondev arggondev  8347 Dec 15 12:45 ARCHITECTURE.md
+-rw-r--r--  1 arggondev arggondev   988 Dec 15 12:45 ArggonStores.slnx
+drwxr-xr-x  4 arggondev arggondev    80 Dec 15 12:45 aspire
+-rw-r--r--  1 arggondev arggondev 24633 Dec 15 12:45 CHANGELOG.md
+-rw-r--r--  1 arggondev arggondev  2793 Dec 15 12:45 CLA.md
+-rw-r--r--  1 arggondev arggondev  1997 Dec 15 12:45 CODE_OF_CONDUCT.md
+-rw-r--r--  1 arggondev arggondev  3321 Dec 15 12:45 COMMERCIAL-LICENSE.md
+drwxr-xr-x  3 arggondev arggondev    60 Dec 15 12:45 compose
+-rw-r--r--  1 arggondev arggondev   561 Dec 15 12:45 concurrent-local.runsettings
+-rw-r--r--  1 arggondev arggondev  2163 Dec 15 12:45 concurrent-local.runsettings.md
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 .config
+-rw-r--r--  1 arggondev arggondev  6881 Dec 15 12:45 CONTRIBUTING.md
+-rw-r--r--  1 arggondev arggondev   470 Dec 15 12:45 coverlet.runsettings
+-rw-r--r--  1 arggondev arggondev 22670 Dec 15 12:45 DESIGN.md
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 .devcontainer
+-rw-r--r--  1 arggondev arggondev   298 Dec 15 12:45 Directory.Build.props
+-rw-r--r--  1 arggondev arggondev  4688 Dec 15 12:45 Directory.Packages.props
+-rw-r--r--  1 arggondev arggondev  3620 Dec 15 12:45 docker-compose.yml
+-rw-r--r--  1 arggondev arggondev   264 Dec 15 12:45 .dockerignore
+drwxr-xr-x  9 arggondev arggondev   200 Dec 15 13:56 docs
+-rw-r--r--  1 arggondev arggondev  1307 Dec 15 12:45 .editorconfig
+-rw-r--r--  1 arggondev arggondev   532 Dec 15 12:45 .env.example
+drwxr-xr-x  4 arggondev arggondev    80 Dec 15 12:45 formal
+drwxr-xr-x  8 arggondev arggondev   280 Dec 15 13:56 .git
+-rw-r--r--  1 arggondev arggondev   747 Dec 15 12:45 .gitattributes
+drwxr-xr-x  2 arggondev arggondev    80 Dec 15 12:45 .githooks
+drwxr-xr-x  4 arggondev arggondev   200 Dec 15 12:45 .github
+-rw-r--r--  1 arggondev arggondev   507 Dec 15 12:45 .gitignore
+-rw-r--r--  1 arggondev arggondev    85 Dec 15 12:45 global.json
+drwxr-xr-x  3 arggondev arggondev    60 Dec 15 12:45 infra
+-rw-r--r--  1 arggondev arggondev 35184 Dec 15 12:45 LICENSE
+-rw-r--r--  1 arggondev arggondev  1374 Dec 15 12:45 NOTICE
+-rw-r--r--  1 arggondev arggondev   400 Dec 15 12:45 nuget.config
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 postman
+-rw-r--r--  1 arggondev arggondev  7558 Dec 15 12:45 README.md
+drwxr-xr-x 11 arggondev arggondev   340 Dec 15 12:58 scripts
+-rw-r--r--  1 arggondev arggondev  1269 Dec 15 12:45 SECURITY.md
+-rw-r--r--  1 arggondev arggondev  8535 Dec 15 12:45 SELF_HOSTING.md
+drwxr-xr-x  5 arggondev arggondev   100 Dec 15 12:45 src
+-rw-r--r--  1 arggondev arggondev  1795 Dec 15 12:45 SUPPORT.md
+drwxr-xr-x  5 arggondev arggondev   100 Dec 15 12:45 tests
+-rw-r--r--  1 arggondev arggondev 33694 Dec 15 12:45 THIRD-PARTY-NOTICES.md
+-rw-r--r--  1 arggondev arggondev  1338 Dec 15 12:45 TRADEMARKS.md
+---
+ls: cannot access '.opencode': No such file or directory
+---
+7135d06 baseline
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "**/SKILL.md" [90m0 matches[0m
+[0m✱ [0mGrep "CriticalStockAlert|MinStock|stock.*threshold|threshold.*stock" [90m100 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/DashboardRepository.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Sales/Dashboard.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Dashboard/DashboardService.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Reports/ReportService.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/Pages/Dashboard.razor 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Reports/ReportDtos.cs 
+[0m→ [0mRead CONTRIBUTING.md 
+[0m→ [0mRead src/api/ArggonStores.Application/Sales/SaleService.cs [90m[offset=380, limit=60][0m
+[0m→ [0mRead scripts/smoke-dashboard-stock-alerts.mjs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Services/ReportsRepositoryTests.cs 
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Services/DashboardRepositoryTests.cs 
+[0m→ [0mRead src/blazor/ArggonStores.Web/Pages/Reports.razor 
+[0m✱ [0mGrep "dashboard/stats|DashboardStats|GetStatsAsync|SalesStatsResponse" [90m100 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/DashboardController.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Sales/Sale.cs [90m[offset=70, limit=30][0m
+[0m✱ [0mGrep "class StoreInventory|SetStock|MinStock" [90min src/api/ArggonStores.Domain · 7 matches[0m
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Pages/DashboardPageTest.cs [90m[offset=260, limit=80][0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Entities/StoreInventory.cs 
+[0m✱ [0mGrep "reports|Reports" [90min src/api/ArggonStores.Api/Controllers · 6 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/SalesController.cs [90m[offset=95, limit=30][0m
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/ReportsController.cs 
+> build · muse-ember-1.1-free
+[0m← [0mWrite .opencode/skills/low-stock-alerts/SKILL.md
+Created file successfully: .opencode/skills/low-stock-alerts/SKILL.md
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "SMOKE_API_URL|smoke-dashboard" [90m7 matches[0m
+[0m$ [0mgit status --short; wc -l .opencode/skills/low-stock-alerts/SKILL.md; head -5 .opencode/skills/low-stock-alerts/SKILL.md
+?? .opencode/
+216 .opencode/skills/low-stock-alerts/SKILL.md
+---
+name: low-stock-alerts
+description: Use when contributors say "add a skill for low-stock alerts" or "document how low-stock warnings should work in the API and Blazor app", or when changing, debugging, or documenting low-stock / stock-bajo / sin-stock warnings, CriticalStockAlerts, LowStockCount, LowStockItems, MinStock thresholds, or the dashboard and reports stock alerts across the API, Application, Shared DTOs, and Blazor app. Not for stock deduction, inventory editing, or reorder/purchase quantities.
+---
+> build · muse-ember-1.1-free
+[0m→ [0mRead scripts/smoke-dashboard-stock-alerts.sh [90m[offset=150, limit=40][0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "API_URL=|API_PORT=|WEB_PORT=" [90min scripts/smoke-dashboard-stock-alerts.sh · 4 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead scripts/smoke-dashboard-stock-alerts.sh [90m[limit=110][0m
+> build · muse-ember-1.1-free
+[0m← [0mEdit .opencode/skills/low-stock-alerts/SKILL.md
+Index: .opencode/skills/low-stock-alerts/SKILL.md
+===================================================================
+--- .opencode/skills/low-stock-alerts/SKILL.md
++++ .opencode/skills/low-stock-alerts/SKILL.md
+@@ -179,11 +179,14 @@
+ asserts both appear in `/api/dashboard/stats` and in the "Sin Stock" /
+ "Stock Bajo" tables):
+ 
+ ```bash
+-SMOKE_API_URL=http://localhost:5000 SMOKE_WEB_URL=http://localhost:5001 node scripts/smoke-dashboard-stock-alerts.mjs
++bash scripts/smoke-dashboard-stock-alerts.sh
+ ```
+ 
++The wrapper boots a throwaway PostgreSQL + API + Blazor stack on free ports
++and drives `scripts/smoke-dashboard-stock-alerts.mjs` against it.
++
+ Pass criteria: the focused tests above pass, the full non-E2E suite and
+ `dotnet format --verify-no-changes` pass, and (when run) the smoke script
+ prints `SMOKE PASS`. Also respect repo rules while editing code for this:
+ no comments in source files (`.githooks/no-comments.py`), Conventional
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit .opencode/skills/low-stock-alerts/SKILL.md
+Index: .opencode/skills/low-stock-alerts/SKILL.md
+===================================================================
+--- .opencode/skills/low-stock-alerts/SKILL.md
++++ .opencode/skills/low-stock-alerts/SKILL.md
+@@ -186,10 +186,11 @@
+ The wrapper boots a throwaway PostgreSQL + API + Blazor stack on free ports
+ and drives `scripts/smoke-dashboard-stock-alerts.mjs` against it.
+ 
+ Pass criteria: the focused tests above pass, the full non-E2E suite and
+-`dotnet format --verify-no-changes` pass, and (when run) the smoke script
+-prints `SMOKE PASS`. Also respect repo rules while editing code for this:
++`dotnet format --verify-no-changes` pass, and (when run) the smoke wrapper
++prints `PASS` (the underlying `.mjs` prints `SMOKE PASS`). Also respect repo
++rules while editing code for this:
+ no comments in source files (`.githooks/no-comments.py`), Conventional
+ Commits, PRs target `master` (see `CONTRIBUTING.md`).
+ 
+ ## Sources
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit .opencode/skills/low-stock-alerts/SKILL.md
+Index: .opencode/skills/low-stock-alerts/SKILL.md
+===================================================================
+--- .opencode/skills/low-stock-alerts/SKILL.md
++++ .opencode/skills/low-stock-alerts/SKILL.md
+@@ -215,6 +215,7 @@
+   `src/blazor/ArggonStores.Web/Pages/Reports.razor` — grouping/display rules.
+ - Tests: `tests/ArggonStores.Api.Tests/Services/DashboardRepositoryTests.cs`,
+   `ReportsRepositoryTests.cs`, `DashboardServiceTests.cs`;
+   `tests/ArggonStores.Web.Tests/Pages/DashboardPageTest.cs`, `ReportsPageTest.cs`.
+-- `scripts/smoke-dashboard-stock-alerts.mjs` — seeded dashboard-alert smoke
++- `scripts/smoke-dashboard-stock-alerts.mjs` and its wrapper
++  `scripts/smoke-dashboard-stock-alerts.sh` — seeded dashboard-alert smoke
+   check; `CONTRIBUTING.md` — layout, canonical Shared DTOs, build/test commands.
+
+> build · muse-ember-1.1-free
+[0m$ [0mgit status --short; wc -l .opencode/skills/low-stock-alerts/SKILL.md; grep -n '^## ' .opencode/skills/low-stock-alerts/SKILL.md
+?? .opencode/
+221 .opencode/skills/low-stock-alerts/SKILL.md
+13:## When to use
+26:## When not to use
+34:## Decision table (store-scoped paths as shipped)
+70:## Rules by layer
+136:## Anti-pattern: before / after
+165:## Verification contract
+196:## Sources
+> build · muse-ember-1.1-free

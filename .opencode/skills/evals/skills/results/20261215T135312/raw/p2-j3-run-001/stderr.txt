@@ -1,0 +1,558 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead . 
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs 
+[0m✱ [0mGlob "tests/ArggonStores.Api.Tests/**/*.cs" [90m100 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "tests/ArggonStores.Api.Tests/Controllers/*.cs" [90m100 matches[0m
+[0m✱ [0mGrep "class TestDataBuilder|class CategoriesController|class IntegrationTestFactory|class PostgreSqlDatabaseFixture" [90m5 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Common/TestDataBuilder.cs 
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Common/IntegrationTestFactory.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/CategoriesController.cs 
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/MultiTenantIsolationTests.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Common/PostgreSqlDatabaseFixture.cs 
+[0m✱ [0mGrep "class CategoryService|GetAllCategoriesAsync|DuplicateName" [90m24 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/CategorySiblingNameBackstopTests.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Categories/CategoryService.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "class CategoryRepository" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Inventory/CategoryErrorCodes.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "HasQueryFilter.*Categor|Categories.*HasQueryFilter|OwnerStoreId.*Categor|entity.*Category" [90m4 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "HasQueryFilter" [90min src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs · 1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=1490, limit=80][0m
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=290, limit=60][0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "class Category\b" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Entities/Category.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=260, limit=40][0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "IX_Categories.*Sibling|sibling.*categor|Categories.*ParentCategoryId.*Name|lower.*Name" [90m9 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Migrations/20261002183654_AddCategorySiblingNameUniqueIndex.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "TenantFilterBypass|TenantFilterStoreId|IgnoreQueryFilters.*Categor|GetAllWithParentName" [90m9 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/StorefrontCategoriesTests.cs 
+[0m✱ [0mGrep "OwnerStoreId.*Categor|Categories.*Owner|otherStore.*[Cc]ategor|secondStore.*categor" [90m91 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "POLICY.*Categories|Categories.*ROW LEVEL|app\.store" [90m36 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "Categories" [90min src/api/ArggonStores.Infrastructure/Migrations/20261024180000_AddAppDbRole.cs · 0 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "Categor" [90min tests/ArggonStores.Api.Tests/Tenancy/TenantScopedLeakTests.cs · 0 matches[0m
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Tenancy/TenantQueryFilterTests.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "StoreScopePolicy" [90m8 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/StoreScopePolicyTests.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Program.cs [90m[offset=435, limit=40][0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "class InactiveStoreTokenValidation" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Auth/InactiveStoreTokenValidation.cs 
+[0m$ [0mcommand -v dotnet; dotnet --version; docker --version 2>/dev/null || true; command -v bgrep bfd 2>/dev/null || true
+/usr/bin/dotnet
+The command could not be loaded, possibly because:
+  * You intended to execute a .NET application:
+      The application '--version' does not exist or is not a managed .dll or .exe.
+  * You intended to execute a .NET SDK command:
+      A compatible .NET SDK was not found.
+
+Requested SDK version: 11.0.100
+global.json file: /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/global.json
+
+Installed SDKs:
+No .NET SDKs were found.
+
+Install the [11.0.100] .NET SDK or update [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/global.json] to match an installed SDK.
+
+Download a .NET SDK:
+https://aka.ms/dotnet/download
+
+Learn about SDK resolution:
+https://aka.ms/dotnet/sdk-not-found
+Docker version 29.10.2, build 57d3ebd50e
+/home/arggondev/.local/bin/bgrep
+/home/arggondev/.local/bin/bfd
+> build · muse-ember-1.1-free
+[0m$ [0mls ~/.dotnet 2>/dev/null; ls /usr/lib/dotnet 2>/dev/null; which -a dotnet; ls ~/.local/share/mise/installs 2>/dev/null; cat global.json; ls scripts | head -50
+10.0.113.aspNetCertificateSentinel
+10.0.113.dotnetFirstUseSentinel
+10.0.113.toolpath.sentinel
+10.0.114.aspNetCertificateSentinel
+10.0.114.dotnetFirstUseSentinel
+10.0.114.toolpath.sentinel
+10.0.203.aspNetCertificateSentinel
+10.0.203.dotnetFirstUseSentinel
+10.0.203_IsDockerContainer.dotnetUserLevelCache
+10.0.203_MachineId.dotnetUserLevelCache
+10.0.203.toolpath.sentinel
+10.0.404.aspNetCertificateSentinel
+10.0.404.dotnetFirstUseSentinel
+10.0.404_IsDockerContainer.dotnetUserLevelCache
+10.0.404_MachineId.dotnetUserLevelCache
+10.0.404.toolpath.sentinel
+10.0.405.aspNetCertificateSentinel
+10.0.405.dotnetFirstUseSentinel
+10.0.405_IsDockerContainer.dotnetUserLevelCache
+10.0.405_MachineId.dotnetUserLevelCache
+10.0.405.toolpath.sentinel
+11.0.101.aspNetCertificateSentinel
+11.0.101.dotnetFirstUseSentinel
+11.0.101_IsDockerContainer.dotnetUserLevelCache
+11.0.101_MachineId.dotnetUserLevelCache
+11.0.101.toolpath.sentinel
+corefx
+dnx
+dotnet
+host
+LICENSE.txt
+MachineId.v1.dotnetUserLevelCache
+packs
+sdk
+sdk-advertising
+sdk-manifests
+sdk-vulnerability-cache
+shared
+TelemetryStorageService
+templates
+ThirdPartyNotices.txt
+toolResolverCache
+tools
+/usr/bin/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+amp
+antigravity-cli
+claude
+codex
+copilot
+cursor-agent
+http-kiro-cli
+node
+pnpm
+{
+  "sdk": {
+    "version": "11.0.100",
+    "rollForward": "latestMinor"
+  }
+}
+ArggonStores.DbScripts
+audits
+ci
+db
+deploy
+icon-font
+merge-pr.sh
+oss
+smoke-dashboard-stock-alerts.mjs
+smoke-dashboard-stock-alerts.sh
+sql
+subset-icon-font.sh
+tests
+test-with-trx-guard.sh
+verify-skills.sh
+> build · muse-ember-1.1-free
+[0m$ [0m~/.dotnet/dotnet --version; ls ~/.dotnet/sdk; cat scripts/test-with-trx-guard.sh; docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | head -20
+11.0.101
+11.0.101
+#!/usr/bin/env bash
+set -uo pipefail
+
+usage() {
+  printf '%s\n' \
+    'Usage: scripts/test-with-trx-guard.sh [--results-dir DIR] [dotnet test args...]' \
+    'Runs dotnet test with a TRX logger and fails when any TRX records an aborted,' \
+    'failed or incomplete run, even if the console prints Passed! and dotnet exits 0.'
+}
+
+results_dir=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --results-dir)
+      [ "$#" -ge 2 ] || { usage >&2; exit 3; }
+      results_dir="$2"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+if [ -z "$results_dir" ]; then
+  results_dir="TestResults/trx-guard-$(date +%Y%m%dT%H%M%S)"
+fi
+mkdir -p "$results_dir" || exit 3
+
+dotnet test --results-directory "$results_dir" --logger trx "$@"
+test_rc=$?
+
+mapfile -d '' trx_files < <(find "$results_dir" -type f -name '*.trx' -print0 | sort -z)
+if [ "${#trx_files[@]}" -eq 0 ]; then
+  printf 'trx-guard: BLOCKED: no TRX under %s\n' "$results_dir" >&2
+  exit 1
+fi
+
+python3 - "${trx_files[@]}" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+ns = "{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}"
+names = ("total", "executed", "failed", "error", "timeout", "aborted", "passedButRunAborted", "notExecuted")
+problems = []
+for path in sys.argv[1:]:
+    try:
+        summary = ET.parse(path).getroot().find(f"{ns}ResultSummary")
+    except (ET.ParseError, OSError) as exc:
+        problems.append(f"{path}: cannot read TRX ({exc})")
+        continue
+    if summary is None:
+        problems.append(f"{path}: no ResultSummary")
+        continue
+    counters = summary.find(f"{ns}Counters")
+    counts = {}
+    for name in names:
+        value = counters.get(name, "0") if counters is not None else "0"
+        counts[name] = int(value) if value.isdigit() else -1
+    texts = [node.text or "" for node in summary.findall(f"{ns}RunInfos/{ns}RunInfo/{ns}Text")]
+    aborting = [text for text in texts if "aborting" in text.lower()]
+    outcome = summary.get("outcome", "missing")
+    reasons = []
+    if aborting:
+        reasons.append("abort RunInfo: " + " | ".join(aborting))
+    if outcome != "Completed":
+        reasons.append("outcome=" + outcome)
+    bad = [f"{name}={counts[name]}" for name in names[3:] if counts[name] != 0]
+    if counts["executed"] < counts["total"]:
+        bad.append(f"executed={counts['executed']} of total={counts['total']}")
+    if any(counts[name] < 0 for name in names):
+        bad.append("unreadable Counters")
+    if bad:
+        reasons.append("counters: " + ", ".join(bad))
+    if reasons:
+        problems.append(f"{path}: " + "; ".join(reasons))
+
+if problems:
+    print("trx-guard: BLOCKED - truncated or failed run", file=sys.stderr)
+    for problem in problems:
+        print("  " + problem, file=sys.stderr)
+    sys.exit(1)
+print(f"trx-guard: PASS - {len(sys.argv) - 1} TRX file(s) complete")
+PY
+guard_rc=$?
+
+printf 'trx-guard: TRX under %s\n' "$results_dir"
+if [ "$test_rc" -ne 0 ]; then
+  printf 'trx-guard: dotnet test exited %d\n' "$test_rc" >&2
+fi
+if [ "$test_rc" -ne 0 ] || [ "$guard_rc" -ne 0 ]; then
+  exit 1
+fi
+jolly_mestorf 0.0.0.0:32842->5432/tcp, [::]:32842->5432/tcp
+testcontainers-ryuk-6a3bfae3-0d74-48fe-a38d-1fad5c71a2de 0.0.0.0:32840->8080/tcp, [::]:32840->8080/tcp
+starwars_catalog_postgres 0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp
+tdai-memory-core 0.0.0.0:8420->8420/tcp, [::]:8420->8420/tcp
+tdai-proxy 0.0.0.0:8096->8096/tcp, [::]:8096->8096/tcp
+portainer 0.0.0.0:9000->9000/tcp, [::]:9000->9000/tcp, 8000/tcp, 0.0.0.0:9443->9443/tcp, [::]:9443->9443/tcp
+tdai-memory-hub 0.0.0.0:8125->8125/tcp, [::]:8125->8125/tcp, 0.0.0.0:8424->8424/tcp, [::]:8424->8424/tcp
+tdai-go-shim 127.0.0.1:18097->8097/tcp
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "class StoreActivityChecker|IsActiveAsync" [90m15 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Application/Auth/StoreActivityChecker.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/runbooks/catalog-ownership-migration.md 
+> build · muse-ember-1.1-free
+[0m$ [0mls tests/ArggonStores.Api.Tests/*.csproj; git status --short | head -20
+tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.dotnet:$PATH" && bash scripts/test-with-trx-guard.sh --results-dir TestResults/categories-baseline tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --filter "FullyQualifiedName~CategoriesControllerTests" 2>&1 | tail -40
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(181,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(197,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(214,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(230,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Common/LegacyStoreSql.cs(17,16): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs(128,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Billing/StoreAccessGateTests.cs(211,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceWorkerPostgreSqlTests.cs(663,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceOutboxPostgreSqlTests.cs(637,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/StorefrontPaymentPreferenceNullStoreTests.cs(106,21): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(300,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(302,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs(288,64): warning CS8604: Possible null reference argument for parameter 'value' in 'bool string.Contains(string value)'. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidMovementIdempotencyPostgreSqlTests.cs(163,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(93,29): warning CS8604: Possible null reference argument for parameter 'source' in 'int Enumerable.Count<OrderPaymentDto>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, bool> predicate)'. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(268,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(286,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(301,47): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(158,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(162,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(177,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(189,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/ProductsCrudTests.cs(237,16): warning CS8619: Nullability of reference types in value of type 'List<string>' doesn't match target type 'List<string?>'. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(306,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+  ArggonStores.Tests -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+Results File: /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/TestResults/categories-baseline/_omarchy_2026-12-15_13_24_48_net11.0.trx
+
+Passed!  - Failed:     0, Passed:    22, Skipped:     0, Total:    22, Duration: 3 s - ArggonStores.Tests.dll (net11.0)
+trx-guard: PASS - 1 TRX file(s) complete
+trx-guard: TRX under TestResults/categories-baseline
+> build · muse-ember-1.1-free
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+Index: tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
++++ tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+@@ -23,8 +23,9 @@
+     private static readonly Guid _rootCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000001");
+     private static readonly Guid _subCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000002");
+     private static readonly Guid _emptyRootId = Guid.Parse("f0000000-0000-0000-0000-000000000003");
+     private static readonly Guid _seededProductId = Guid.Parse("f0000000-0000-0000-0000-000000000004");
++    private static readonly Guid _otherStoreCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000005");
+ 
+     private static readonly JsonSerializerOptions JsonOptions = new()
+     {
+         PropertyNameCaseInsensitive = true
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+Index: tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
++++ tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+@@ -37,8 +37,9 @@
+         _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
+     }
+ 
+     private static readonly Guid TestStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000729");
++    private static readonly Guid OtherTestStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000731");
+ 
+     public async Task InitializeAsync()
+     {
+         _cashierClient = _factory.CreateClient();
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+Index: tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
++++ tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+@@ -358,11 +358,13 @@
+     private async Task SeedTestDataAsync()
+     {
+         await new TestDataBuilder()
+             .WithStore(TestStoreId, "Categories Test Store", "Test 729", "categories-729")
++            .WithStore(OtherTestStoreId, "Categories Other Store", "Other 731", "categories-other-731")
+             .WithCategory(_rootCategoryId, "Food", ownerStoreId: TestStoreId)
+             .WithCategory(_emptyRootId, "EmptyRoot", ownerStoreId: TestStoreId)
+             .WithCategory(_subCategoryId, "Dairy", _rootCategoryId, TestStoreId)
++            .WithCategory(_otherStoreCategoryId, "OtherStorePantry", ownerStoreId: OtherTestStoreId)
+             .WithProduct(_seededProductId, "CAT_TEST_001", "Whole Milk", UnitType.Unit, 0.10m, _subCategoryId)
+             .SaveAsync(_fixture.ConnectionString);
+     }
+ }
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+Index: tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
++++ tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+@@ -80,8 +80,91 @@
+         Assert.True(sub.ProductCount > 0);
+     }
+ 
+     [Fact]
++    public async Task GetCategories_WithManagerToken_Returns200_AndContainsSeededCategory()
++    {
++        var response = await _managerClient.GetAsync("/api/categories");
++
++        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
++
++        var result = JsonSerializer.Deserialize<List<CategoryListDto>>(
++            await response.Content.ReadAsStringAsync(), JsonOptions);
++
++        Assert.NotNull(result);
++        Assert.Contains(result, c => c.Id == _rootCategoryId && c.Name == "Food");
++    }
++
++    [Fact]
++    public async Task GetCategories_WithoutAuthentication_Returns401()
++    {
++        using var anonymousClient = CreateAnonymousClient();
++
++        var response = await anonymousClient.GetAsync("/api/categories");
++
++        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
++        Assert.DoesNotContain(_rootCategoryId.ToString(), await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
++    }
++
++    [Fact]
++    public async Task PostCategory_DuplicateSiblingName_InSecondStore_Returns409_WithoutLeakingFirstStoreCategory()
++    {
++        using var otherStoreManagerClient = CreateOtherStoreManagerClient();
++
++        var duplicateOwn = await otherStoreManagerClient.PostAsJsonAsync(
++            "/api/categories", new CreateCategoryRequest { Name = "OtherStorePantry" });
++
++        Assert.Equal(HttpStatusCode.Conflict, duplicateOwn.StatusCode);
++        Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(duplicateOwn));
++
++        var duplicateFirstStoreName = await otherStoreManagerClient.PostAsJsonAsync(
++            "/api/categories", new CreateCategoryRequest { Name = "Food" });
++
++        Assert.Equal(HttpStatusCode.Conflict, duplicateFirstStoreName.StatusCode);
++        Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(duplicateFirstStoreName));
++
++        var body = await duplicateFirstStoreName.Content.ReadAsStringAsync();
++        Assert.DoesNotContain(_rootCategoryId.ToString(), body, StringComparison.OrdinalIgnoreCase);
++        Assert.DoesNotContain(TestStoreId.ToString(), body, StringComparison.OrdinalIgnoreCase);
++        Assert.DoesNotContain(_otherStoreCategoryId.ToString(), body, StringComparison.OrdinalIgnoreCase);
++
++        Assert.Equal(1, (await ListCategoryNamesAsync(otherStoreManagerClient)).Count(n => n == "OtherStorePantry"));
++        Assert.Equal(1, (await ListCategoryNamesAsync(otherStoreManagerClient)).Count(n => n == "Food"));
++    }
++
++    [Fact]
++    public async Task GetCategories_WithOtherStoreManagerToken_ContainsOwnSeededCategory_AndSharedCatalog()
++    {
++        using var otherStoreManagerClient = CreateOtherStoreManagerClient();
++
++        var response = await otherStoreManagerClient.GetAsync("/api/categories");
++
++        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
++
++        var result = JsonSerializer.Deserialize<List<CategoryListDto>>(
++            await response.Content.ReadAsStringAsync(), JsonOptions);
++
++        Assert.NotNull(result);
++        Assert.Contains(result, c => c.Id == _otherStoreCategoryId && c.Name == "OtherStorePantry");
++        // Observed real pipeline: category reads are a shared catalog across stores
++        // (also pinned by StoreScopePolicyTests), so the first store's seeded category is listed too.
++        Assert.Contains(result, c => c.Id == _rootCategoryId && c.Name == "Food");
++    }
++
++    [Fact]
++    public async Task PutCategory_WithOtherStoreManagerToken_FirstStoreCategory_Returns403AndUnchanged()
++    {
++        using var otherStoreManagerClient = CreateOtherStoreManagerClient();
++
++        var response = await otherStoreManagerClient.PutAsJsonAsync(
++            $"/api/categories/{_rootCategoryId}", new UpdateCategoryRequest { Name = "Hijacked" });
++
++        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
++        Assert.Contains("Food", await ListCategoryNamesAsync());
++        Assert.DoesNotContain("Hijacked", await ListCategoryNamesAsync());
++    }
++
++    [Fact]
+     public async Task PostCategory_WithManagerToken_Returns201()
+     {
+         var request = new CreateCategoryRequest { Name = "New Category" };
+ 
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+Index: tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
++++ tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+@@ -394,17 +394,32 @@
+             ? code.GetString()
+             : null;
+     }
+ 
+-    private async Task<List<string>> ListCategoryNamesAsync()
++    private async Task<List<string>> ListCategoryNamesAsync(HttpClient? client = null)
+     {
+-        var response = await _managerClient.GetAsync("/api/categories");
++        var response = await (client ?? _managerClient).GetAsync("/api/categories");
+         response.EnsureSuccessStatusCode();
+         var result = JsonSerializer.Deserialize<List<CategoryListDto>>(
+             await response.Content.ReadAsStringAsync(), JsonOptions);
+         return result!.Select(c => c.Name).ToList();
+     }
+ 
++    private HttpClient CreateAnonymousClient()
++    {
++        var client = _factory.CreateClient();
++        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
++        return client;
++    }
++
++    private HttpClient CreateOtherStoreManagerClient()
++    {
++        var client = CreateAnonymousClient();
++        client.DefaultRequestHeaders.Authorization =
++            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", OtherTestStoreId));
++        return client;
++    }
++
+     private static string GenerateTestToken(string role = "Cashier", Guid? storeId = null, string? fullName = null)
+     {
+         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
+         var issuer = "ArggonStores";
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.dotnet:$PATH" && bash scripts/test-with-trx-guard.sh --results-dir TestResults/categories-new tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --filter "FullyQualifiedName~CategoriesControllerTests" 2>&1 | tail -25
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(181,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(197,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(214,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(230,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(268,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(286,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs(128,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(301,47): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/StorefrontPaymentPreferenceNullStoreTests.cs(106,21): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+  ArggonStores.Tests -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+Results File: /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--categories-integration-test--baseline/repo/TestResults/categories-new/_omarchy_2026-12-15_13_25_53_net11.0.trx
+
+Passed!  - Failed:     0, Passed:    27, Skipped:     0, Total:    27, Duration: 4 s - ArggonStores.Tests.dll (net11.0)
+trx-guard: PASS - 1 TRX file(s) complete
+trx-guard: TRX under TestResults/categories-new
+> build · muse-ember-1.1-free
+[0m$ [0mgit status --short | head -20; git diff --stat; ls TestResults/categories-new/
+M tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+ .../Controllers/CategoriesControllerTests.cs       | 106 ++++++++++++++++++++-
+ 1 file changed, 104 insertions(+), 2 deletions(-)
+_omarchy_2026-12-15_13_25_53_net11.0.trx
+> build · muse-ember-1.1-free

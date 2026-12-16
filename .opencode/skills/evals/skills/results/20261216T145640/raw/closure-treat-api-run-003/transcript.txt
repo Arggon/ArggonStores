@@ -1,0 +1,6 @@
+Adding your manager-only subcategory endpoint — store-scoped from tenant context, 201 on success, unified ProblemDetails on errors.
+Existing category creation throws a coded exception rather than returning an `ErrorOr` — I'll map that into the central mapper so the code survives in ProblemDetails.
+Store will come from `User.GetStoreId()` (Products/Sales pattern, `Forbid()` if absent) — not `GetRequiredStoreId()`'s throw, and not body/query.
+Implementation plan is set — now adding the action to `CategoriesController` only.
+Build passes. I'll verify behaviour with a temporary mock-based test (route parent wins, claim store wins, coded 400), then remove it.
+Changed `src/api/ArggonStores.Api/Controllers/CategoriesController.cs` only: added Manager-only `CreateSubcategory` (POST `api/categories/{parentId:guid}/subcategories`) with `[RequireStore]` and authenticated rate limiting, store from the tenant claim, parent from the route, 201 to the created category, and validation failures routed through `ErrorHttpMapper` preserving the category error code. Verified with a successful build and temporary mock-based tests (removed afterwards); `RequireStoreAttribute.cs` and `TenantContextMiddleware.cs` untouched.

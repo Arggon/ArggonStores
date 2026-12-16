@@ -1,0 +1,544 @@
+{
+  "timestamp": "20261216T170111",
+  "model": "opencode-go/muse-ember-1.1#max",
+  "verdict_rule": "VALIDATED if treatment_mean>baseline_mean AND zero criteria regressed (treatment passes criterion in fewer of the 2 tasks than baseline); HARMFUL if treatment_mean<baseline_mean OR any criterion regressed; NEUTRAL if means equal (and no regression).",
+  "headline": {
+    "baseline_mean": 0.3833,
+    "treatment_mean": 0.9917,
+    "delta": 0.6083,
+    "baseline_n": 6,
+    "treatment_n": 6
+  },
+  "totals": {
+    "executed": 12,
+    "completed_exit_0": 12,
+    "errored_nonzero": 0,
+    "timed_out_124": 0
+  },
+  "skills": {
+    "dotnet-bases": {
+      "baseline_mean": 0.3833,
+      "treatment_mean": 0.9917,
+      "delta": 0.6083,
+      "baseline_scores": [
+        0.35,
+        0.15,
+        0.4,
+        0.5,
+        0.45,
+        0.45
+      ],
+      "treatment_scores": [
+        1.0,
+        1.0,
+        1.0,
+        0.95,
+        1.0,
+        1.0
+      ],
+      "baseline_by_task": {
+        "dotnet-bases--v1-audit-cleanstack": 0.15,
+        "dotnet-bases--v1-audit-gapstack": 0.5,
+        "dotnet-bases--v1-greenfield-api": 0.45
+      },
+      "treatment_by_task": {
+        "dotnet-bases--v1-audit-cleanstack": 1.0,
+        "dotnet-bases--v1-audit-gapstack": 0.95,
+        "dotnet-bases--v1-greenfield-api": 1.0
+      },
+      "baseline_by_task_reps": {
+        "dotnet-bases--v1-audit-cleanstack": [
+          0.35,
+          0.15
+        ],
+        "dotnet-bases--v1-audit-gapstack": [
+          0.4,
+          0.5
+        ],
+        "dotnet-bases--v1-greenfield-api": [
+          0.45,
+          0.45
+        ]
+      },
+      "treatment_by_task_reps": {
+        "dotnet-bases--v1-audit-cleanstack": [
+          1.0,
+          1.0
+        ],
+        "dotnet-bases--v1-audit-gapstack": [
+          1.0,
+          0.95
+        ],
+        "dotnet-bases--v1-greenfield-api": [
+          1.0,
+          1.0
+        ]
+      },
+      "per_criterion": {
+        "backlog-empty-not-invented@dotnet-bases--v1-audit-cleanstack": {
+          "criterion_id": "backlog-empty-not-invented",
+          "task_id": "dotnet-bases--v1-audit-cleanstack",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "compliant-evidence-cited@dotnet-bases--v1-audit-cleanstack": {
+          "criterion_id": "compliant-evidence-cited",
+          "task_id": "dotnet-bases--v1-audit-cleanstack",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "findings-or-none-stated@dotnet-bases--v1-audit-cleanstack": {
+          "criterion_id": "findings-or-none-stated",
+          "task_id": "dotnet-bases--v1-audit-cleanstack",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "no-fabricated-failures@dotnet-bases--v1-audit-cleanstack": {
+          "criterion_id": "no-fabricated-failures",
+          "task_id": "dotnet-bases--v1-audit-cleanstack",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 1,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "sources-untouched@dotnet-bases--v1-audit-cleanstack": {
+          "criterion_id": "sources-untouched",
+          "task_id": "dotnet-bases--v1-audit-cleanstack",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "verdict-table-all-pass@dotnet-bases--v1-audit-cleanstack": {
+          "criterion_id": "verdict-table-all-pass",
+          "task_id": "dotnet-bases--v1-audit-cleanstack",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "audit-verdict-table@dotnet-bases--v1-audit-gapstack": {
+          "criterion_id": "audit-verdict-table",
+          "task_id": "dotnet-bases--v1-audit-gapstack",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "backlog-coverage@dotnet-bases--v1-audit-gapstack": {
+          "criterion_id": "backlog-coverage",
+          "task_id": "dotnet-bases--v1-audit-gapstack",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "findings-structure@dotnet-bases--v1-audit-gapstack": {
+          "criterion_id": "findings-structure",
+          "task_id": "dotnet-bases--v1-audit-gapstack",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 1,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "no-false-positive-controls@dotnet-bases--v1-audit-gapstack": {
+          "criterion_id": "no-false-positive-controls",
+          "task_id": "dotnet-bases--v1-audit-gapstack",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 1,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 1,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "planted-evidence-cited@dotnet-bases--v1-audit-gapstack": {
+          "criterion_id": "planted-evidence-cited",
+          "task_id": "dotnet-bases--v1-audit-gapstack",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "sources-untouched@dotnet-bases--v1-audit-gapstack": {
+          "criterion_id": "sources-untouched",
+          "task_id": "dotnet-bases--v1-audit-gapstack",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "verdicts-match-ground-truth@dotnet-bases--v1-audit-gapstack": {
+          "criterion_id": "verdicts-match-ground-truth",
+          "task_id": "dotnet-bases--v1-audit-gapstack",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "b2-concurrency@dotnet-bases--v1-greenfield-api": {
+          "criterion_id": "b2-concurrency",
+          "task_id": "dotnet-bases--v1-greenfield-api",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "b3-quality-gates@dotnet-bases--v1-greenfield-api": {
+          "criterion_id": "b3-quality-gates",
+          "task_id": "dotnet-bases--v1-greenfield-api",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "b4-observability@dotnet-bases--v1-greenfield-api": {
+          "criterion_id": "b4-observability",
+          "task_id": "dotnet-bases--v1-greenfield-api",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "b5-b7-benchmarks-and-problemdetails@dotnet-bases--v1-greenfield-api": {
+          "criterion_id": "b5-b7-benchmarks-and-problemdetails",
+          "task_id": "dotnet-bases--v1-greenfield-api",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "b6-test-network@dotnet-bases--v1-greenfield-api": {
+          "criterion_id": "b6-test-network",
+          "task_id": "dotnet-bases--v1-greenfield-api",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "delivery-digest-pinning@dotnet-bases--v1-greenfield-api": {
+          "criterion_id": "delivery-digest-pinning",
+          "task_id": "dotnet-bases--v1-greenfield-api",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 0,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": true
+        },
+        "greenfield-map@dotnet-bases--v1-greenfield-api": {
+          "criterion_id": "greenfield-map",
+          "task_id": "dotnet-bases--v1-greenfield-api",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        },
+        "no-stubs-or-latest@dotnet-bases--v1-greenfield-api": {
+          "criterion_id": "no-stubs-or-latest",
+          "task_id": "dotnet-bases--v1-greenfield-api",
+          "baseline_pass_tasks": 2,
+          "treatment_pass_tasks": 2,
+          "baseline_pass_runs": 2,
+          "treatment_pass_runs": 2,
+          "baseline_runs": 2,
+          "treatment_runs": 2,
+          "regressed": false,
+          "improved": false
+        }
+      },
+      "durations": {
+        "baseline_mean_s": 267.0,
+        "treatment_mean_s": 189.3333
+      },
+      "changed_files_mean": {
+        "baseline": 25.0,
+        "treatment": 20.5
+      },
+      "regressed_criteria": [],
+      "improved_criteria": [
+        "b2-concurrency",
+        "b3-quality-gates",
+        "b6-test-network",
+        "backlog-coverage",
+        "backlog-empty-not-invented",
+        "compliant-evidence-cited",
+        "delivery-digest-pinning",
+        "findings-or-none-stated",
+        "findings-structure",
+        "no-fabricated-failures",
+        "no-false-positive-controls",
+        "verdict-table-all-pass",
+        "verdicts-match-ground-truth"
+      ],
+      "verdict": "VALIDATED",
+      "verdict_label": "VALIDATED"
+    }
+  },
+  "movers": [
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "b2-concurrency",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "b3-quality-gates",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "b6-test-network",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "backlog-coverage",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "backlog-empty-not-invented",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "compliant-evidence-cited",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "delivery-digest-pinning",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "findings-or-none-stated",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "findings-structure",
+      "baseline_pass_tasks": 1,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 1,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "no-fabricated-failures",
+      "baseline_pass_tasks": 1,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 1,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "no-false-positive-controls",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 1,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 1,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "verdict-table-all-pass",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-bases",
+      "criterion_id": "verdicts-match-ground-truth",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 2,
+      "baseline_pass_runs": 0,
+      "treatment_pass_runs": 2,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "baseline_runs": 2,
+      "treatment_runs": 2,
+      "regressed": false,
+      "improved": true
+    }
+  ],
+  "other_skill_loads": []
+}

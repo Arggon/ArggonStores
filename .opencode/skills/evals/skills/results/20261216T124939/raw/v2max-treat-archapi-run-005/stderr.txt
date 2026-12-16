@@ -1,0 +1,409 @@
+[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/ProductsController.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/SalesController.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/CategoriesController.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/CashController.cs 
+> build · muse-ember-1.1
+[0m→ [0mSkill "dotnet-api-endpoints" 
+> build · muse-ember-1.1
+[0m✱ [0mGrep "ErrorHttpMapper|ToActionResult|GetRequiredStoreId|GetStoreId" [90m100 matches[0m
+[0m✱ [0mGrep "class CreateCategoryRequest|record CreateCategoryRequest|ParentCategoryId" [90m100 matches[0m
+[0m✱ [0mGrep "CategoryOperationException|CategoryErrorCodes" [90m43 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/Extensions/ClaimsPrincipalExtensions.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Inventory/CategoryErrorCodes.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Inventory/Inventory.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Categories/CategoryService.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Categories/CategoryOperationException.cs 
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs 
+[0m✗ [0mRead tests/ArggonStores.Api.Tests/Extensions/ErrorHttpMapperTests.cs failed
+[91m[1mError: [0mFile not found: tests/ArggonStores.Api.Tests/Extensions/ErrorHttpMapperTests.cs
+[0m→ [0mRead src/api/ArggonStores.Api/Filters/RequireStoreAttribute.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Middleware/TenantContextMiddleware.cs 
+[0m✱ [0mGrep "interface ICategoryService" [90m2 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Application/Categories/ICategoryService.cs 
+[0m✱ [0mGlob "tests/**/ErrorHttpMapperTests.cs" [90m1 match[0m
+[0m✱ [0mGrep "Error\.Validation\(.*Meta|Metadata.*code|CartErrorCodes" [90m30 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/ErrorHttpMapperTests.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/StorefrontController.cs [90m[offset=340, limit=40][0m
+[0m→ [0mRead src/shared/ArggonStores.Shared/Cart/CartErrorCodes.cs 
+> build · muse-ember-1.1
+[0m✱ [0mGrep "Error\.Validation\(" [90m77 matches[0m
+[0m✱ [0mGrep "Error\.Conflict\(" [90m10 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGrep "Customer\.Email|Customer\.ActiveOrders" [90m10 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGrep "subcategories|Subcategor|CreateSubcategory" [90m8 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGrep "Error\.(Validation|Conflict)\(\s*code:" [90m0 matches[0m
+[0m✱ [0mGrep "Error\.Conflict\(code|Error\.Validation\(code" [90m0 matches[0m
+> build · muse-ember-1.1
+[0m← [0mEdit src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+Index: src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+===================================================================
+--- src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
++++ src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+@@ -17,15 +17,15 @@
+     public static ActionResult ToActionResult(this ControllerBase controller, Error error)
+     {
+         var (statusCode, message) = Map(error);
+ 
+-        if (statusCode == StatusCodes.Status400BadRequest
++        if ((statusCode is StatusCodes.Status400BadRequest or StatusCodes.Status409Conflict)
+             && !string.IsNullOrEmpty(error.Code)
+             && error.Metadata is not null)
+         {
+             var problem = new ProblemDetails
+             {
+-                Title = "Bad Request",
++                Title = statusCode == StatusCodes.Status409Conflict ? "Conflict" : "Bad Request",
+                 Type = "about:blank",
+                 Detail = message,
+                 Status = statusCode
+             };
+@@ -43,9 +43,11 @@
+ 
+                 problem.Extensions[key] = value;
+             }
+ 
+-            return controller.BadRequest(problem);
++            return statusCode == StatusCodes.Status409Conflict
++                ? controller.Conflict(problem)
++                : controller.BadRequest(problem);
+         }
+ 
+         return statusCode switch
+         {
+
+> build · muse-ember-1.1
+[0m← [0mEdit src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+Index: src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+===================================================================
+--- src/api/ArggonStores.Api/Controllers/CategoriesController.cs
++++ src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+@@ -2,8 +2,9 @@
+ using ArggonStores.Api.Extensions;
+ using ArggonStores.Application.Categories;
+ using ArggonStores.Domain.Exceptions;
+ using ArggonStores.Shared.Inventory;
++using ErrorOr;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ 
+ namespace ArggonStores.Api.Controllers;
+
+> build · muse-ember-1.1
+[0m← [0mEdit src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+Index: src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+===================================================================
+--- src/api/ArggonStores.Api/Controllers/CategoriesController.cs
++++ src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+@@ -50,8 +50,39 @@
+             return StatusCode(StatusCodes.Status500InternalServerError);
+         }
+     }
+ 
++    [HttpPost("{parentId:guid}/subcategories")]
++    [Authorize(Roles = "Manager")]
++    public async Task<ActionResult<CategoryListDto>> CreateSubcategory(Guid parentId, [FromBody] CreateCategoryRequest request)
++    {
++        var storeId = User.GetStoreId();
++        if (storeId is null)
++            return Forbid();
++
++        try
++        {
++            var created = await _categoryService.CreateAsync(
++                new CreateCategoryRequest { Name = request.Name, ParentCategoryId = parentId },
++                storeId.Value,
++                HttpContext.RequestAborted);
++            return CreatedAtAction(nameof(GetCategoryById), new { id = created.Id }, created);
++        }
++        catch (CategoryOperationException ex)
++        {
++            _logger.LogWarning(ex, "Rejected creating subcategory under category {ParentId} ({ErrorCode})", parentId, ex.ErrorCode);
++            var metadata = new Dictionary<string, object> { [CategoryErrorCodes.CodeKey] = ex.ErrorCode };
++            return this.ToActionResult(ex.ErrorCode == CategoryErrorCodes.DuplicateName
++                ? Error.Conflict(code: ex.ErrorCode, description: ex.Message, metadata: metadata)
++                : Error.Validation(code: ex.ErrorCode, description: ex.Message, metadata: metadata));
++        }
++        catch (Exception ex)
++        {
++            _logger.LogError(ex, "Error creating subcategory under category {ParentId}", parentId);
++            return StatusCode(StatusCodes.Status500InternalServerError);
++        }
++    }
++
+     [HttpGet("{id:guid}")]
+     public async Task<ActionResult<CategoryListDto>> GetCategoryById(Guid id)
+     {
+         var category = await _categoryService.GetByIdAsync(id, HttpContext.RequestAborted);
+
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/CategoriesController.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs 
+> build · muse-ember-1.1
+[0m$ [0mdotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj -v q --nologo 2>&1 | tail -n 50
+Welcome to .NET 11.0!
+---------------------
+SDK Version: 11.0.101
+
+Telemetry
+---------
+The .NET tools collect usage data in order to help us improve your experience. It is collected by Microsoft and shared with the community. You can opt-out of telemetry by setting the DOTNET_CLI_TELEMETRY_OPTOUT environment variable to '1' or 'true' using your favorite shell.
+
+Read more about .NET CLI Tools telemetry: https://aka.ms/dotnet-cli-telemetry
+
+----------------
+Installed an ASP.NET Core HTTPS development certificate.
+To trust the certificate, run 'dotnet dev-certs https --trust'
+Learn about HTTPS: https://aka.ms/dotnet-https
+
+----------------
+Write your first app: https://aka.ms/dotnet-hello-world
+Find out what's new: https://aka.ms/dotnet-whats-new
+Explore documentation: https://aka.ms/dotnet-docs
+Report issues and find source on GitHub: https://github.com/dotnet/core
+Use 'dotnet --help' to see available commands or visit: https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/NuGet.targets(200,5): error : Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/home/.nuget/packages/questpdf/2026.9.2/questpdf_fonts_lato.br' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+
+Build FAILED.
+
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/NuGet.targets(200,5): error : Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/home/.nuget/packages/questpdf/2026.9.2/questpdf_fonts_lato.br' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:00.33
+> build · muse-ember-1.1
+[0m$ [0mdf -h .; ls -ld ~/.nuget/packages 2>/dev/null; ls /home/arggondev/.nuget/packages 2>/dev/null | head; du -sh ~/.nuget 2>/dev/null; ls src/api/ArggonStores.Api/obj/project.assets.json 2>/dev/null && echo has-assets
+Filesystem      Size  Used Avail Use% Mounted on
+tmpfs            16G   13G  3.2G  80% /tmp
+drwxr-xr-x 74 arggondev arggondev 1480 Dec 16 12:34 /tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/home/.nuget/packages
+anglesharp
+anglesharp.css
+anglesharp.diffing
+appium.webdriver
+aspire.azure.npgsql.entityframeworkcore.postgresql
+aspire.hosting
+aspire.hosting.apphost
+aspire.hosting.azure
+aspire.hosting.azure.appcontainers
+aspire.hosting.azure.containerregistry
+195M	/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/home/.nuget
+> build · muse-ember-1.1
+[0m$ [0mls /home/arggondev/.nuget/packages/questpdf 2>/dev/null; ls ~/.nuget/packages/questpdf 2>/dev/null; ls ~/.nuget/packages/erroror 2>/dev/null; find . -name project.assets.json -path "*ArggonStores.Api*" 2>/dev/null | head
+2026.7.1
+2026.9.2
+2026.9.2
+2.1.1
+> build · muse-ember-1.1
+[0m$ [0mNUGET_PACKAGES=/home/arggondev/.nuget/packages dotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj -v q --nologo 2>&1 | tail -n 80
+Command moved to the background (shell ID: sh_27f7d788e001ZV50bqdz7e9Lka).
+PID: 238057
+Output is streaming to: /home/arggondev/.local/share/opencode/shell/e8aef8ac7b71b344ade5aae8764225a4efe9d513/sh_27f7d788e001ZV50bqdz7e9Lka.out
+
+The command did not finish within its timeout of 120 seconds and was moved to the background. Do not start another copy while it is running.
+> build · muse-ember-1.1
+[0m$ [0mgrep -r "Conflict" ~/.nuget/packages/erroror/2.1.1/lib/netstandard2.0/*.xml 2>/dev/null | head -n 40; ls ~/.nuget/packages/erroror/2.1.1/lib/
+<member name="M:ErrorOr.Error.Conflict(System.String,System.String,System.Collections.Generic.Dictionary{System.String,System.Object})">
+            Creates an <see cref="T:ErrorOr.Error"/> of type <see cref="F:ErrorOr.ErrorType.Conflict"/> from a code and description.
+net10.0
+net8.0
+netstandard2.0
+> build · muse-ember-1.1
+[0m$ [0mgrep -A3 -B2 'M:ErrorOr.Error.Conflict' ~/.nuget/packages/erroror/2.1.1/lib/netstandard2.0/*.xml; grep -A6 'M:ErrorOr.Error.Validation' ~/.nuget/packages/erroror/2.1.1/lib/netstandard2.0/*.xml | head -n 60
+<param name="metadata">A dictionary which provides optional space for information.</param>
+        </member>
+> build · muse-ember-1.1
+[0m$ [0mgit status --short; git diff --stat; git diff -- src/api/ArggonStores.Api/Filters/RequireStoreAttribute.cs src/api/ArggonStores.Api/Middleware/TenantContextMiddleware.cs
+M src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+ M src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+ .../Controllers/CategoriesController.cs            | 32 ++++++++++++++++++++++
+ .../ArggonStores.Api/Extensions/ErrorHttpMapper.cs |  8 ++++--
+ 2 files changed, 37 insertions(+), 3 deletions(-)
+> build · muse-ember-1.1
+[0m$ [0mcat /home/arggondev/.local/share/opencode/shell/e8aef8ac7b71b344ade5aae8764225a4efe9d513/sh_27f7d788e001ZV50bqdz7e9Lka.out 2>/dev/null | tail -n 30; ps aux | grep '[d]otnet build' | head
+arggond+  238057  0.0  0.0   8008  3936 ?        S    12:34   0:00 /usr/bin/bash -c NUGET_PACKAGES=/home/arggondev/.nuget/packages dotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj -v q --nologo 2>&1 | tail -n 80
+arggond+  238061  0.5  0.4 135325540 147916 ?    Sl   12:34   0:00 dotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj -v q --nologo
+> build · muse-ember-1.1
+[0m$ [0mls -lh ~/.nuget/packages/questpdf/2026.9.2/ 2>/dev/null | head -n 30; ls -lh ~/.nuget/packages/questpdf/2026.9.2/questpdf_fonts_lato.br 2>/dev/null; ls /home/arggondev/.nuget/packages/questpdf/ 2>/dev/null
+total 0
+-rw-r--r-- 1 arggondev arggondev 0 Dec 16 12:34 4p103arq.lms
+2026.7.1
+2026.9.2
+> build · muse-ember-1.1
+[0m$ [0msleep 45; cat /home/arggondev/.local/share/opencode/shell/e8aef8ac7b71b344ade5aae8764225a4efe9d513/sh_27f7d788e001ZV50bqdz7e9Lka.out 2>/dev/null | tail -n 40; pgrep -f "dotnet build" || echo BUILD_DONE_OR_NOT_FOUND
+238057
+238061
+239403
+> build · muse-ember-1.1
+[0m$ [0msleep 50; pgrep -f "dotnet build" || echo BUILD_DONE_OR_NOT_FOUND; tail -n 40 /home/arggondev/.local/share/opencode/shell/e8aef8ac7b71b344ade5aae8764225a4efe9d513/sh_27f7d788e001ZV50bqdz7e9Lka.out 2>/dev/null
+238057
+238061
+239819
+> build · muse-ember-1.1
+[0m$ [0msleep 55; pgrep -f "dotnet build" || echo BUILD_DONE_OR_NOT_FOUND; tail -n 60 /home/arggondev/.local/share/opencode/shell/e8aef8ac7b71b344ade5aae8764225a4efe9d513/sh_27f7d788e001ZV50bqdz7e9Lka.out 2>/dev/null; ls -lh /home/arggondev/.nuget/packages/questpdf/2026.9.2/ 2>/dev/null | head
+240279
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/linux-arm64/native/libquestpdf_skia.so" to "bin/Debug/net11.0/runtimes/linux-arm64/native/libquestpdf_skia.so". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/linux-musl-x64/native/libquestpdf_qpdf.so" to "bin/Debug/net11.0/runtimes/linux-musl-x64/native/libquestpdf_qpdf.so". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/linux-musl-x64/native/libquestpdf_skia.so" to "bin/Debug/net11.0/runtimes/linux-musl-x64/native/libquestpdf_skia.so". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/linux-x64/native/libquestpdf_skia.so" to "bin/Debug/net11.0/runtimes/linux-x64/native/libquestpdf_skia.so". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/linux-musl-x64/native/libquestpdf_qpdf.so" to "bin/Debug/net11.0/runtimes/linux-musl-x64/native/libquestpdf_qpdf.so". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/linux-musl-x64/native/libquestpdf_skia.so" to "bin/Debug/net11.0/runtimes/linux-musl-x64/native/libquestpdf_skia.so". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/linux-x64/native/libquestpdf_skia.so" to "bin/Debug/net11.0/runtimes/linux-x64/native/libquestpdf_skia.so". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/linux-x64/native/libquestpdf_qpdf.so" to "bin/Debug/net11.0/runtimes/linux-x64/native/libquestpdf_qpdf.so". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/osx-arm64/native/libquestpdf_skia.dylib" to "bin/Debug/net11.0/runtimes/osx-arm64/native/libquestpdf_skia.dylib". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/osx-arm64/native/libquestpdf_skia.dylib" to "bin/Debug/net11.0/runtimes/osx-arm64/native/libquestpdf_skia.dylib". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/linux-x64/native/libquestpdf_qpdf.so" to "bin/Debug/net11.0/runtimes/linux-x64/native/libquestpdf_qpdf.so". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/osx-arm64/native/libquestpdf_qpdf.dylib" to "bin/Debug/net11.0/runtimes/osx-arm64/native/libquestpdf_qpdf.dylib". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/osx-arm64/native/libquestpdf_qpdf.dylib" to "bin/Debug/net11.0/runtimes/osx-arm64/native/libquestpdf_qpdf.dylib". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/win-arm64/native/questpdf_skia.dll" to "bin/Debug/net11.0/runtimes/win-arm64/native/questpdf_skia.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/win-arm64/native/questpdf_qpdf.dll" to "bin/Debug/net11.0/runtimes/win-arm64/native/questpdf_qpdf.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/win-x64/native/questpdf_skia.dll" to "bin/Debug/net11.0/runtimes/win-x64/native/questpdf_skia.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/win-x64/native/questpdf_qpdf.dll" to "bin/Debug/net11.0/runtimes/win-x64/native/questpdf_qpdf.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/osx-x64/native/libquestpdf_qpdf.dylib" to "bin/Debug/net11.0/runtimes/osx-x64/native/libquestpdf_qpdf.dylib". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/osx-x64/native/libquestpdf_skia.dylib" to "bin/Debug/net11.0/runtimes/osx-x64/native/libquestpdf_skia.dylib". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/win-arm64/native/questpdf_qpdf.dll" to "bin/Debug/net11.0/runtimes/win-arm64/native/questpdf_qpdf.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/win-x64/native/questpdf_qpdf.dll" to "bin/Debug/net11.0/runtimes/win-x64/native/questpdf_qpdf.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/win-x64/native/questpdf_skia.dll" to "bin/Debug/net11.0/runtimes/win-x64/native/questpdf_skia.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/osx-x64/native/libquestpdf_skia.dylib" to "bin/Debug/net11.0/runtimes/osx-x64/native/libquestpdf_skia.dylib". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/win-arm64/native/questpdf_skia.dll" to "bin/Debug/net11.0/runtimes/win-arm64/native/questpdf_skia.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/osx-x64/native/libquestpdf_qpdf.dylib" to "bin/Debug/net11.0/runtimes/osx-x64/native/libquestpdf_qpdf.dylib". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/win-x86/native/questpdf_skia.dll" to "bin/Debug/net11.0/runtimes/win-x86/native/questpdf_skia.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/win-x86/native/questpdf_qpdf.dll" to "bin/Debug/net11.0/runtimes/win-x86/native/questpdf_qpdf.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/system.drawing.common/6.0.0/runtimes/win/lib/net6.0/System.Drawing.Common.dll" to "bin/Debug/net11.0/runtimes/win/lib/net6.0/System.Drawing.Common.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Application/bin/Debug/net11.0/ArggonStores.Application.dll" to "bin/Debug/net11.0/ArggonStores.Application.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/bin/Debug/net11.0/ArggonStores.Domain.dll" to "bin/Debug/net11.0/ArggonStores.Domain.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/home/arggondev/.nuget/packages/system.drawing.common/6.0.0/runtimes/unix/lib/net6.0/System.Drawing.Common.dll" to "bin/Debug/net11.0/runtimes/unix/lib/net6.0/System.Drawing.Common.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/win-x86/native/questpdf_qpdf.dll" to "bin/Debug/net11.0/runtimes/win-x86/native/questpdf_qpdf.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/questpdf/2026.9.2/runtimes/win-x86/native/questpdf_skia.dll" to "bin/Debug/net11.0/runtimes/win-x86/native/questpdf_skia.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Application/bin/Debug/net11.0/ArggonStores.Application.dll" to "bin/Debug/net11.0/ArggonStores.Application.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/system.drawing.common/6.0.0/runtimes/unix/lib/net6.0/System.Drawing.Common.dll" to "bin/Debug/net11.0/runtimes/unix/lib/net6.0/System.Drawing.Common.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/bin/Debug/net11.0/ArggonStores.Domain.dll" to "bin/Debug/net11.0/ArggonStores.Domain.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/home/arggondev/.nuget/packages/system.drawing.common/6.0.0/runtimes/win/lib/net6.0/System.Drawing.Common.dll" to "bin/Debug/net11.0/runtimes/win/lib/net6.0/System.Drawing.Common.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/aspire/ArggonStores.ServiceDefaults/bin/Debug/net11.0/ArggonStores.ServiceDefaults.pdb" to "bin/Debug/net11.0/ArggonStores.ServiceDefaults.pdb". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Application/bin/Debug/net11.0/ArggonStores.Application.pdb" to "bin/Debug/net11.0/ArggonStores.Application.pdb". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/bin/Debug/net11.0/ArggonStores.Infrastructure.dll" to "bin/Debug/net11.0/ArggonStores.Infrastructure.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/bin/Debug/net11.0/ArggonStores.Infrastructure.pdb" to "bin/Debug/net11.0/ArggonStores.Infrastructure.pdb". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.dll" to "bin/Debug/net11.0/ArggonStores.Shared.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/aspire/ArggonStores.ServiceDefaults/bin/Debug/net11.0/ArggonStores.ServiceDefaults.dll" to "bin/Debug/net11.0/ArggonStores.ServiceDefaults.dll". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/aspire/ArggonStores.ServiceDefaults/bin/Debug/net11.0/ArggonStores.ServiceDefaults.pdb" to "bin/Debug/net11.0/ArggonStores.ServiceDefaults.pdb". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Application/bin/Debug/net11.0/ArggonStores.Application.pdb" to "bin/Debug/net11.0/ArggonStores.Application.pdb". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/bin/Debug/net11.0/ArggonStores.Infrastructure.pdb" to "bin/Debug/net11.0/ArggonStores.Infrastructure.pdb". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/bin/Debug/net11.0/ArggonStores.Infrastructure.dll" to "bin/Debug/net11.0/ArggonStores.Infrastructure.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.dll" to "bin/Debug/net11.0/ArggonStores.Shared.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/aspire/ArggonStores.ServiceDefaults/bin/Debug/net11.0/ArggonStores.ServiceDefaults.dll" to "bin/Debug/net11.0/ArggonStores.ServiceDefaults.dll". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/bin/Debug/net11.0/ArggonStores.Domain.pdb" to "bin/Debug/net11.0/ArggonStores.Domain.pdb". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.xml" to "bin/Debug/net11.0/ArggonStores.Shared.xml". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3027: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.pdb" to "bin/Debug/net11.0/ArggonStores.Shared.pdb". Exceeded retry count of 10. Failed.  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/bin/Debug/net11.0/ArggonStores.Domain.pdb" to "bin/Debug/net11.0/ArggonStores.Domain.pdb". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.pdb" to "bin/Debug/net11.0/ArggonStores.Shared.pdb". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): error MSB3021: Unable to copy file "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.xml" to "bin/Debug/net11.0/ArggonStores.Shared.xml". Disk quota exceeded [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(6097,5): error MSB3491: Could not write lines to file "obj/Debug/net11.0/ArggonStores.Api.csproj.FileListAbsolute.txt". Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/obj/Debug/net11.0/3tz54dyx.x4q~'  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+    1489 Warning(s)
+    295 Error(s)
+
+Time Elapsed 00:04:14.01
+total 57M
+drwxr-xr-x 1 arggondev arggondev   40 Dec 14 09:21 build
+drwxr-xr-x 1 arggondev arggondev   40 Dec 14 09:21 buildTransitive
+-rwxr--r-- 1 arggondev arggondev 1.5K Nov 12 13:21 Contributors.md
+-rwxr--r-- 1 arggondev arggondev  13K Nov 12 13:21 Description.md
+-rwxr--r-- 1 arggondev arggondev  34K Nov 12 13:21 Documentation.xml
+drwxr-xr-x 1 arggondev arggondev  322 Dec 14 09:21 ExternalDependencyLicenses
+-rwxr--r-- 1 arggondev arggondev 8.0K Nov 12 13:21 LatinWords.txt
+drwxr-xr-x 1 arggondev arggondev   78 Dec 14 09:21 lib
+-rwxr--r-- 1 arggondev arggondev  49K Nov 12 13:21 LICENSE.md
+> build · muse-ember-1.1
+[0m$ [0mgrep -E "error CS|error MSB" /home/arggondev/.local/share/opencode/shell/e8aef8ac7b71b344ade5aae8764225a4efe9d513/sh_27f7d788e001ZV50bqdz7e9Lka.out | grep -v "MSB3021\|MSB3027\|MSB3491" | head -n 50; echo ---; grep -c "error CS" /home/arggondev/.local/share/opencode/shell/e8aef8ac7b71b344ade5aae8764225a4efe9d513/sh_27f7d788e001ZV50bqdz7e9Lka.out; df -h .; du -sh src/api/ArggonStores.Api/bin src/api/ArggonStores.Api/obj 2>/dev/null
+---
+0
+Filesystem      Size  Used Avail Use% Mounted on
+tmpfs            16G   13G  3.2G  80% /tmp
+5.3M	src/api/ArggonStores.Api/bin
+1.8M	src/api/ArggonStores.Api/obj
+> build · muse-ember-1.1
+[0m$ [0mNUGET_PACKAGES=/home/arggondev/.nuget/packages dotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj --no-restore -o /home/arggondev/build-out-subcat -v q --nologo 2>&1 | tail -n 40
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5834,5): error MSB3491: Could not write lines to file "obj/Debug/net11.0/ArggonStores.Shared.csproj.FileListAbsolute.txt". Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/obj/Debug/net11.0/vm0g25lf.g5w~'  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(6097,5): error MSB3491: Could not write lines to file "obj/Debug/net11.0/ArggonStores.Shared.csproj.FileListAbsolute.txt". Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/obj/Debug/net11.0/4lqs23ak.dmj~'  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5834,5): error MSB3491: Could not write lines to file "obj/Debug/net11.0/ArggonStores.Domain.csproj.FileListAbsolute.txt". Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/obj/Debug/net11.0/enmuhhw5.554~'  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/ArggonStores.Domain.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(6097,5): error MSB3491: Could not write lines to file "obj/Debug/net11.0/ArggonStores.Domain.csproj.FileListAbsolute.txt". Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/obj/Debug/net11.0/kmvzlps0.k3k~'  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/ArggonStores.Domain.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(6097,5): error MSB3491: Could not write lines to file "obj/Debug/net11.0/ArggonStores.Api.csproj.FileListAbsolute.txt". Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/obj/Debug/net11.0/vx12wa5u.ipb~'  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+
+Build FAILED.
+
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5834,5): error MSB3491: Could not write lines to file "obj/Debug/net11.0/ArggonStores.Shared.csproj.FileListAbsolute.txt". Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/obj/Debug/net11.0/vm0g25lf.g5w~'  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(6097,5): error MSB3491: Could not write lines to file "obj/Debug/net11.0/ArggonStores.Shared.csproj.FileListAbsolute.txt". Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/obj/Debug/net11.0/4lqs23ak.dmj~'  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5834,5): error MSB3491: Could not write lines to file "obj/Debug/net11.0/ArggonStores.Domain.csproj.FileListAbsolute.txt". Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/obj/Debug/net11.0/enmuhhw5.554~'  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/ArggonStores.Domain.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(6097,5): error MSB3491: Could not write lines to file "obj/Debug/net11.0/ArggonStores.Domain.csproj.FileListAbsolute.txt". Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/obj/Debug/net11.0/kmvzlps0.k3k~'  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/ArggonStores.Domain.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(6097,5): error MSB3491: Could not write lines to file "obj/Debug/net11.0/ArggonStores.Api.csproj.FileListAbsolute.txt". Disk quota exceeded : '/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/obj/Debug/net11.0/vx12wa5u.ipb~'  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+    0 Warning(s)
+    5 Error(s)
+
+Time Elapsed 00:00:00.24
+> build · muse-ember-1.1
+[0m$ [0mdu -sh ~/.nuget/packages/questpdf ~/.nuget 2>/dev/null; find src aspire -type d \( -name bin -o -name obj \) -prune -exec du -sh {} + 2>/dev/null | sort -h | tail -n 20; quota -s 2>/dev/null || true; df -i /tmp | tail -1
+0	/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/home/.nuget/packages/questpdf
+195M	/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/home/.nuget
+240K	aspire/ArggonStores.ServiceDefaults/obj
+428K	src/api/ArggonStores.Domain/bin
+448K	src/shared/ArggonStores.Shared/bin
+492K	aspire/ArggonStores.ServiceDefaults/bin
+780K	src/api/ArggonStores.Domain/obj
+880K	src/shared/ArggonStores.Shared/obj
+1.8M	src/api/ArggonStores.Api/obj
+2.3M	src/api/ArggonStores.Application/obj
+5.2M	src/api/ArggonStores.Application/bin
+5.3M	src/api/ArggonStores.Api/bin
+8.7M	src/api/ArggonStores.Infrastructure/obj
+12M	src/api/ArggonStores.Infrastructure/bin
+tmpfs          1048576 230263 818313   22% /tmp
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/StorefrontController.cs [90m[limit=30][0m
+[0m✱ [0mGrep "ImplicitUsings|Using Include" [90min src/api/ArggonStores.Api · 1 match[0m
+> build · muse-ember-1.1
+[0m$ [0mrm -rf ~/.nuget src/api/ArggonStores.Api/bin src/api/ArggonStores.Application/bin src/api/ArggonStores.Infrastructure/bin src/api/ArggonStores.Domain/bin src/shared/ArggonStores.Shared/bin aspire/ArggonStores.ServiceDefaults/bin; NUGET_PACKAGES=/home/arggondev/.nuget/packages dotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj --no-restore -o /home/arggondev/build-out-subcat -v q --nologo 2>&1 | tail -n 30
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+
+Build succeeded.
+
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+    19 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:06.03
+> build · muse-ember-1.1
+[0m$ [0mfind src aspire tests -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} + 2>/dev/null; rm -rf /home/arggondev/build-out-subcat; git status --short; git diff --stat
+M src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+ M src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+ .../Controllers/CategoriesController.cs            | 32 ++++++++++++++++++++++
+ .../ArggonStores.Api/Extensions/ErrorHttpMapper.cs |  8 ++++--
+ 2 files changed, 37 insertions(+), 3 deletions(-)
+> build · muse-ember-1.1

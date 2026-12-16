@@ -1,0 +1,10 @@
+Fixing the CreateProduct race to return a coded 409 — first inspecting the controller and existing ProblemDetails patterns.
+Categories build coded ProblemDetails with a `"code"` extension. Now tracing how the two race types should be distinguished.
+The client reads the `code` extension generically, so the two exception types need distinct codes. Checking existing code-string conventions.
+No existing 409 ProblemDetails sets Title="Conflict" — Categories reuses "Bad Request", Billing uses the code itself. I'll follow the Category/Cart shape closest to the prompt.
+Before editing, checking the `GetStoreId` helper used in existing warning logs so the new catches handle test contexts the same way.
+Editing done — now building the API project to verify the new catches compile.
+Build hit a disk-quota error during restore, unrelated to the change. Retrying and checking if the cached restore can complete.
+API builds. Now verifying behavior with a temporary unit test exercising both exception paths, then removing it.
+Both temporary tests passed. Tightening the detail messages so they clearly say reload/retry with distinguishable causes, then do a final check.
+Changed `src/api/ArggonStores.Api/Controllers/ProductsController.cs`: `CreateProduct` now catches `DbUpdateConcurrencyException` and `DbUpdateException` from `IProductService.CreateAsync`, logs a warning for each, and returns a distinct coded 409 `ProblemDetails` (reload-and-retry detail) built inline at the call site. Success, validation, and other actions are unchanged; `ErrorHttpMapper.cs` was not modified.

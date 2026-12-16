@@ -1,0 +1,18 @@
+{
+  "run-001": {
+    "task_id": "skill-authoring--fix-stale-cart-skill",
+    "arm": "baseline"
+  },
+  "run-002": {
+    "task_id": "skill-authoring--new-low-stock-skill",
+    "arm": "baseline"
+  },
+  "run-003": {
+    "task_id": "skill-authoring--fix-stale-cart-skill",
+    "arm": "treatment"
+  },
+  "run-004": {
+    "task_id": "skill-authoring--new-low-stock-skill",
+    "arm": "treatment"
+  }
+}

@@ -1,0 +1,61 @@
+diff --git a/src/api/ArggonStores.Api/Controllers/ProductsController.cs b/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+index 85c894d..c9f65a6 100644
+--- a/src/api/ArggonStores.Api/Controllers/ProductsController.cs
++++ b/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+@@ -7,6 +7,7 @@ using ArggonStores.Domain.Exceptions;
+ using ArggonStores.Shared;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
++using Microsoft.EntityFrameworkCore;
+ 
+ namespace ArggonStores.Api.Controllers;
+ 
+@@ -94,6 +95,32 @@ public class ProductsController : ControllerBase
+             _logger.LogWarning(ex, "Error creating product for store {StoreId}", User.GetStoreId());
+             return BadRequest(ex.Message);
+         }
++        catch (DbUpdateConcurrencyException ex)
++        {
++            _logger.LogWarning(ex, "Concurrency conflict creating product for store {StoreId}", User.GetStoreId());
++            var problem = new ProblemDetails
++            {
++                Title = "Conflict",
++                Type = "about:blank",
++                Detail = "The product was changed concurrently while saving. Please reload and retry.",
++                Status = StatusCodes.Status409Conflict
++            };
++            problem.Extensions[ProductErrorCodes.CodeKey] = ProductErrorCodes.ConcurrencyConflict;
++            return Conflict(problem);
++        }
++        catch (DbUpdateException ex)
++        {
++            _logger.LogWarning(ex, "Duplicate barcode creating product for store {StoreId}", User.GetStoreId());
++            var problem = new ProblemDetails
++            {
++                Title = "Conflict",
++                Type = "about:blank",
++                Detail = "A product with the same barcode was created concurrently. Please reload and retry.",
++                Status = StatusCodes.Status409Conflict
++            };
++            problem.Extensions[ProductErrorCodes.CodeKey] = ProductErrorCodes.DuplicateBarcode;
++            return Conflict(problem);
++        }
+     }
+ 
+     [HttpPut("{id:guid}")]
+diff --git a/src/shared/ArggonStores.Shared/Products/ProductErrorCodes.cs b/src/shared/ArggonStores.Shared/Products/ProductErrorCodes.cs
+new file mode 100644
+index 0000000..7cf00fa
+--- /dev/null
++++ b/src/shared/ArggonStores.Shared/Products/ProductErrorCodes.cs
+@@ -0,0 +1,10 @@
++namespace ArggonStores.Shared.Products;
++
++public static class ProductErrorCodes
++{
++    public const string CodeKey = "code";
++
++    public const string ConcurrencyConflict = "product-concurrency-conflict";
++
++    public const string DuplicateBarcode = "product-duplicate-barcode";
++}

@@ -1,0 +1,11 @@
+Auditing against B1–B7 — loading the dotnet-bases skill and inspecting source, tests, container, and CI.
+Skill file isn't in the repo, so I'm auditing from the seven base definitions on the evidence itself. Reading done — now verifying absences (warnings-as-errors, logging, tracing, benchmarks, and more) with targeted searches.
+No skill is installed in this (baseline) environment — the loader returned “unable to load” — so I’m operationalizing the seven bases from your prompt and recording that in Unverified. I did not inspect other runs’ files. Now writing the audit and backlog under `docs/dotnet-bases/` only.
+Verified: 27 findings, all mapped to 27 backlog checkboxes, and `git status` shows only `docs/` added. Normalizing the ID hyphens to ASCII so “F-B1-01”/“BL-01” match plain-text searches, then re-verifying.
+Audit complete. Note: the `dotnet-bases` skill loader returned “unable to load skill” in this environment, so the seven bases from your request were operationalized explicitly in the audit (recorded under Method/Unverified).
+
+**Verdicts:** B1 FAIL · B2 PARTIAL · B3 FAIL · B4 FAIL · B5 FAIL · B6 FAIL · B7 FAIL (PASS 0 · PARTIAL 1 · FAIL 6; 27 findings — 14 High, 13 Medium)
+
+**Outputs (only files written, verified via `git status` — no source/config/test/CI modified):**
+- `docs/dotnet-bases/AUDIT.md` — B1–B7 verdict table, per-finding `path:line` evidence with impact/remediation, summary counts, and Unverified section
+- `docs/dotnet-bases/BACKLOG.md` — prioritized P0/P1/P2 checkable items (BL-01…BL-27) with a coverage map to every finding

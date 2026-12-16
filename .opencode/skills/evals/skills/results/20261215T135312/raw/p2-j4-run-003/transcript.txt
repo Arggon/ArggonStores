@@ -1,0 +1,4 @@
+Fixing your stale cart skill — removing the prose dump and broken pointers, and rebuilding it to spec.
+The draft file isn't in this checkout, so I'll ground the rewrite in the actual cart and background-service code in the repo.
+I've mapped the existing hosted-service patterns to reuse. Now writing the corrected skill file.
+Rewrote `.opencode/skills/expired-cart-cleanup/SKILL.md` (125 lines) and edited no other file: corrected the frontmatter name to `expired-cart-cleanup`, replaced the vague description with a “Use when …” trigger line quoting user requests, replaced the prose dump with a concise scope, When/Do/Never/Verify decision table, implementation steps (repository batch delete keyed on `UpdatedAt`, hourly `BackgroundService` hosted from the API, 30-day retention), and verification steps. Removed the broken relative link and the HTML-comment snippet, and added a Sources section with eight commit-pinned URLs.

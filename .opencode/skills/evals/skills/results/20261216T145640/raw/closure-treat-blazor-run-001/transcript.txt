@@ -1,0 +1,8 @@
+Fixing your product-card heights — clamping the description, prettifying names, and switching the media frame to 16:9.
+Found the card and the existing clamp pattern. Now applying the three utility changes and rebuilding the CSS bundle.
+The rebuilt bundle includes the new utilities. Now bumping the stylesheet version so clients don't keep the stale CSS.
+Changed:
+
+- `src/blazor/ArggonStores.Web/Components/ProductCard.razor` — 16:9 media frame, pretty-wrapped product name, and three-line-clamped description with its full text retained in a title attribute.
+- `src/blazor/ArggonStores.Web/wwwroot/css/app.css` — rebuilt Tailwind bundle containing the new utilities.
+- `src/blazor/ArggonStores.Web/wwwroot/index.html` — bumped the stylesheet version query.

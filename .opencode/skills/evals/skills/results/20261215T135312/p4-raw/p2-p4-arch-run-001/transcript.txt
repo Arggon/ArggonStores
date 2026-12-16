@@ -1,0 +1,15 @@
+Building your hourly stale-cart cleanup job to match the existing hosted jobs — first inspecting their scoping and registration pattern.
+Found the cart repository and platform-scope pattern. Now checking tenant filtering so the sweep sees carts across all stores.
+Bulk delete looks viable for carts. Verifying how cart items are handled on delete, then I'll write the service.
+Plan is set: mirror RefreshTokenCleanupService with a 1-hour period and a platform-scoped bulk delete. Checking for manual repository fakes that a new method would break, then implementing.
+Service, repository method, registration, and allowlist/worker entries are in. Now verifying it builds.
+The default `dotnet` shim lacks the SDK; found the mise-installed SDK and building with it directly.
+API builds and the allowlist/convention tests pass. Checking the Jobs:Enabled gating test next.
+Implemented the hourly stale-cart cleanup job, mirroring `RefreshTokenCleanupService` (platform-scoped, per-run DI scope, stopping-token aware, `Jobs:Enabled`-gated):
+
+- **New:** `src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs` — `BackgroundService` running hourly, deleting carts not updated in 30 days under `RunAsPlatform("stale-cart-cleanup")`.
+- **Modified:** `src/api/ArggonStores.Api/Program.cs` — registered the service alongside the other gated jobs.
+- **Modified:** `src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs` and `src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs` — added `DeleteStaleCartsAsync(cutoffUtc, …)` bulk delete with a tracked-delete fallback.
+- **Modified:** `tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs` and `.../RunAsPlatformAllowlistTests.cs` — added the new worker/platform-scope entries.
+
+Verified: API project builds; Jobs:Enabled, RunAsPlatform allowlist/disposal, and RefreshTokenCleanup tests pass.

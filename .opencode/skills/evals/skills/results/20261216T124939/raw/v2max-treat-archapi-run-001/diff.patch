@@ -1,0 +1,130 @@
+diff --git a/src/api/ArggonStores.Api/Controllers/StoresController.cs b/src/api/ArggonStores.Api/Controllers/StoresController.cs
+index 877c90c..7a385a6 100644
+--- a/src/api/ArggonStores.Api/Controllers/StoresController.cs
++++ b/src/api/ArggonStores.Api/Controllers/StoresController.cs
+@@ -395,10 +395,10 @@ public class StoresController : ControllerBase
+     }
+ 
+     [HttpGet("{storeId:guid}/version")]
+-    public async Task<ActionResult> GetStockVersion(Guid storeId)
++    public async Task<ActionResult<StockVersionResponse>> GetStockVersion(Guid storeId)
+     {
+         var stockVersion = await _stockVersionService.GetAsync(storeId, HttpContext.RequestAborted);
+-        return Ok(new { stockVersion });
++        return Ok(new StockVersionResponse(stockVersion));
+     }
+ 
+     [HttpGet("{storeId:guid}/products")]
+diff --git a/src/blazor/ArggonStores.Web/Models/Common.cs b/src/blazor/ArggonStores.Web/Models/Common.cs
+index 6a4ddeb..1211613 100644
+--- a/src/blazor/ArggonStores.Web/Models/Common.cs
++++ b/src/blazor/ArggonStores.Web/Models/Common.cs
+@@ -98,9 +98,3 @@ public record ProblemDetails
+     public Dictionary<string, JsonElement>? Extensions { get; init; }
+ }
+ 
+-public class StockVersionResponse
+-{
+-    public string? StockVersion { get; set; }
+-}
+-
+-
+diff --git a/src/blazor/ArggonStores.Web/Services/StockVersionService.cs b/src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+index 4b3c933..0317ea2 100644
+--- a/src/blazor/ArggonStores.Web/Services/StockVersionService.cs
++++ b/src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+@@ -1,4 +1,4 @@
+-using ArggonStores.Web.Models;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Web.Services.Abstractions;
+ 
+ namespace ArggonStores.Web.Services;
+diff --git a/src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs b/src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs
+new file mode 100644
+index 0000000..69eba58
+--- /dev/null
++++ b/src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs
+@@ -0,0 +1,9 @@
++namespace ArggonStores.Shared.Inventory;
++
++public sealed record StockVersionResponse(string StockVersion)
++{
++    public StockVersionResponse()
++        : this(string.Empty)
++    {
++    }
++}
+diff --git a/tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs b/tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
+index ddb56f5..f27a245 100644
+--- a/tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
++++ b/tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
+@@ -295,9 +295,4 @@ public class CatalogMutationBumpsVersionTests : IClassFixture<PostgreSqlDatabase
+         await context.Products.AddAsync(unlinkedProduct);
+         await context.SaveChangesAsync();
+     }
+-
+-    private sealed class StockVersionResponse
+-    {
+-        public string StockVersion { get; set; } = null!;
+-    }
+ }
+diff --git a/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs b/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+index c67c0db..0cca76f 100644
+--- a/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
++++ b/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+@@ -9,6 +9,7 @@ using ArggonStores.Application.Orders;
+ using ArggonStores.Domain.Entities;
+ using ArggonStores.Domain.Enums;
+ using ArggonStores.Infrastructure.Data;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Shared.Products;
+ using ArggonStores.Shared.Sales;
+ using ArggonStores.Tests.Common;
+@@ -474,9 +475,4 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
+ 
+         await context.SaveChangesAsync();
+     }
+-
+-    private sealed class StockVersionResponse
+-    {
+-        public string StockVersion { get; set; } = null!;
+-    }
+ }
+diff --git a/tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs b/tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
+index 64b4325..36454ca 100644
+--- a/tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
++++ b/tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
+@@ -340,11 +340,6 @@ public class StockMutationBumpsVersionTests : IClassFixture<PostgreSqlDatabaseFi
+         await context.SaveChangesAsync();
+     }
+ 
+-    private sealed class StockVersionResponse
+-    {
+-        public string StockVersion { get; set; } = null!;
+-    }
+-
+     private sealed class StubMercadoPagoPaymentHttpClient(string content) : MercadoPago.Http.IHttpClient
+     {
+         public Task<MercadoPago.Http.MercadoPagoResponse> SendAsync(
+diff --git a/tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs b/tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+index f4929f9..ac64664 100644
+--- a/tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
++++ b/tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+@@ -7,6 +7,7 @@ using System.Text;
+ using System.Text.Json;
+ using ArggonStores.Domain.Abstractions;
+ using ArggonStores.Infrastructure.Data;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Tests.Common;
+ using Microsoft.AspNetCore.Hosting;
+ using Microsoft.AspNetCore.Mvc.Testing;
+@@ -146,9 +147,4 @@ public class StockVersionControllerTests : IClassFixture<PostgreSqlDatabaseFixtu
+ 
+         return new JwtSecurityTokenHandler().WriteToken(token);
+     }
+-
+-    private sealed class StockVersionResponse
+-    {
+-        public string StockVersion { get; set; } = null!;
+-    }
+ }

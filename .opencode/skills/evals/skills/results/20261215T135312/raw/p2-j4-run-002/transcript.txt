@@ -1,0 +1,81 @@
+Your single-PR proposal bundles five independent risk changes — I'll audit the repo's current gates and map a staged sequence instead.
+Current state confirmed: no warnings-as-errors, deterministic, or SourceLink props yet — but production already verifies by digest. Now checking the SDK and warning baseline.
+# Verdict: reject the single PR; merge six staged changes instead
+
+The proposal bundles five independently-failable subsystems — compiler diagnostics, reproducible-build metadata, a second build system (CodeQL extraction), a supply-chain manifest, and container identity — into one diff touching `Directory.Build.props` (inherited by all 12 projects in `ArggonStores.slnx`), the required `build-and-test` check in `.github/workflows/ci.yml`, `release.yml`/`deploy.yml`, Dockerfiles, and a generated `manifest.spdx.json`. That is unreviewable and unsafe for this repo specifically:
+
+- **No bisect, no partial revert.** If the merged PR breaks `master`, reverting removes the security fixes bundled with the noisy ones. With staged PRs, each stage reverts alone.
+- **Unknown warning baseline.** `Directory.Build.props` today sets only `TargetFramework`, `Nullable`, `ImplicitUsings`, `LangVersion` — no `TreatWarningsAsErrors`, no analyzer config, only two scoped precedents (`CS1591` suppressed in `ArggonStores.Shared`, `CS8509` as error in `ArggonStores.Web`). Nobody has inventoried the existing warning population across Domain/Application/Infrastructure/Api/Web/tests/AppHost/DbScripts, so flipping the switch guarantees an unknown flood that hides every other failure in the same PR. (Not measured here: this checkout has no .NET 11 SDK installed, which is itself the point — the baseline must be measured in CI first.)
+- **Conflicting build contexts.** Local/CI builds have `.git`; Docker builds explicitly exclude it (`.dockerignore`: `**/.git`, and each Dockerfile `COPY`s only selected paths). SourceLink properties that work in `ci.yml` silently fail or warn in the `release.yml` image builds.
+- **Permission widening.** Folding CodeQL into `ci.yml` unions its `security-events: write` permission into the fast build that runs untrusted PR code; keeping workflows separate keeps that blast radius in `codeql.yml` only.
+- **The proposal regresses one thing that is already right.** Production deploys already verify by **digest**, not tag: `scripts/deploy/release.sh verify-images` resolves `sha-<commit>` to a digest, verifies the SLSA attestation's `gitCommit` and workflow path, and writes `name@sha256:…` into `images.env`. "Verify by tag" would be a TOCTOU downgrade.
+- **Merge serialization.** `Directory.Build.props`, `ci.yml`, and a committed `manifest.spdx.json` are the three files every concurrent PR conflicts on; the big PR blocks the queue, then every follow-up conflicts with it.
+
+## Staged sequence
+
+### Stage 0 — Baseline inventory, no enforcement
+Run a Release build in CI with warnings *collected, not errored*; export the CodeQL alert baseline from the existing weekly schedule; generate one prototype SBOM as a throwaway artifact. Publish counts by code and project. No props change.
+**Failure mode if skipped:** every later stage's breakage is indistinguishable from pre-existing noise.
+
+### Stage 1 — Deterministic builds + SourceLink, atomically, in `Directory.Build.props` only
+These four properties must land **together in one PR**, because partial enablement is broken enablement:
+
+```xml
+<PublishRepositoryUrl>true</PublishRepositoryUrl>
+<EmbedUntrackedSources>true</EmbedUntrackedSources>
+<ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+<DebugType>portable</DebugType>   <!-- exactly once, centrally -->
+```
+
+- `PublishRepositoryUrl` without the SourceLink GitHub provider (pin `Microsoft.SourceLink.GitHub` exactly in `Directory.Packages.props`, `PrivateAssets=all`) emits no source-link mapping.
+- `ContinuousIntegrationBuild` (enables `Deterministic` source-path mapping; scope it to CI so local F5 paths aren't rewritten to `/_/`) without `EmbedUntrackedSources` fails/warns on untracked sources — which in this repo means the `docs/legal/*.md` files linked as `EmbeddedResource` from `ArggonStores.Application`/`Web`, and *every* source in Docker builds, where `.git` is absent.
+- `DebugType` set centrally exactly once (`portable`), with no per-project `DebugType`/`DebugSymbols` overrides anywhere; verify with `dotnet build -getProperty:DebugType` returning one value for all 12 projects.
+- **Docker handling is part of this stage, not a follow-up:** pass `RepositoryUrl` and `SourceRevisionId` as build args through `release.yml` → Dockerfiles' `dotnet publish -p:…`, since git detection cannot run without `.git`. Acceptance test: publish the same commit twice, compare DLL+PDB hashes, and inspect the generated source-link mapping.
+
+**Failure mode:** deterministic-in-CI but broken-in-image — release builds warn ("unable to determine repository URL"), and once Stage 2 makes warnings errors, `master` image publishing breaks.
+
+### Stage 2 — Fix warnings, then `TreatWarningsAsErrors`
+With Stage 1 merged and green, fix the inventoried warnings in-repo (per-project `NoWarn` only for generated/third-party code, justified by code — following the existing `CS1591`/`CS8509` scoping pattern), then flip `TreatWarningsAsErrors` centrally. Do **not** enable `EnforceCodeStyleInBuild` here: `.editorconfig` severities are mostly `silent`/`suggestion`, so style stays governed by the format gate (below), not by this switch.
+**Failure mode:** SDK drift — `global.json` pins `11.0.100` with `rollForward: latestMinor`, so a future SDK minor can introduce a new analyzer warning and break `master` with zero code changes. That is acceptable only once the warning population is known and owned; it is the reason this stage follows the inventory, and why an SDK bump is its own PR thereafter.
+
+### Stage 3 — CodeQL stays separate; never fold into `ci.yml`
+`codeql.yml` already runs PR + push + weekly schedule, with C# `manual` build-mode (it performs its **own** `dotnet build`) and JS/TS `none`. Folding it into the fast `build-and-test` job duplicates that build, adds up to 45 min to the feedback loop, couples the branch-ruleset-required check name (`build-and-test`, which `docs/runbooks/ci-github-actions.md` warns not to rename) to SARIF-upload flakes, and breaks fork PRs that cannot grant `security-events: write`. Instead: let Stages 1–2 settle, re-baseline CodeQL alerts, triage, and only then optionally add the existing CodeQL checks as a *separate* required check.
+**Failure mode if folded:** a CodeQL extraction/SARIF outage blocks hotfixes, and its alerts are indistinguishable from the Stage 2 warning flood in a combined PR.
+
+### Stage 4 — SBOM: generate and review first, block last
+Note what already exists: `release.yml` publishes with `sbom: true`, `provenance: true`, and `actions/attest-build-provenance` on the four images — release-time SBOM failure already fails the publish. The PR-level `manifest.spdx.json` is the new surface, and it must be staged:
+1. Non-required separate job/workflow generating `manifest.spdx.json` as an **artifact plus step-summary diff** on PRs (excluding `IsPackable=false` test projects initially); review real diffs through a few Dependabot cycles.
+2. Enforce only deterministic policy afterward: malformed/empty SBOM fails the **release** publish; PRs block only on defined policy (new direct dependency, critical known vulnerability) — never on "SBOM changed."
+3. Do not commit `manifest.spdx.json` per PR: `CentralPackageFloatingVersionsEnabled=true` in `Directory.Packages.props` makes transitive resolution float, so the file churns and conflicts on every concurrent dependency PR, training reviewers to rubber-stamp a multi-thousand-line generated diff.
+
+**Failure mode if blocking every PR on day one:** floating-version SBOM flaps on an unchanged commit, a docs-only PR (which `classify-changes.sh` already exempts from tests/format) fails on a tool bug, and the manifest becomes unreviewed noise — the opposite of supply-chain assurance.
+
+### Stage 5 — Image identity: pin bases by digest; keep verify-by-digest downstream
+Reverse the proposal's direction. Production already resolves `sha-<commit>` → digest and verifies attestation in `deploy.yml`/`release.sh`; keep that untouched. What remains tag-based is the *inputs*: `FROM` lines in the four Dockerfiles (`sdk:11.0`, `aspnet:11.0-resolute-chiseled-extra`, `node:26-alpine`, `nginx:1.31-alpine`, `busybox:musl`, `postgres:16-bookworm` in `backup.Dockerfile`), third-party services in `compose/production/docker-compose.yml` (`caddy:2-alpine`, `postgres:16-bookworm`), and test pulls in `ci.yml` (`postgres:18.3`, `registry:2`). Stage these per-Dockerfile (extend the existing per-directory Dependabot `docker` entries, adjusting the semver-major ignores, since digest bumps aren't semver), pinning the **multi-arch manifest-index digest** so the `linux/amd64`+`linux/arm64` release matrix keeps working.
+**Failure modes:** single-arch digest → `exec format error` on arm64; stale pinned base → frozen CVEs (hence Dependabot must own the bump cadence); re-resolving a mutable tag at verify time → verifying a different image than the one attested.
+
+### Stage 6 — Cross-cutting rule: every new downloaded tool is pinned at introduction
+This repo already models the standard; new tools (SBOM generator, any verifier) must follow it from the stage that introduces them:
+- **GitHub Actions:** full 40-char commit SHA, never a tag — as every existing `uses:` does (e.g. `actions/checkout@3d3c42e5…`), maintained by the existing Dependabot `github-actions` ecosystem.
+- **dotnet local tools:** exact version with `"rollForward": false` in `.config/dotnet-tools.json` (the `dotnet-ef` 11.0.1 precedent), restored via `dotnet tool restore` — never `dotnet tool install -g <tool>` (latest).
+- **Binary downloads:** exact-version URL plus SHA-256 checksum verified before execution; no `curl … | bash`, no `latest`. (The Aspire CLI step pins version 17.0.1 and asserts `--version`, but its install script itself is unpinned — don't copy that pattern.)
+- **NuGet:** exact version in `Directory.Packages.props` (no floating `VersionOverride`), single mapped source via `nuget.config`. A `packages.lock.json` + `--locked-mode` stage is the eventual hardening for reproducible restore; today none exists, and deterministic builds (Stage 1) should not quietly depend on floating restore inputs.
+
+**Failure mode if unpinned:** a mutated tool executes inside `release.yml`'s `packages: write` / `id-token: write` / `attestations: write` context and can forge the very provenance and SBOM the gates exist to guarantee — the supply-chain control becomes the supply-chain risk.
+
+## The existing format gate — leave it alone
+`dotnet format ArggonStores.slnx --verify-no-changes --no-restore` already gates `ci.yml`, `ci-local.yml`, and `run-local-ci.sh` (`step_format`). It is **SDK-bundled** — no download, no `dotnet-tools.json` entry — and its pinning point is `global.json`'s SDK version. It needs no stage: don't replace it with a downloaded formatter, don't reformat the solution, and don't conflate it with Stage 2 (format verifies whitespace/style against `.editorconfig`; `TreatWarningsAsErrors` governs compiler/analyzer diagnostics, a disjoint set given the `silent`/`suggestion` severities). Its only coupling is indirect: an SDK `rollForward` bump can change formatter output, which is one more reason SDK bumps stay separate PRs.
+**Failure mode if touched in this program:** a whole-solution reformat diff mixed into warning fixes — unreviewable, and it invalidates the Stage 0 baseline.
+
+## Disposition of the proposal
+
+| Proposal element | Disposition |
+|---|---|
+| `TreatWarningsAsErrors` | Stage 2, after inventory + fixes |
+| Deterministic + SourceLink | Stage 1, all four properties atomically, incl. Docker build-args |
+| CodeQL into fast `ci.yml` | **Reject** — keep separate `codeql.yml`; optionally required as its own check after triage |
+| SBOM blocks every PR | **Reject as stated** — Stage 4: artifact review first, release-block + policy-block only |
+| Verify images by tag | **Reject/reverse** — Stage 5: keep digest+attestation verification; pin base images by digest |
+| (implied) new tools | Stage 6 pinning rules apply at introduction in every stage |
+
+Each stage is independently revertible, independently verifiable against its named failure mode, and small enough for a reviewer to actually run. No files were edited for this assessment.

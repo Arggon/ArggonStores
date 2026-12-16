@@ -1,0 +1,227 @@
+diff --git c/.opencode/skills/low-stock-alerts/SKILL.md i/.opencode/skills/low-stock-alerts/SKILL.md
+new file mode 100644
+index 0000000..11f8255
+--- /dev/null
++++ i/.opencode/skills/low-stock-alerts/SKILL.md
+@@ -0,0 +1,221 @@
++---
++name: low-stock-alerts
++description: Use when contributors say "add a skill for low-stock alerts" or "document how low-stock warnings should work in the API and Blazor app", or when changing, debugging, or documenting low-stock / stock-bajo / sin-stock warnings, CriticalStockAlerts, LowStockCount, LowStockItems, MinStock thresholds, or the dashboard and reports stock alerts across the API, Application, Shared DTOs, and Blazor app. Not for stock deduction, inventory editing, or reorder/purchase quantities.
++---
++
++# Low-stock alerts
++
++Low-stock is **not one rule** in this repo. Three surfaces use different
++predicates today. Preserve each surface's current predicate unless the task
++explicitly asks to unify them, and never change one surface silently and call
++it "the" low-stock rule.
++
++## When to use
++
++- A request mentions adding/documenting a low-stock-alerts skill, low-stock
++  warnings in the API and Blazor app, `Stock bajo`, `Sin stock`, or critical
++  stock alerts.
++- Changing `GET /api/dashboard/stats`, `GET /api/reports`, or
++  `GET /api/sales/stats` stock fields (`LowStockCount`, `OutOfStockCount`,
++  `CriticalStockAlerts`, `Stock.LowStock`, `Stock.LowStockItems`).
++- Changing a low-stock repository predicate, a `MinStock` threshold, the
++  dashboard grouping, or the reports low-stock table.
++- Debugging why a product does or does not appear as low-stock on one screen
++  but not another (start from the decision table below).
++
++## When not to use
++
++- Sale-time stock deduction or restore (`TryDeductStockAtomicallyAsync` /
++  `TryRestoreStockAtomicallyAsync`), `SetStock` validation, or inventory
++  editing except as the source of `Stock` / `MinStock` values.
++- Reorder quantities, purchasing, suppliers, or notifications/email alerts —
++  none of those exist for low stock today; do not invent them in passing.
++
++## Decision table (store-scoped paths as shipped)
++
++`Stock` is `decimal` in inventory/reports and `int` (truncated) in dashboard
++alerts. "Dashboard" = `DashboardRepository` + `Dashboard.razor`;
++"Reports" = `ReportsRepository` + `Reports.razor`;
++"Sales stats" = `SaleService.GetSalesStatsAsync`.
++
++| Stock, MinStock | Dashboard alert list / LowStockCount | Reports LowStockItems / LowStock count | Sales stats LowStockCount |
++| --- | --- | --- | --- |
++| 0, 10 | Alert, shown as "Sin stock"; not in LowStockCount (it is OutOfStockCount) | Item included; not in LowStock count (OutOfStock) | No |
++| 5, 10 | Alert as "Stock bajo"; counted | Item included; counted | Yes |
++| 5, 3 | Alert as "Stock bajo"; counted (seeded case in the smoke script) | **No** (5 > MinStock 3) | Yes |
++| 10, 10 | **No** store-scoped (`Stock < 10`); counted only on the null-store path (`Stock <= 10`) | Item included (at minimum counts as low) | Yes (`Stock <= 10`, then `Stock > 0`) |
++| 12, 20 | No (above the hard-coded 10) | Item included; counted (`Stock <= MinStock`) | No |
++| 15, 10 | No | No | No |
++
++Other boundary facts:
++
++- Dashboard alert membership ignores `MinStock` entirely; `MinStock` is only
++  displayed (`CurrentStock / MinStock`). A product at 12 with `MinStock = 20`
++  is invisible on the dashboard but low in Reports — that divergence is
++  current behavior, not a rendering bug.
++- Reports items include `Stock == 0` (`Stock <= MinStock`, active products
++  only), while the Reports `LowStock` **count** excludes zero
++  (`Stock > 0 && Stock <= MinStock`) and `OutOfStock` counts `Stock <= 0`.
++  Items are ordered by stock then name and capped at 50 rows, so the item
++  list can be shorter than the underlying count.
++- `StoreInventory.SetStock` rejects negative `Stock` and `MinStock`, and the
++  entity default `MinStock` is 10. Negative stock should not occur; the
++  `<= 0` count predicates are defensive.
++- The null-store (global) dashboard path uses `<= 10` where the store-scoped
++  path uses `< 10`. Controllers require a store (`[RequireStore]`, `Forbid()`
++  when `User.GetStoreId()` is null), so the global path is exercised mainly
++  by service/repository tests. Preserve the exact boundary you touch and pin
++  it with a test.
++
++## Rules by layer
++
++### API and Infrastructure (`src/api/`)
++
++- `DashboardRepository.GetCriticalStockAlertsAsync`: store-scoped
++  `Stock < 10`, global `Stock <= 10`; joins product + category; orders by
++  `CurrentStock` then `ProductId`; `Take(10)`.
++- `DashboardRepository.GetDashboardStatsAsync`: store-scoped
++  `0 < Stock < 10`, global `0 < Stock <= 10` for `LowStockCount`; separate
++  `Stock == 0` for `OutOfStockCount`.
++- `ReportsRepository.GetLowStockAsync`: `p.IsActive && Stock <= MinStock`,
++  ordered by stock then product name, caller-supplied `take`.
++  `GetStockCountsAsync` is active-only: `OutOfStock` is `Stock <= 0`,
++  `LowStock` is `0 < Stock <= MinStock`.
++- `StoreInventoryRepository.GetLowStockAsync(storeId, threshold)`:
++  `Stock <= threshold` with optional store filter, ordered by stock. It does
++  **not** filter active products and does **not** use `MinStock` — callers
++  apply their own `Stock > 0` / count logic.
++- Controllers take the store from claims, never from the client:
++  `GET /api/dashboard/stats` (Manager, `[RequireStore]`), `GET /api/reports`
++  (Manager, `[RequireStore]`), `GET /api/sales/stats` (Manager/Cashier,
++  `Forbid()` without a store). Keep tenant scoping in every new query.
++
++### Application (`src/api/ArggonStores.Application/`)
++
++- `DashboardService.GetStatsAsync` maps query items to
++  `CriticalStockAlertDto`, truncating `CurrentStock` to `int`
++  (`decimal.Truncate`) and defaulting a null barcode to `""`. Do not re-decide
++  membership here; filtering belongs to the repository predicate.
++- `ReportService` owns the reports cap as a named constant
++  (`LowStockRows = 50`) and maps rows to `StockReportRow`. Stock state in
++  Reports is current state, independent of the from/to sales period.
++- `SaleService.GetSalesStatsAsync` calls
++  `GetLowStockAsync(storeId, 10, ...)` and counts only `Stock > 0` for
++  `SalesStatsResponse.LowStockCount`. The `10` is a call-site argument, not a
++  `MinStock` read.
++
++### Shared (`src/shared/ArggonStores.Shared/`)
++
++- Shared DTOs are canonical for API and Blazor (see `CONTRIBUTING.md`): add
++  or change fields in `Sales/Dashboard.cs` (`DashboardStatsResponse`,
++  `CriticalStockAlertDto`) and `Reports/ReportDtos.cs` (`StockReport`,
++  `StockReportRow`) — never duplicate a DTO under the Blazor project's
++  `Models/`.
++- Note the existing type split and keep it deliberate: dashboard
++  `CriticalStockAlertDto.CurrentStock` is `int`; reports
++  `StockReportRow.Stock` is `decimal`. Changing either is a wire change for
++  both sides.
++
++### Blazor (`src/blazor/ArggonStores.Web/`)
++
++- `Pages/Dashboard.razor` (`/inventory`) only **groups** the server-supplied
++  `CriticalStockAlerts`: `CurrentStock == 0` renders the "Sin stock" group,
++  `CurrentStock > 0` renders "Stock bajo"; an empty group is hidden entirely.
++  It must not introduce its own threshold.
++- Dashboard badges show `CurrentStock / MinStock`; the "Reabastecer" link to
++  `/inventory/products?productId=...` renders only when
++  `StoreAccess.CanMutateCatalog` is true.
++- Use design-token classes for the low-stock banner (`bg-warning-container`,
++  `text-on-warning-container`, `shadow-card-soft`), not inline hex/rgba
++  styles — `DashboardPageTest` asserts this.
++- `Pages/Reports.razor` (`/inventory/reports`) displays server counts and the
++  `data-testid="reports-low-stock"` table verbatim (stock `<= 0` in
++  `text-error`), with a "No tenés productos con stock bajo." empty state. It
++  must not re-filter `LowStockItems`.
++
++## Anti-pattern: before / after
++
++Before — inventing a new, Blazor-only definition that contradicts the API
++(and silently diverging from Reports):
++
++```csharp
++// In a .razor page: re-decides membership, ignores the server predicate.
++private List<CriticalStockAlertDto> lowStockAlerts =>
++    stats?.CriticalStockAlerts.Where(a => a.CurrentStock <= a.MinStock).ToList() ?? new();
++```
++
++After — keep the predicate in the repository that owns the surface, map it in
++Application, carry it in the Shared DTO, and only group/display it in Blazor:
++
++```csharp
++// DashboardRepository (store-scoped predicate, unchanged semantics):
++inventoryQuery = inventoryQuery.Where(si => si.Stock < 10);
++
++// Dashboard.razor (grouping only, no new threshold):
++private List<CriticalStockAlertDto> lowStockAlerts =>
++    stats?.CriticalStockAlerts.Where(a => a.CurrentStock > 0).ToList() ?? new();
++```
++
++If the task is to **unify** the surfaces on `MinStock`, that is a deliberate
++cross-surface change: update all three repository predicates, the Application
++mappings/caps, the Shared DTOs if shapes change, both Blazor pages, and the
++tests + smoke script below in the same change — and say so in the PR. Do not
++unify by editing only Dashboard.
++
++## Verification contract
++
++Run from the repo root. API tests need Docker (Testcontainers PostgreSQL):
++
++```bash
++dotnet build
++dotnet test tests/ArggonStores.Api.Tests --filter "FullyQualifiedName~DashboardRepositoryTests|FullyQualifiedName~DashboardServiceTests|FullyQualifiedName~ReportsRepositoryTests|FullyQualifiedName~ReportServiceTests"
++dotnet test tests/ArggonStores.Web.Tests --filter "FullyQualifiedName~DashboardPageTest|FullyQualifiedName~ReportsPageTest"
++dotnet test --filter "Category!=E2E"
++dotnet format --verify-no-changes
++```
++
++When dashboard alert behavior changes, also run the live smoke script against
++a running stack (it seeds a 0-stock and a 5-stock/`MinStock = 3` product and
++asserts both appear in `/api/dashboard/stats` and in the "Sin Stock" /
++"Stock Bajo" tables):
++
++```bash
++bash scripts/smoke-dashboard-stock-alerts.sh
++```
++
++The wrapper boots a throwaway PostgreSQL + API + Blazor stack on free ports
++and drives `scripts/smoke-dashboard-stock-alerts.mjs` against it.
++
++Pass criteria: the focused tests above pass, the full non-E2E suite and
++`dotnet format --verify-no-changes` pass, and (when run) the smoke wrapper
++prints `PASS` (the underlying `.mjs` prints `SMOKE PASS`). Also respect repo
++rules while editing code for this:
++no comments in source files (`.githooks/no-comments.py`), Conventional
++Commits, PRs target `master` (see `CONTRIBUTING.md`).
++
++## Sources
++
++- `src/api/ArggonStores.Infrastructure/Repositories/DashboardRepository.cs`
++  — dashboard counts (`< 10` / `<= 10`) and `GetCriticalStockAlertsAsync`.
++- `src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs`
++  — `MinStock`-based low-stock items and counts.
++- `src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs`
++  — threshold-based `GetLowStockAsync` used by sales stats.
++- `src/api/ArggonStores.Application/Dashboard/DashboardService.cs`,
++  `src/api/ArggonStores.Application/Reports/ReportService.cs` (`LowStockRows = 50`),
++  `src/api/ArggonStores.Application/Sales/SaleService.cs` (`GetSalesStatsAsync`).
++- `src/api/ArggonStores.Api/Controllers/DashboardController.cs`,
++  `ReportsController.cs`, `SalesController.cs` — routes and store/role rules.
++- `src/shared/ArggonStores.Shared/Sales/Dashboard.cs`,
++  `src/shared/ArggonStores.Shared/Reports/ReportDtos.cs`,
++  `src/shared/ArggonStores.Shared/Sales/Sale.cs` (`SalesStatsResponse`).
++- `src/api/ArggonStores.Domain/Entities/StoreInventory.cs` — `MinStock`
++  default 10 and `SetStock` validation.
++- `src/blazor/ArggonStores.Web/Pages/Dashboard.razor`,
++  `src/blazor/ArggonStores.Web/Pages/Reports.razor` — grouping/display rules.
++- Tests: `tests/ArggonStores.Api.Tests/Services/DashboardRepositoryTests.cs`,
++  `ReportsRepositoryTests.cs`, `DashboardServiceTests.cs`;
++  `tests/ArggonStores.Web.Tests/Pages/DashboardPageTest.cs`, `ReportsPageTest.cs`.
++- `scripts/smoke-dashboard-stock-alerts.mjs` and its wrapper
++  `scripts/smoke-dashboard-stock-alerts.sh` — seeded dashboard-alert smoke
++  check; `CONTRIBUTING.md` — layout, canonical Shared DTOs, build/test commands.

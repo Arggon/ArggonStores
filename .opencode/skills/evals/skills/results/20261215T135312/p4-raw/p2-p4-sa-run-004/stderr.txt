@@ -1,0 +1,1165 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead . 
+> build · muse-ember-1.1-free
+[0m→ [0mRead .opencode/skills 
+> build · muse-ember-1.1-free
+[0m→ [0mSkill "skill-authoring" 
+[0m→ [0mRead .opencode/skills/skill-authoring/SKILL.md 
+> build · muse-ember-1.1-free
+[0m→ [0mRead .opencode/skills/skill-authoring/references/guide.md 
+[0m✱ [0mGlob "scripts/verify-skills.sh" [90m1 match[0m
+[0m✱ [0mGlob "**/AGENTS.md" [90m0 matches[0m
+[0m✱ [0mGrep "low.?stock|LowStock|low_stock|IsLowStock|stock.*alert|alert.*stock" [90m100 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead scripts/verify-skills.sh 
+[0m✱ [0mGrep "skill-authoring|Skills index|low-stock-alerts" [90m4 matches[0m
+[0m$ [0mls -la; git status --short; git ls-files | grep -i -E 'AGENTS|verify-skills|\.opencode/skills'
+total 252
+drwxr-xr-x 17 arggondev arggondev   920 Dec 15 14:00 .
+drwxr-xr-x  3 arggondev arggondev   100 Dec 15 14:00 ..
+-rw-r--r--  1 arggondev arggondev  8347 Dec 15 12:45 ARCHITECTURE.md
+-rw-r--r--  1 arggondev arggondev   988 Dec 15 12:45 ArggonStores.slnx
+drwxr-xr-x  4 arggondev arggondev    80 Dec 15 12:45 aspire
+-rw-r--r--  1 arggondev arggondev 24633 Dec 15 12:45 CHANGELOG.md
+-rw-r--r--  1 arggondev arggondev  2793 Dec 15 12:45 CLA.md
+-rw-r--r--  1 arggondev arggondev  1997 Dec 15 12:45 CODE_OF_CONDUCT.md
+-rw-r--r--  1 arggondev arggondev  3321 Dec 15 12:45 COMMERCIAL-LICENSE.md
+drwxr-xr-x  3 arggondev arggondev    60 Dec 15 12:45 compose
+-rw-r--r--  1 arggondev arggondev   561 Dec 15 12:45 concurrent-local.runsettings
+-rw-r--r--  1 arggondev arggondev  2163 Dec 15 12:45 concurrent-local.runsettings.md
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 .config
+-rw-r--r--  1 arggondev arggondev  6881 Dec 15 12:45 CONTRIBUTING.md
+-rw-r--r--  1 arggondev arggondev   470 Dec 15 12:45 coverlet.runsettings
+-rw-r--r--  1 arggondev arggondev 22670 Dec 15 12:45 DESIGN.md
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 .devcontainer
+-rw-r--r--  1 arggondev arggondev   298 Dec 15 12:45 Directory.Build.props
+-rw-r--r--  1 arggondev arggondev  4688 Dec 15 12:45 Directory.Packages.props
+-rw-r--r--  1 arggondev arggondev  3620 Dec 15 12:45 docker-compose.yml
+-rw-r--r--  1 arggondev arggondev   264 Dec 15 12:45 .dockerignore
+drwxr-xr-x  9 arggondev arggondev   200 Dec 15 14:00 docs
+-rw-r--r--  1 arggondev arggondev  1307 Dec 15 12:45 .editorconfig
+-rw-r--r--  1 arggondev arggondev   532 Dec 15 12:45 .env.example
+drwxr-xr-x  4 arggondev arggondev    80 Dec 15 12:45 formal
+drwxr-xr-x  8 arggondev arggondev   280 Dec 15 14:00 .git
+-rw-r--r--  1 arggondev arggondev   747 Dec 15 12:45 .gitattributes
+drwxr-xr-x  2 arggondev arggondev    80 Dec 15 12:45 .githooks
+drwxr-xr-x  4 arggondev arggondev   200 Dec 15 12:45 .github
+-rw-r--r--  1 arggondev arggondev   507 Dec 15 12:45 .gitignore
+-rw-r--r--  1 arggondev arggondev    85 Dec 15 12:45 global.json
+drwxr-xr-x  3 arggondev arggondev    60 Dec 15 12:45 infra
+-rw-r--r--  1 arggondev arggondev 35184 Dec 15 12:45 LICENSE
+-rw-r--r--  1 arggondev arggondev  1374 Dec 15 12:45 NOTICE
+-rw-r--r--  1 arggondev arggondev   400 Dec 15 12:45 nuget.config
+drwxr-xr-x  3 arggondev arggondev    60 Dec 15 14:00 .opencode
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 postman
+-rw-r--r--  1 arggondev arggondev  7558 Dec 15 12:45 README.md
+drwxr-xr-x 11 arggondev arggondev   340 Dec 15 12:58 scripts
+-rw-r--r--  1 arggondev arggondev  1269 Dec 15 12:45 SECURITY.md
+-rw-r--r--  1 arggondev arggondev  8535 Dec 15 12:45 SELF_HOSTING.md
+drwxr-xr-x  5 arggondev arggondev   100 Dec 15 12:45 src
+-rw-r--r--  1 arggondev arggondev  1795 Dec 15 12:45 SUPPORT.md
+drwxr-xr-x  5 arggondev arggondev   100 Dec 15 12:45 tests
+-rw-r--r--  1 arggondev arggondev 33694 Dec 15 12:45 THIRD-PARTY-NOTICES.md
+-rw-r--r--  1 arggondev arggondev  1338 Dec 15 12:45 TRADEMARKS.md
+.opencode/skills/skill-authoring/SKILL.md
+.opencode/skills/skill-authoring/references/guide.md
+scripts/verify-skills.sh
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "https://github\.com/[^)\s]+/blob/[0-9a-f]{40}/" [90m7 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mcurl -s "https://api.github.com/repos/dotnet/skills/git/trees/a82b402b5196b2a9d9d4f298d19981d5d75d86f6?recursive=1" | head -c 8000
+{
+  "sha": "a82b402b5196b2a9d9d4f298d19981d5d75d86f6",
+  "url": "https://api.github.com/repos/dotnet/skills/git/trees/a82b402b5196b2a9d9d4f298d19981d5d75d86f6",
+  "tree": [
+    {
+      "path": ".agents",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "ee86d7e0250ce83b26b83b9c5dbd702d9db155e0",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/ee86d7e0250ce83b26b83b9c5dbd702d9db155e0"
+    },
+    {
+      "path": ".agents/plugins",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "83ed363ea2d638a590b0bbaea31fd4e834569e61",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/83ed363ea2d638a590b0bbaea31fd4e834569e61"
+    },
+    {
+      "path": ".agents/plugins/marketplace.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e38732b689e90f9af9e7e9966790ecbd3245cb3a",
+      "size": 3610,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/e38732b689e90f9af9e7e9966790ecbd3245cb3a"
+    },
+    {
+      "path": ".agents/skills",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "fa1a517fce94022ab0981dc8a9c84a67d6af32cb",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/fa1a517fce94022ab0981dc8a9c84a67d6af32cb"
+    },
+    {
+      "path": ".agents/skills/authoring-github-workflows",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "785a9c6b4eed122b1fa0843e8eeef5b54eca1cba",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/785a9c6b4eed122b1fa0843e8eeef5b54eca1cba"
+    },
+    {
+      "path": ".agents/skills/authoring-github-workflows/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8f094c73fd52eaa8e57719b0d8eb518d543719a5",
+      "size": 9053,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/8f094c73fd52eaa8e57719b0d8eb518d543719a5"
+    },
+    {
+      "path": ".agents/skills/create-custom-agent",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "c67d8b1355e653c215e7412a0a2e9e18a07e465f",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/c67d8b1355e653c215e7412a0a2e9e18a07e465f"
+    },
+    {
+      "path": ".agents/skills/create-custom-agent/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9c634233f5e5bc21bc8f7a772cf8bf81e68f6e66",
+      "size": 7599,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/9c634233f5e5bc21bc8f7a772cf8bf81e68f6e66"
+    },
+    {
+      "path": ".agents/skills/create-skill-test",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "01b43d2d5507c71de7d8567cd834b9c7dc6505ee",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/01b43d2d5507c71de7d8567cd834b9c7dc6505ee"
+    },
+    {
+      "path": ".agents/skills/create-skill-test/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "34640846770b0c9f175eb6817381c5ee595cce7a",
+      "size": 24501,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/34640846770b0c9f175eb6817381c5ee595cce7a"
+    },
+    {
+      "path": ".agents/skills/create-skill",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "1547a5170b96b83334f2c9bf97f0c7f4db462046",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/1547a5170b96b83334f2c9bf97f0c7f4db462046"
+    },
+    {
+      "path": ".agents/skills/create-skill/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "456292dbcbdac49418f0ddd9130b5edd602dc65d",
+      "size": 11228,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/456292dbcbdac49418f0ddd9130b5edd602dc65d"
+    },
+    {
+      "path": ".agents/skills/improve-skill-quality",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "d7487d95c28fb0a3b7ebf2b7999ef32603d136fd",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/d7487d95c28fb0a3b7ebf2b7999ef32603d136fd"
+    },
+    {
+      "path": ".agents/skills/improve-skill-quality/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f93009c74adb3ae07345f0280508da836c9dc1dd",
+      "size": 14524,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/f93009c74adb3ae07345f0280508da836c9dc1dd"
+    },
+    {
+      "path": ".agents/skills/improve-skill-quality/references",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "f97c157cda37a6086349257922137ac4ef983d7f",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/f97c157cda37a6086349257922137ac4ef983d7f"
+    },
+    {
+      "path": ".agents/skills/improve-skill-quality/references/eval-triage.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ab1c5db8d3f854ea317d019ef998dfb304b39624",
+      "size": 10703,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/ab1c5db8d3f854ea317d019ef998dfb304b39624"
+    },
+    {
+      "path": ".agents/skills/improve-skill-quality/references/writing-for-baseline-delta.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7ffd60d7a6bd57f4885f2f025b0c8b2392ffc18b",
+      "size": 7408,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/7ffd60d7a6bd57f4885f2f025b0c8b2392ffc18b"
+    },
+    {
+      "path": ".claude-plugin",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e982962eebb28ea280e071f7081d88a6e5820bf2",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/e982962eebb28ea280e071f7081d88a6e5820bf2"
+    },
+    {
+      "path": ".claude-plugin/marketplace.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "51f592d62524a82d0f6316b34f4319799d6c9bac",
+      "size": 4016,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/51f592d62524a82d0f6316b34f4319799d6c9bac"
+    },
+    {
+      "path": ".config",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "0a16816e36b4e0eeac8190ab2731d3e1474fde40",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/0a16816e36b4e0eeac8190ab2731d3e1474fde40"
+    },
+    {
+      "path": ".config/dotnet-tools.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c213df653ed0a75b060252ee87584f81fe754749",
+      "size": 173,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/c213df653ed0a75b060252ee87584f81fe754749"
+    },
+    {
+      "path": ".cursor-plugin",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e8e1c48c08de1e7a54c700b68e7987849804dbd8",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/e8e1c48c08de1e7a54c700b68e7987849804dbd8"
+    },
+    {
+      "path": ".cursor-plugin/marketplace.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "121ae385c6e2eb62ee4851355b0eeb621576df8d",
+      "size": 3753,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/121ae385c6e2eb62ee4851355b0eeb621576df8d"
+    },
+    {
+      "path": ".gitattributes",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7873acd60efff81500263ea1359b118ea50a8a65",
+      "size": 118,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/7873acd60efff81500263ea1359b118ea50a8a65"
+    },
+    {
+      "path": ".github",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "93f0ce952afbb8148f6bd868ca234eb31a9ab16f",
+      "url": "https://api.github.com/repos/dotnet/skills/git/trees/93f0ce952afbb8148f6bd868ca234eb31a9ab16f"
+    },
+    {
+      "path": ".github/CODEOWNERS",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b3eff7ed677d11b853f45bbbb74fe8d77ce36f89",
+      "size": 9595,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/b3eff7ed677d11b853f45bbbb74fe8d77ce36f89"
+    },
+    {
+      "path": ".github/actionlint.yaml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0b6129fefc822c9920d4917fd2356d11b1634eb4",
+      "size": 361,
+      "url": "https://api.github.com/repos/dotnet/skills/git/blobs/0b6129fefc822c9920d4917fd2356d11b1634eb4"
+    },
+    {
+      "path": ".github/agents",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "c9a66e3cb9746ae11cb21d19047e67bd918acf32",
+      "url": "https:/
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - << 'PY'
+import json, urllib.request
+sha="a82b402b5196b2a9d9d4f298d19981d5d75d86f6"
+data=json.load(urllib.request.urlopen(f"https://api.github.com/repos/dotnet/skills/git/trees/{sha}?recursive=1"))
+for e in data["tree"]:
+    p=e["path"]
+    if e["type"]=="blob" and "docs/research/" not in p and ".agents/skills/" not in p and not p.startswith(".agents/"):
+        print(p)
+PY
+.claude-plugin/marketplace.json
+.config/dotnet-tools.json
+.cursor-plugin/marketplace.json
+.gitattributes
+.github/CODEOWNERS
+.github/actionlint.yaml
+.github/agents/agentic-workflows.md
+.github/aw/actions-lock.json
+.github/aw/shared/devops-health.lock.md
+.github/aw/shared/devops-investigate.lock.md
+.github/dependabot.yml
+.github/graders/build-failure-analysis-operational-value.fixtures.json
+.github/graders/build-failure-analysis-operational-value.sh
+.github/instructions/eval-quality.instructions.md
+.github/plugin/marketplace.json
+.github/prompts/evaluate-skill-descriptions.prompt.md
+.github/pull_request_template.md
+.github/scripts/github-api-retry.sh
+.github/scripts/pr-checklist.cjs
+.github/scripts/pr-checklist.test.cjs
+.github/scripts/pr-stale-sweep.sh
+.github/scripts/pr-triage-act.sh
+.github/skills/agentic-workflows/SKILL.md
+.github/workflows/actionlint.yml
+.github/workflows/agentic-workflow-validation.yml
+.github/workflows/agentics-maintenance.yml
+.github/workflows/codeowners-folder-validation.yml
+.github/workflows/codex-plugin-smoke.yml
+.github/workflows/copilot-setup-steps.yml
+.github/workflows/devops-health-check.lock.yml
+.github/workflows/devops-health-check.md
+.github/workflows/devops-health-cleanup.yml
+.github/workflows/devops-health-groom.lock.yml
+.github/workflows/devops-health-groom.md
+.github/workflows/devops-health-investigate.lock.yml
+.github/workflows/devops-health-investigate.md
+.github/workflows/eval-quality.yml
+.github/workflows/evaluation-judge-replay.yml
+.github/workflows/evaluation-run.yml
+.github/workflows/evaluation-workflow-tests.yml
+.github/workflows/evaluation.yml
+.github/workflows/fork-infra-check.yml
+.github/workflows/gh-aw-upgrade.yml
+.github/workflows/issue-investigate.lock.yml
+.github/workflows/issue-investigate.md
+.github/workflows/issue-triage-batch.yml
+.github/workflows/issue-triage.lock.yml
+.github/workflows/issue-triage.md
+.github/workflows/markdown-linter.lock.yml
+.github/workflows/markdown-linter.md
+.github/workflows/markdownlint.yml
+.github/workflows/plugin-versioning-tests.yml
+.github/workflows/pr-checklist-signal.yml
+.github/workflows/pr-checklist.yml
+.github/workflows/pr-malicious-scan.agent.lock.yml
+.github/workflows/pr-malicious-scan.agent.md
+.github/workflows/pr-triage-batch.yml
+.github/workflows/pr-triage.yml
+.github/workflows/shared/pat_pool.README.md
+.github/workflows/shared/pat_pool.md
+.github/workflows/skill-check.yml
+.github/workflows/skill-coverage.yml
+.github/workflows/skill-validator.yml
+.github/workflows/validate-pat-pool.yml
+.github/workflows/version-bump-command.yml
+.github/workflows/weekly-eval-insights.lock.yml
+.github/workflows/weekly-eval-insights.md
+.github/workflows/weekly-version-sync.yml
+.gitignore
+.markdownlint-cli2.jsonc
+.vscode/extensions.json
+AGENTS.md
+CODE_OF_CONDUCT.md
+CONTRIBUTING.md
+LICENSE
+README.md
+SECURITY.md
+agentic-workflows/README.md
+agentic-workflows/aw.yml
+agentic-workflows/build-failure-analysis/README.md
+agentic-workflows/build-failure-analysis/agents/build-failure-analyst.agent.md
+agentic-workflows/build-failure-analysis/aw.yml
+agentic-workflows/build-failure-analysis/workflows/build-failure-analysis-fetch.md
+agentic-workflows/build-failure-analysis/workflows/build-failure-analysis-shared.md
+agentic-workflows/build-failure-analysis/workflows/build-failure-analysis.md
+agentic-workflows/msbuild-quality-review/README.md
+agentic-workflows/msbuild-quality-review/agents/msbuild-quality-reviewer.agent.md
+agentic-workflows/msbuild-quality-review/aw.yml
+agentic-workflows/msbuild-quality-review/workflows/msbuild-quality-review-shared.md
+agentic-workflows/msbuild-quality-review/workflows/msbuild-quality-review.md
+agentic-workflows/test-failure-analysis/README.md
+agentic-workflows/test-failure-analysis/agents/test-failure-analyst.agent.md
+agentic-workflows/test-failure-analysis/aw.yml
+agentic-workflows/test-failure-analysis/workflows/test-failure-analysis-fetch.md
+agentic-workflows/test-failure-analysis/workflows/test-failure-analysis-shared.md
+agentic-workflows/test-failure-analysis/workflows/test-failure-analysis.md
+agentic-workflows/unskip-closed-tests/README.md
+agentic-workflows/unskip-closed-tests/agents/unskip-closed-tests.agent.md
+agentic-workflows/unskip-closed-tests/aw.yml
+agentic-workflows/unskip-closed-tests/tests/README.md
+agentic-workflows/unskip-closed-tests/tests/fixtures/verification_hook.py
+agentic-workflows/unskip-closed-tests/tests/run_tests.py
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-prepare.md
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-shared.md
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/ApplyEngine.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/ConfigLoader.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/Directory.Build.props
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/Directory.Build.targets
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/Directory.Packages.props
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/GitRepository.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/InventoryEngine.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/IssueResolver.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/JsonSupport.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/ManifestValidator.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/Models.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/PathRules.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/Program.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/TrxVerifier.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/UnskipClosedTests.Tool.csproj
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/global.json
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/packages.lock.json
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-verify.ps1
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests.config.json
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests.md
+csharp-expert-coexistence.claude.experiment.yaml
+csharp-expert-coexistence.experiment.yaml
+csharp-refactoring-coexistence.claude.experiment.yaml
+csharp-refactoring-coexistence.experiment.yaml
+docs/agentic-workflows.md
+docs/design/pr-triage-workflows.md
+docs/dotnet-experimental/exp-mock-usage-analysis-design-notes.md
+docs/dotnet-experimental/exp-test-maintainability-design-notes.md
+dotnet-skills.experiment.yaml
+dotnet-skills.luna.experiment.yaml
+eng/agentic-workflows/stage_agentic_workflow_package.py
+eng/agentic-workflows/test_build_failure_analysis_operational_value.py
+eng/agentic-workflows/test_copilot_proxy.py
+eng/agentic-workflows/test_unskip_closed_tests_package.py
+eng/agentic-workflows/test_validate_agentic_workflows.py
+eng/agentic-workflows/validate_agentic_workflows.py
+eng/allowed-external-deps.txt
+eng/codex/codex-plugin-smoke.mjs
+eng/dashboard/build-replay-sessions.ps1
+eng/dashboard/dashboard-filtering.test.js
+eng/dashboard/dashboard-freshness.js
+eng/dashboard/dashboard-freshness.test.js
+eng/dashboard/dashboard-verdict.js
+eng/dashboard/dashboard-verdict.test.js
+eng/dashboard/dashboard.html
+eng/dashboard/dashboard.js
+eng/dashboard/generate-benchmark-data.ps1
+eng/dashboard/generate-benchmark-data.test.js
+eng/dashboard/generate-token-data.ps1
+eng/dashboard/purge-replay-sessions.ps1
+eng/dashboard/skill-value.js
+eng/dashboard/skill-value.test.js
+eng/dashboard/token-usage.js
+eng/dashboard/verify-replay.js
+eng/dashboard/verify-replay.test.js
+eng/eval-quality/README.md
+eng/eval-quality/check_eval_quality.py
+eng/eval-quality/selftest_eval_quality.py
+eng/eval-quality/test_regex_worker.py
+eng/eval-quality/underpowered-allowlist.txt
+eng/evaluation-tools/lint-corpus.mjs
+eng/evaluation-tools/lint-corpus.test.mjs
+eng/evaluation-tools/package-lock.json
+eng/evaluation-tools/package.json
+eng/evaluation-tools/run-skill-evals.mjs
+eng/evaluation-tools/run-skill-evals.test.mjs
+eng/evaluation-tools/runtime-identity.mjs
+eng/evaluation-tools/runtime-identity.test.mjs
+eng/evaluation-tools/schema-migration-runtime.test.mjs
+eng/evaluation-tools/sdk-startup.mjs
+eng/evaluation-tools/sdk-startup.test.mjs
+eng/evaluation-tools/select-canary-stimuli.mjs
+eng/evaluation-tools/select-canary-stimuli.test.mjs
+eng/evaluation-tools/vally.mjs
+eng/evaluation/change-classification.ps1
+eng/evaluation/find-targets.ps1
+eng/evaluation/fixtures/judge-replay-pilot-job.txt
+eng/evaluation/judge-replay.py
+eng/evaluation/nuget.config
+eng/evaluation/path-safety.ps1
+eng/evaluation/test_judge_replay.py
+eng/evaluation/test_pr_triage_retry.py
+eng/evaluation/test_token_failover.py
+eng/evaluation/test_workflow_targets.py
+eng/evaluation/weekly-eval-api.sh
+eng/evaluation/weekly-eval-followups.js
+eng/evaluation/weekly-eval-followups.test.js
+eng/evaluation/weekly-eval-insights.js
+eng/evaluation/weekly-eval-insights.test.js
+eng/evaluation/weekly-eval-publishing.test.js
+eng/evaluation/weekly-eval-report.js
+eng/evaluation/workflow-targets.ps1
+eng/known-domains.txt
+eng/run-skill-evals.sh
+eng/skill-coverage/Measure-SkillCoverage.ps1
+eng/skill-validator/.editorconfig
+eng/skill-validator/Directory.Build.props
+eng/skill-validator/SkillValidator.slnx
+eng/skill-validator/src/Check/AgentProfiler.cs
+eng/skill-validator/src/Check/CheckCommand.cs
+eng/skill-validator/src/Check/CheckJsonSerializerContext.cs
+eng/skill-validator/src/Check/ExternalDependencyChecker.cs
+eng/skill-validator/src/Check/Models.cs
+eng/skill-validator/src/Check/PluginProfiler.cs
+eng/skill-validator/src/Check/ReferenceScanner.cs
+eng/skill-validator/src/Check/SkillProfiler.cs
+eng/skill-validator/src/Evaluate/AgentRunner.cs
+eng/skill-validator/src/Evaluate/AssertionEvaluator.cs
+eng/skill-validator/src/Evaluate/BaselineStore.cs
+eng/skill-validator/src/Evaluate/Comparator.cs
+eng/skill-validator/src/Evaluate/ConsolidateCommand.cs
+eng/skill-validator/src/Evaluate/EvalSchema.cs
+eng/skill-validator/src/Evaluate/EvaluateCommand.cs
+eng/skill-validator/src/Evaluate/Judge.cs
+eng/skill-validator/src/Evaluate/LlmSession.cs
+eng/skill-validator/src/Evaluate/LocalSessionFsHandler.cs
+eng/skill-validator/src/Evaluate/MetricsCollector.cs
+eng/skill-validator/src/Evaluate/Models.cs
+eng/skill-validator/src/Evaluate/OverfittingCommand.cs
+eng/skill-validator/src/Evaluate/OverfittingJudge.cs
+eng/skill-validator/src/Evaluate/PairwiseJudge.cs
+eng/skill-validator/src/Evaluate/RejudgeCommand.cs
+eng/skill-validator/src/Evaluate/Reporter.cs
+eng/skill-validator/src/Evaluate/SecureFileSystem.cs
+eng/skill-validator/src/Evaluate/SessionDatabase.cs
+eng/skill-validator/src/Evaluate/Statistics.cs
+eng/skill-validator/src/Program.cs
+eng/skill-validator/src/README.md
+eng/skill-validator/src/Shared/AgentDiscovery.cs
+eng/skill-validator/src/Shared/Ansi.cs
+eng/skill-validator/src/Shared/ConcurrencyLimiter.cs
+eng/skill-validator/src/Shared/FrontmatterParser.cs
+eng/skill-validator/src/Shared/LlmJson.cs
+eng/skill-validator/src/Shared/Models.cs
+eng/skill-validator/src/Shared/PathSafety.cs
+eng/skill-validator/src/Shared/PluginDiscovery.cs
+eng/skill-validator/src/Shared/RetryHelper.cs
+eng/skill-validator/src/Shared/SkillDiscovery.cs
+eng/skill-validator/src/Shared/Spinner.cs
+eng/skill-validator/src/Shared/WorkflowDiscovery.cs
+eng/skill-validator/src/SkillValidator.csproj
+eng/skill-validator/src/SkillValidatorJsonContext.cs
+eng/skill-validator/src/SkillValidatorYamlContext.cs
+eng/skill-validator/src/docs/InvestigatingResults.md
+eng/skill-validator/src/docs/OverfittingDetection.md
+eng/skill-validator/tests/AssemblyInfo.cs
+eng/skill-validator/tests/Check/AgentPluginTests.cs
+eng/skill-validator/tests/Check/CheckCommandTests.cs
+eng/skill-validator/tests/Check/ExternalDependencyTests.cs
+eng/skill-validator/tests/Check/PluginMcpManifestTests.cs
+eng/skill-validator/tests/Check/ReferenceScannerTests.cs
+eng/skill-validator/tests/Check/SkillProfileTests.cs
+eng/skill-validator/tests/Evaluate/AssertionsTests.cs
+eng/skill-validator/tests/Evaluate/BaselineStoreTests.cs
+eng/skill-validator/tests/Evaluate/ComparatorTests.cs
+eng/skill-validator/tests/Evaluate/EvalDiscoveryTests.cs
+eng/skill-validator/tests/Evaluate/EvalSchemaTests.cs
+eng/skill-validator/tests/Evaluate/EvaluateCommandTests.cs
+eng/skill-validator/tests/Evaluate/FailureIsolationTests.cs
+eng/skill-validator/tests/Evaluate/GeneratorDeniedScenarioTests.cs
+eng/skill-validator/tests/Evaluate/JudgeTests.cs
+eng/skill-validator/tests/Evaluate/MetricsTests.cs
+eng/skill-validator/tests/Evaluate/OverfittingCommandTests.cs
+eng/skill-validator/tests/Evaluate/OverfittingJudgeTests.cs
+eng/skill-validator/tests/Evaluate/PairwiseJudgeTests.cs
+eng/skill-validator/tests/Evaluate/RejudgeCommandTests.cs
+eng/skill-validator/tests/Evaluate/ResultsSchemaTests.cs
+eng/skill-validator/tests/Evaluate/RunnerTests.cs
+eng/skill-validator/tests/Evaluate/SessionDatabaseTests.cs
+eng/skill-validator/tests/Evaluate/StatisticsTests.cs
+eng/skill-validator/tests/Evaluate/WorkflowDiscoveryTests.cs
+eng/skill-validator/tests/Shared/ConcurrencyLimiterTests.cs
+eng/skill-validator/tests/Shared/DiscoveryTests.cs
+eng/skill-validator/tests/Shared/LlmJsonTests.cs
+eng/skill-validator/tests/Shared/PathSafetyTests.cs
+eng/skill-validator/tests/Shared/RetryHelperTests.cs
+eng/skill-validator/tests/SkillValidator.Tests.csproj
+eng/skill-validator/tests/SymlinkTestHelper.cs
+eng/skill-validator/tests/fixtures/no-eval-skill/SKILL.md
+eng/skill-validator/tests/fixtures/sample-skill/SKILL.md
+eng/skill-validator/tests/fixtures/sample-skill/tests/eval.yaml
+eng/vally-adapter/InvestigatingResults.md
+eng/vally-adapter/README.md
+eng/vally-adapter/adapt-agent-results.mjs
+eng/vally-adapter/adapt-agent-results.test.mjs
+eng/vally-adapter/adapt.mjs
+eng/vally-adapter/adapt.test.mjs
+eng/vally-adapter/consolidate.mjs
+eng/vally-adapter/consolidate.test.mjs
+eng/vally-adapter/docs/images/vally-pr-comment-before.png
+eng/vally-adapter/docs/images/vally-pr-comment-edge-cases.png
+eng/vally-adapter/docs/images/vally-pr-comment-example.png
+eng/vally-adapter/gen-experiment.mjs
+eng/vally-adapter/retry-agent-timeouts.mjs
+eng/vally-adapter/retry-agent-timeouts.test.mjs
+eng/vally-adapter/retry-executor-timeouts.mjs
+eng/vally-adapter/retry-executor-timeouts.test.mjs
+eng/version/Sync-PluginVersions.ps1
+eng/version/Test-Sync-PluginVersions.ps1
+eng/version/nuget.config
+global.json
+msbuild-coexistence.experiment.yaml
+plugins/dotnet-advanced/.claude-plugin/plugin.json
+plugins/dotnet-advanced/.codex-plugin/plugin.json
+plugins/dotnet-advanced/README.md
+plugins/dotnet-advanced/plugin.json
+plugins/dotnet-advanced/skills/csharp-scripts/SKILL.md
+plugins/dotnet-advanced/skills/dotnet-pinvoke/SKILL.md
+plugins/dotnet-advanced/skills/dotnet-pinvoke/references/diagnostics.md
+plugins/dotnet-advanced/skills/dotnet-pinvoke/references/type-mapping.md
+plugins/dotnet-advanced/skills/nuget-trusted-publishing/SKILL.md
+plugins/dotnet-advanced/skills/nuget-trusted-publishing/references/package-types.md
+plugins/dotnet-advanced/skills/nuget-trusted-publishing/references/publish-workflow.md
+plugins/dotnet-advanced/skills/vectorization/SKILL.md
+plugins/dotnet-advanced/version.json
+plugins/dotnet-ai/.claude-plugin/plugin.json
+plugins/dotnet-ai/.codex-plugin/plugin.json
+plugins/dotnet-ai/plugin.json
+plugins/dotnet-ai/skills/technology-selection/SKILL.md
+plugins/dotnet-ai/skills/technology-selection/references/agentic.md
+plugins/dotnet-ai/skills/technology-selection/references/classic-ml.md
+plugins/dotnet-ai/skills/technology-selection/references/copilot.md
+plugins/dotnet-ai/skills/technology-selection/references/llm.md
+plugins/dotnet-ai/skills/technology-selection/references/ollama.md
+plugins/dotnet-ai/skills/technology-selection/references/onnx.md
+plugins/dotnet-ai/skills/technology-selection/references/rag.md
+plugins/dotnet-ai/version.json
+plugins/dotnet-aspnetcore/.claude-plugin/plugin.json
+plugins/dotnet-aspnetcore/.codex-plugin/plugin.json
+plugins/dotnet-aspnetcore/plugin.json
+plugins/dotnet-aspnetcore/skills/convert-blazor-server-to-webapp/SKILL.md
+plugins/dotnet-aspnetcore/skills/dotnet-webapi/SKILL.md
+plugins/dotnet-aspnetcore/version.json
+plugins/dotnet-blazor/.claude-plugin/plugin.json
+plugins/dotnet-blazor/.codex-plugin/plugin.json
+plugins/dotnet-blazor/plugin.json
+plugins/dotnet-blazor/skills/add-aspire-to-blazor/SKILL.md
+plugins/dotnet-blazor/skills/add-aspire-to-blazor/references/hosted-webapp.md
+plugins/dotnet-blazor/skills/add-aspire-to-blazor/references/standalone-gateway.md
+plugins/dotnet-blazor/skills/add-aspire-to-blazor/references/troubleshooting.md
+plugins/dotnet-blazor/skills/add-aspire-to-blazor/references/wasm-client.md
+plugins/dotnet-blazor/skills/author-component/SKILL.md
+plugins/dotnet-blazor/skills/author-component/references/async-programming-rules.md
+plugins/dotnet-blazor/skills/author-component/references/breaking-down-components.md
+plugins/dotnet-blazor/skills/author-component/references/component-disposal.md
+plugins/dotnet-blazor/skills/collect-user-input/SKILL.md
+plugins/dotnet-blazor/skills/configure-auth/SKILL.md
+plugins/dotnet-blazor/skills/coordinate-components/SKILL.md
+plugins/dotnet-blazor/skills/create-blazor-project/SKILL.md
+plugins/dotnet-blazor/skills/create-blazor-project/assets/agents-md/auto-global.md
+plugins/dotnet-blazor/skills/create-blazor-project/assets/agents-md/auto-per-page.md
+plugins/dotnet-blazor/skills/create-blazor-project/assets/agents-md/server-global.md
+plugins/dotnet-blazor/skills/create-blazor-project/assets/agents-md/server-per-page.md
+plugins/dotnet-blazor/skills/create-blazor-project/assets/agents-md/ssr-none.md
+plugins/dotnet-blazor/skills/create-blazor-project/assets/agents-md/webassembly-global.md
+plugins/dotnet-blazor/skills/create-blazor-project/assets/agents-md/webassembly-per-page.md
+plugins/dotnet-blazor/skills/fetch-and-send-data/SKILL.md
+plugins/dotnet-blazor/skills/plan-ui-change/SKILL.md
+plugins/dotnet-blazor/skills/support-prerendering/SKILL.md
+plugins/dotnet-blazor/skills/use-igniteui-blazor/SKILL.md
+plugins/dotnet-blazor/skills/use-js-interop/SKILL.md
+plugins/dotnet-blazor/version.json
+plugins/dotnet-data/.claude-plugin/plugin.json
+plugins/dotnet-data/.codex-plugin/plugin.json
+plugins/dotnet-data/plugin.json
+plugins/dotnet-data/skills/create-datadriven-aspnetcore/SKILL.md
+plugins/dotnet-data/skills/optimizing-ef-core-queries/SKILL.md
+plugins/dotnet-data/version.json
+plugins/dotnet-diag/.claude-plugin/plugin.json
+plugins/dotnet-diag/.codex-plugin/plugin.json
+plugins/dotnet-diag/README.md
+plugins/dotnet-diag/agents/optimizing-dotnet-performance.agent.md
+plugins/dotnet-diag/plugin.json
+plugins/dotnet-diag/skills/analyzing-dotnet-performance/SKILL.md
+plugins/dotnet-diag/skills/analyzing-dotnet-performance/references/async-patterns.md
+plugins/dotnet-diag/skills/analyzing-dotnet-performance/references/collections-and-linq.md
+plugins/dotnet-diag/skills/analyzing-dotnet-performance/references/critical-patterns.md
+plugins/dotnet-diag/skills/analyzing-dotnet-performance/references/io-and-serialization.md
+plugins/dotnet-diag/skills/analyzing-dotnet-performance/references/memory-and-strings.md
+plugins/dotnet-diag/skills/analyzing-dotnet-performance/references/regex-patterns.md
+plugins/dotnet-diag/skills/analyzing-dotnet-performance/references/structural-patterns.md
+plugins/dotnet-diag/skills/android-tombstone-symbolication/SKILL.md
+plugins/dotnet-diag/skills/android-tombstone-symbolication/scripts/Symbolicate-Tombstone.ps1
+plugins/dotnet-diag/skills/apple-crash-symbolication/SKILL.md
+plugins/dotnet-diag/skills/apple-crash-symbolication/references/ips-crash-format.md
+plugins/dotnet-diag/skills/apple-crash-symbolication/scripts/Symbolicate-Crash.ps1
+plugins/dotnet-diag/skills/clr-activation-debugging/SKILL.md
+plugins/dotnet-diag/skills/clr-activation-debugging/references/activation-flow.md
+plugins/dotnet-diag/skills/clr-activation-debugging/references/com-activation.md
+plugins/dotnet-diag/skills/clr-activation-debugging/references/log-format.md
+plugins/dotnet-diag/skills/dotnet-trace-collect/SKILL.md
+plugins/dotnet-diag/skills/dotnet-trace-collect/references/dotnet-monitor.md
+plugins/dotnet-diag/skills/dotnet-trace-collect/references/dotnet-trace-collect-linux.md
+plugins/dotnet-diag/skills/dotnet-trace-collect/references/dotnet-trace-collect.md
+plugins/dotnet-diag/skills/dotnet-trace-collect/references/perfcollect.md
+plugins/dotnet-diag/skills/dotnet-trace-collect/references/perfview.md
+plugins/dotnet-diag/skills/dump-collect/SKILL.md
+plugins/dotnet-diag/skills/dump-collect/references/container-dumps.md
+plugins/dotnet-diag/skills/dump-collect/references/coreclr-dumps.md
+plugins/dotnet-diag/skills/dump-collect/references/nativeaot-dumps.md
+plugins/dotnet-diag/skills/microbenchmarking/SKILL.md
+plugins/dotnet-diag/skills/microbenchmarking/references/bdn-internals-and-tuning.md
+plugins/dotnet-diag/skills/microbenchmarking/references/comparison-strategies.md
+plugins/dotnet-diag/skills/microbenchmarking/references/diagnosers-and-exporters.md
+plugins/dotnet-diag/skills/microbenchmarking/references/project-setup-and-running.md
+plugins/dotnet-diag/skills/microbenchmarking/references/writing-benchmarks.md
+plugins/dotnet-diag/training-logs/apple-crash-symbolication.md
+plugins/dotnet-diag/version.json
+plugins/dotnet-experimental/.claude-plugin/plugin.json
+plugins/dotnet-experimental/.codex-plugin/plugin.json
+plugins/dotnet-experimental/plugin.json
+plugins/dotnet-experimental/skills/exp-mock-usage-analysis/SKILL.md
+plugins/dotnet-experimental/skills/exp-test-maintainability/SKILL.md
+plugins/dotnet-experimental/version.json
+plugins/dotnet-maui/.claude-plugin/plugin.json
+plugins/dotnet-maui/.codex-plugin/plugin.json
+plugins/dotnet-maui/plugin.json
+plugins/dotnet-maui/skills/dotnet-maui-doctor/SKILL.md
+plugins/dotnet-maui/skills/dotnet-maui-doctor/references/installation-commands-macos.md
+plugins/dotnet-maui/skills/dotnet-maui-doctor/references/installation-commands-windows.md
+plugins/dotnet-maui/skills/dotnet-maui-doctor/references/installation-commands.md
+plugins/dotnet-maui/skills/dotnet-maui-doctor/references/microsoft-openjdk.md
+plugins/dotnet-maui/skills/dotnet-maui-doctor/references/platform-requirements-linux.md
+plugins/dotnet-maui/skills/dotnet-maui-doctor/references/platform-requirements-macos.md
+plugins/dotnet-maui/skills/dotnet-maui-doctor/references/platform-requirements-windows.md
+plugins/dotnet-maui/skills/dotnet-maui-doctor/references/troubleshooting-macos.md
+plugins/dotnet-maui/skills/dotnet-maui-doctor/references/troubleshooting-windows.md
+plugins/dotnet-maui/skills/dotnet-maui-doctor/references/troubleshooting.md
+plugins/dotnet-maui/skills/dotnet-maui-doctor/references/workload-dependencies-discovery.md
+plugins/dotnet-maui/skills/maui-app-lifecycle/SKILL.md
+plugins/dotnet-maui/skills/maui-app-lifecycle/references/lifecycle-api.md
+plugins/dotnet-maui/skills/maui-collectionview/SKILL.md
+plugins/dotnet-maui/skills/maui-collectionview/references/collectionview-api.md
+plugins/dotnet-maui/skills/maui-data-binding/SKILL.md
+plugins/dotnet-maui/skills/maui-data-binding/references/data-binding-api.md
+plugins/dotnet-maui/skills/maui-dependency-injection/SKILL.md
+plugins/dotnet-maui/skills/maui-dependency-injection/references/dependency-injection-api.md
+plugins/dotnet-maui/skills/maui-safe-area/SKILL.md
+plugins/dotnet-maui/skills/maui-safe-area/references/safe-area-api.md
+plugins/dotnet-maui/skills/maui-shell-navigation/SKILL.md
+plugins/dotnet-maui/skills/maui-shell-navigation/references/shell-navigation-api.md
+plugins/dotnet-maui/skills/maui-theming/SKILL.md
+plugins/dotnet-maui/skills/maui-theming/references/theming-api.md
+plugins/dotnet-maui/version.json
+plugins/dotnet-msbuild/.claude-plugin/plugin.json
+plugins/dotnet-msbuild/.codex-plugin/plugin.json
+plugins/dotnet-msbuild/README.md
+plugins/dotnet-msbuild/agents/build-perf.agent.md
+plugins/dotnet-msbuild/agents/msbuild-code-review.agent.md
+plugins/dotnet-msbuild/agents/msbuild.agent.md
+plugins/dotnet-msbuild/plugin.json
+plugins/dotnet-msbuild/skills/binlog-failure-analysis/SKILL.md
+plugins/dotnet-msbuild/skills/binlog-generation/SKILL.md
+plugins/dotnet-msbuild/skills/build-parallelism/SKILL.md
+plugins/dotnet-msbuild/skills/build-perf-baseline/SKILL.md
+plugins/dotnet-msbuild/skills/build-perf-diagnostics/SKILL.md
+plugins/dotnet-msbuild/skills/check-bin-obj-clash/SKILL.md
+plugins/dotnet-msbuild/skills/copy-to-output-directory/SKILL.md
+plugins/dotnet-msbuild/skills/directory-build-organization/SKILL.md
+plugins/dotnet-msbuild/skills/directory-build-organization/references/common-patterns.md
+plugins/dotnet-msbuild/skills/directory-build-organization/references/multi-level-examples.md
+plugins/dotnet-msbuild/skills/directory-build-organization/references/targetframework-props-pitfall.md
+plugins/dotnet-msbuild/skills/eliminate-redundant-restores/SKILL.md
+plugins/dotnet-msbuild/skills/eval-performance/SKILL.md
+plugins/dotnet-msbuild/skills/extension-points/SKILL.md
+plugins/dotnet-msbuild/skills/find-repeated-work-within-one-build/SKILL.md
+plugins/dotnet-msbuild/skills/including-generated-files/SKILL.md
+plugins/dotnet-msbuild/skills/incremental-build/SKILL.md
+plugins/dotnet-msbuild/skills/item-management/SKILL.md
+plugins/dotnet-msbuild/skills/msbuild-antipatterns/SKILL.md
+plugins/dotnet-msbuild/skills/msbuild-antipatterns/references/additional-antipatterns.md
+
+[lines 476-3732 of 4035 cut (289 KB); full output saved to /home/arggondev/.local/share/opencode/shell/9a6faac8bd8191bd495d4db44f09124e49907db2/sh_27aa697d1001QHF14N4AgZif54.out]
+
+tests/dotnet-upgrade/dotnet-aot-compat/before/Shared/ReferenceTypeAttribute.cs
+tests/dotnet-upgrade/dotnet-aot-compat/before/Shared/SequentialDelayStrategy.cs
+tests/dotnet-upgrade/dotnet-aot-compat/before/Shared/SerializationConstructorAttribute.cs
+tests/dotnet-upgrade/dotnet-aot-compat/before/Shared/SharedExtensions.cs
+tests/dotnet-upgrade/dotnet-aot-compat/before/Shared/TaskExtensions.cs
+tests/dotnet-upgrade/dotnet-aot-compat/before/Shared/TypeFormatters.cs
+tests/dotnet-upgrade/dotnet-aot-compat/before/Shared/TypeReferenceTypeAttribute.cs
+tests/dotnet-upgrade/dotnet-aot-compat/before/Shared/VoidValue.cs
+tests/dotnet-upgrade/dotnet-aot-compat/before/autorest.md
+tests/dotnet-upgrade/dotnet-aot-compat/before/global.json
+tests/dotnet-upgrade/dotnet-aot-compat/eval.yaml
+tests/dotnet-upgrade/migrate-dotnet10-to-dotnet11/eval.yaml
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/eval.yaml
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/app-with-empty-environment-variables-zip-encoding-and-keyed-/App.csproj
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/app-with-empty-environment-variables-zip-encoding-and-keyed-/EnvVarCheck.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/app-with-empty-environment-variables-zip-encoding-and-keyed-/Startup.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/app-with-empty-environment-variables-zip-encoding-and-keyed-/ZipCreator.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/app-with-jsondocument-null-deserialization-and-binaryformatt/ApiClient.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/app-with-jsondocument-null-deserialization-and-binaryformatt/CacheService.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/app-with-jsondocument-null-deserialization-and-binaryformatt/NullDocHandler.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/app-with-jsondocument-null-deserialization-and-binaryformatt/SerializationApp.csproj
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/asp-net-core-app-with-di-validation-forwarded-headers-and-ht/Program.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/asp-net-core-app-with-di-validation-forwarded-headers-and-ht/WebApi.csproj
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/ci-pipeline-with-terminal-logger-parsing-and-version-constra/MultiTarget.csproj
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/ci-pipeline-with-terminal-logger-parsing-and-version-constra/ci-build.sh
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/ci-pipeline-with-terminal-logger-parsing-and-version-constra/global.json
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/containerized-app-with-env-var-precedence-reversal-and-zlib-/Dockerfile
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/containerized-app-with-env-var-precedence-reversal-and-zlib-/ImageProcessor.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/containerized-app-with-env-var-precedence-reversal-and-zlib-/WebApp.csproj
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/containerized-app-with-env-var-precedence-reversal-and-zlib-/runtimeconfig.template.json
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/containerized-app-with-zlib-dependency-and-runtime-configura/ContainerApp.csproj
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/containerized-app-with-zlib-dependency-and-runtime-configura/Dockerfile
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/containerized-app-with-zlib-dependency-and-runtime-configura/global.json
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/containerized-app-with-zlib-dependency-and-runtime-configura/runtimeconfig.template.json
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/ef-core-app-with-migration-patterns-and-cosmos-db-discrimina/AppDbContext.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/ef-core-app-with-migration-patterns-and-cosmos-db-discrimina/EfApp.csproj
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/ef-core-app-with-migration-patterns-and-cosmos-db-discrimina/MigrationRunner.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/ef-core-cosmos-db-app-with-discriminator-and-sync-i-o/BlogContext.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/ef-core-cosmos-db-app-with-discriminator-and-sync-i-o/CosmosApp.csproj
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/ef-core-cosmos-db-app-with-discriminator-and-sync-i-o/SyncJob.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/ef-core-cosmos-db-app-with-existing-documents-and-composite-/CosmosApi.csproj
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/ef-core-cosmos-db-app-with-existing-documents-and-composite-/CosmosQuery.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/ef-core-cosmos-db-app-with-existing-documents-and-composite-/ProductContext.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/library-with-string-trim-span-overload-keyed-services-and-in/ApiController.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/library-with-string-trim-span-overload-keyed-services-and-in/MyLib.csproj
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/library-with-string-trim-span-overload-keyed-services-and-in/StringUtils.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/winforms-app-with-custom-usercontrols-and-picturebox-url-loa/ImageLoader.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/winforms-app-with-custom-usercontrols-and-picturebox-url-loa/MyControl.cs
+tests/dotnet-upgrade/migrate-dotnet8-to-dotnet9/fixtures/winforms-app-with-custom-usercontrols-and-picturebox-url-loa/WinFormsApp.csproj
+tests/dotnet-upgrade/migrate-dotnet9-to-dotnet10/eval.yaml
+tests/dotnet-upgrade/migrate-nullable-references/Test-GetNullableReadiness.ps1
+tests/dotnet-upgrade/migrate-nullable-references/eval.yaml
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-a-small-library-with-mixed-nullability/TaskManager/Models/Project.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-a-small-library-with-mixed-nullability/TaskManager/Models/TaskItem.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-a-small-library-with-mixed-nullability/TaskManager/Services/CsvExporter.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-a-small-library-with-mixed-nullability/TaskManager/Services/ITaskRepository.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-a-small-library-with-mixed-nullability/TaskManager/Services/InMemoryTaskRepository.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-a-small-library-with-mixed-nullability/TaskManager/Services/TaskFormatter.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-a-small-library-with-mixed-nullability/TaskManager/Services/TaskService.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-a-small-library-with-mixed-nullability/TaskManager/TaskManager.csproj
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-asp-net-core-web-api-with-ef-core/BookStore/BookStore.csproj
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-asp-net-core-web-api-with-ef-core/BookStore/Controllers/BooksController.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-asp-net-core-web-api-with-ef-core/BookStore/Data/BookStoreContext.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-asp-net-core-web-api-with-ef-core/BookStore/Dtos/BookDto.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-asp-net-core-web-api-with-ef-core/BookStore/Models/Author.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-asp-net-core-web-api-with-ef-core/BookStore/Models/Book.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-asp-net-core-web-api-with-ef-core/BookStore/Models/Category.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/enable-nrt-in-asp-net-core-web-api-with-ef-core/BookStore/Program.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/file-by-file-migration-only-modify-the-targeted-file/FileByFile/FileByFile.csproj
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/file-by-file-migration-only-modify-the-targeted-file/FileByFile/NotificationService.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/file-by-file-migration-only-modify-the-targeted-file/FileByFile/OrderProcessor.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/file-by-file-migration-only-modify-the-targeted-file/FileByFile/UserProfile.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/nrt-disabled/Formatter.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/nrt-disabled/NrtDisabled.csproj
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/nrt-disabled/UserService.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/nrt-enabled/NrtEnabled.csproj
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/nrt-enabled/UserService.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/nrt-partial/CleanFile.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/nrt-partial/LegacyHelper.cs
+tests/dotnet-upgrade/migrate-nullable-references/fixtures/nrt-partial/NrtPartial.csproj
+tests/dotnet-upgrade/thread-abort-migration/eval.yaml
+tests/dotnet-winforms/winforms-expert/eval.yaml
+tests/dotnet-winforms/winforms-expert/fixtures/TimeTracking/TimeTracking.Controls/DayTracking.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/TimeTracking/TimeTracking.Controls/DayTracking.cs
+tests/dotnet-winforms/winforms-expert/fixtures/TimeTracking/TimeTracking.Controls/DayTracking.resx
+tests/dotnet-winforms/winforms-expert/fixtures/TimeTracking/TimeTracking.Controls/TimeTracking.Controls.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/TimeTracking/TimeTracking.Legacy/LegacyEntryQueries.vb
+tests/dotnet-winforms/winforms-expert/fixtures/TimeTracking/TimeTracking.Legacy/TimeTracking.Legacy.vbproj
+tests/dotnet-winforms/winforms-expert/fixtures/TimeTracking/TimeTracking.slnx
+tests/dotnet-winforms/winforms-expert/fixtures/TimeTracking/TimeTracking/FrmMain.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/TimeTracking/TimeTracking/FrmMain.cs
+tests/dotnet-winforms/winforms-expert/fixtures/TimeTracking/TimeTracking/FrmMain.resx
+tests/dotnet-winforms/winforms-expert/fixtures/TimeTracking/TimeTracking/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/TimeTracking/TimeTracking/TimeTracking.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/add-control/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/add-control/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/add-control/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/add-control/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/async-ui-refresh/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/async-ui-refresh/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/async-ui-refresh/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/async-ui-refresh/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/component-ownership/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/component-ownership/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/component-ownership/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/component-ownership/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/custom-control/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/custom-control/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/custom-control/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/custom-control/StatusBadge.cs
+tests/dotnet-winforms/winforms-expert/fixtures/custom-control/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/data-binding/CustomerViewModel.cs
+tests/dotnet-winforms/winforms-expert/fixtures/data-binding/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/data-binding/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/data-binding/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/data-binding/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/designer-constructor/ICustomerService.cs
+tests/dotnet-winforms/winforms-expert/fixtures/designer-constructor/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/designer-constructor/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/designer-constructor/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/designer-constructor/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/initialization-balance/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/initialization-balance/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/initialization-balance/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/initialization-balance/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/layout-container/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/layout-container/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/layout-container/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/layout-container/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/live-list-binding/Customer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/live-list-binding/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/live-list-binding/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/live-list-binding/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/live-list-binding/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/localization/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/localization/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/localization/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/localization/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/nested-layout-clipping/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/nested-layout-clipping/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/nested-layout-clipping/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/nested-layout-clipping/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/no-op/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/no-op/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/no-op/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/no-op/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/rename-control/MainForm.Designer.cs
+tests/dotnet-winforms/winforms-expert/fixtures/rename-control/MainForm.cs
+tests/dotnet-winforms/winforms-expert/fixtures/rename-control/Program.cs
+tests/dotnet-winforms/winforms-expert/fixtures/rename-control/WinFormsFixture.csproj
+tests/dotnet-winforms/winforms-expert/fixtures/vb-application-events/MainForm.Designer.vb
+tests/dotnet-winforms/winforms-expert/fixtures/vb-application-events/MainForm.vb
+tests/dotnet-winforms/winforms-expert/fixtures/vb-application-events/My Project/Application.Designer.vb
+tests/dotnet-winforms/winforms-expert/fixtures/vb-application-events/My Project/ApplicationEvents.vb
+tests/dotnet-winforms/winforms-expert/fixtures/vb-application-events/WinFormsFixture.vbproj
+tests/dotnet-winforms/winforms-expert/validate-sql-injection.ps1
+tests/dotnet-winforms/winforms-expert/validate-winforms.ps1
+tests/dotnet/.gitattributes
+tests/dotnet/csharp-expert/coexistence.eval.yaml
+tests/dotnet/csharp-expert/eval.yaml
+tests/dotnet/csharp-expert/fixtures/aspnet-minimal/App.csproj
+tests/dotnet/csharp-expert/fixtures/aspnet-minimal/Program.cs
+tests/dotnet/csharp-expert/fixtures/blazor-components/App.csproj
+tests/dotnet/csharp-expert/fixtures/blazor-components/Components/App.razor
+tests/dotnet/csharp-expert/fixtures/blazor-components/Components/Editor.razor
+tests/dotnet/csharp-expert/fixtures/blazor-components/Program.cs
+tests/dotnet/csharp-expert/fixtures/dotnet8-upgrade/App.csproj
+tests/dotnet/csharp-expert/fixtures/dotnet8-upgrade/Program.cs
+tests/dotnet/csharp-expert/fixtures/ef-orders/App.csproj
+tests/dotnet/csharp-expert/fixtures/ef-orders/OrderQueries.cs
+tests/dotnet/csharp-expert/fixtures/lsp-diagnostics/DiagnosticsApp.csproj
+tests/dotnet/csharp-expert/fixtures/lsp-diagnostics/Program.cs
+tests/dotnet/csharp-expert/fixtures/maui-binding/App.csproj
+tests/dotnet/csharp-expert/fixtures/maui-binding/MainPage.xaml
+tests/dotnet/csharp-expert/fixtures/maui-binding/MainPage.xaml.cs
+tests/dotnet/csharp-expert/fixtures/maui-binding/StatusViewModel.cs
+tests/dotnet/csharp-expert/fixtures/msbuild-missing-schema/Build.proj
+tests/dotnet/csharp-expert/fixtures/nunit-migration/CalculatorTests.cs
+tests/dotnet/csharp-expert/fixtures/nunit-migration/TestProject.csproj
+tests/dotnet/csharp-expert/fixtures/nunit-migration/global.json
+tests/dotnet/csharp-expert/global.json
+tests/dotnet/csharp-refactoring/Fixture.sln
+tests/dotnet/csharp-refactoring/coexistence.eval.yaml
+tests/dotnet/csharp-refactoring/eval.yaml
+tests/dotnet/csharp-refactoring/fixtures/coexistence/fixture.gitignore
+tests/dotnet/csharp-refactoring/fixtures/coexistence/friend-library/Ledger.sln
+tests/dotnet/csharp-refactoring/fixtures/coexistence/friend-library/src/Ledger/AssemblyInfo.cs
+tests/dotnet/csharp-refactoring/fixtures/coexistence/friend-library/src/Ledger/Invoice.cs
+tests/dotnet/csharp-refactoring/fixtures/coexistence/friend-library/src/Ledger/Ledger.csproj
+tests/dotnet/csharp-refactoring/fixtures/coexistence/friend-library/tests/Ledger.Tests/Ledger.Tests.csproj
+tests/dotnet/csharp-refactoring/fixtures/coexistence/friend-library/tests/Ledger.Tests/LedgerTests.cs
+tests/dotnet/csharp-refactoring/fixtures/coexistence/grading/FriendSurchargeChecks.cs
+tests/dotnet/csharp-refactoring/fixtures/coexistence/private-app/Program.cs
+tests/dotnet/csharp-refactoring/fixtures/coexistence/private-app/ReportBuilder.cs
+tests/dotnet/csharp-refactoring/fixtures/coexistence/private-app/Reports.csproj
+tests/dotnet/csharp-refactoring/global.json
+tests/dotnet/csharp-refactoring/golden-patches/consolidate-pricing.patch
+tests/dotnet/csharp-refactoring/golden-patches/extract-subtotal.patch
+tests/dotnet/csharp-refactoring/golden-patches/remove-wrapper.patch
+tests/dotnet/csharp-refactoring/golden-patches/rename-friend-member.patch
+tests/dotnet/csharp-refactoring/golden-patches/rename-generated-member.patch
+tests/dotnet/csharp-refactoring/golden-patches/rename-local.patch
+tests/dotnet/csharp-refactoring/golden-patches/rename-method.patch
+tests/dotnet/csharp-refactoring/golden-patches/unify-pricing-types.patch
+tests/dotnet/csharp-refactoring/src/Billing/AppSettingsHelper.cs
+tests/dotnet/csharp-refactoring/src/Billing/AssemblyInfo.cs
+tests/dotnet/csharp-refactoring/src/Billing/Billing.csproj
+tests/dotnet/csharp-refactoring/src/Billing/CollisionExamples.cs
+tests/dotnet/csharp-refactoring/src/Billing/Coupons.cs
+tests/dotnet/csharp-refactoring/src/Billing/Coupons.g.cs.template
+tests/dotnet/csharp-refactoring/src/Billing/CustomerProfile.cs
+tests/dotnet/csharp-refactoring/src/Billing/OrderProcessor.cs
+tests/dotnet/csharp-refactoring/src/Billing/PlatformInfo.cs
+tests/dotnet/csharp-refactoring/src/Billing/Pricing.cs
+tests/dotnet/csharp-refactoring/src/Billing/PublicAPI.Shipped.txt
+tests/dotnet/csharp-refactoring/src/Billing/PublicAPI.Unshipped.txt
+tests/dotnet/csharp-refactoring/tests/Billing.Tests/Billing.Tests.csproj
+tests/dotnet/csharp-refactoring/tests/Billing.Tests/BillingTests.cs
+tests/dotnet/dotnet-breaking-changes/Fixture.sln
+tests/dotnet/dotnet-breaking-changes/eval.yaml
+tests/dotnet/dotnet-breaking-changes/fixture.gitignore
+tests/dotnet/dotnet-breaking-changes/fixtures/already-shared/AppSettingsHelper.cs
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/CouponRenameChecks.cs
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/FormatProviderOverloadChecks.cs
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/FriendRenameChecks.cs
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/HexParsingChecks.cs
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/NamedArgumentConsumerChecks.cs
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/PlatformRenameChecks.cs
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/PlatformTagChecks.cs
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/ShippedParsingConsumerChecks.cs
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/assert-friend-consumer-migrated.js
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/assert-single-parser.js
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/assert-tests-kill-mutants.js
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/assert-unchanged.js
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/graders.test.mjs
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/mutants/hex/no-hex.json
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/mutants/platform/tag-always-net10.json
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/mutants/platform/tag-always-net8.json
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/unchanged-already-shared.json
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/unchanged-local-rename.json
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/unchanged-nullability.json
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/unchanged-parameter-name.json
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/unchanged-private-app-rename.json
+tests/dotnet/dotnet-breaking-changes/fixtures/grading/unchanged-review.json
+tests/dotnet/dotnet-breaking-changes/fixtures/private-app/Program.cs
+tests/dotnet/dotnet-breaking-changes/fixtures/private-app/ReportBuilder.cs
+tests/dotnet/dotnet-breaking-changes/fixtures/private-app/Reports.csproj
+tests/dotnet/dotnet-breaking-changes/fixtures/review/proposed-change.diff
+tests/dotnet/dotnet-breaking-changes/global.json
+tests/dotnet/dotnet-breaking-changes/golden-patches/add-format-provider-overload.patch
+tests/dotnet/dotnet-breaking-changes/golden-patches/add-hex-parsing.patch
+tests/dotnet/dotnet-breaking-changes/golden-patches/add-platform-tag.patch
+tests/dotnet/dotnet-breaking-changes/golden-patches/rename-conditional-helper.patch
+tests/dotnet/dotnet-breaking-changes/golden-patches/rename-friend-member.patch
+tests/dotnet/dotnet-breaking-changes/golden-patches/rename-generated-member.patch
+tests/dotnet/dotnet-breaking-changes/golden-patches/share-parsing.patch
+tests/dotnet/dotnet-breaking-changes/src/Billing/AppSettingsHelper.cs
+tests/dotnet/dotnet-breaking-changes/src/Billing/AssemblyInfo.cs
+tests/dotnet/dotnet-breaking-changes/src/Billing/Billing.csproj
+tests/dotnet/dotnet-breaking-changes/src/Billing/Coupons.cs
+tests/dotnet/dotnet-breaking-changes/src/Billing/Coupons.g.cs.template
+tests/dotnet/dotnet-breaking-changes/src/Billing/OrderProcessor.cs
+tests/dotnet/dotnet-breaking-changes/src/Billing/PlatformInfo.cs
+tests/dotnet/dotnet-breaking-changes/src/Billing/Pricing.cs
+tests/dotnet/dotnet-breaking-changes/src/Billing/PublicAPI.Shipped.txt
+tests/dotnet/dotnet-breaking-changes/src/Billing/PublicAPI.Unshipped.txt
+tests/dotnet/dotnet-breaking-changes/tests/Billing.Tests/Billing.Tests.csproj
+tests/dotnet/dotnet-breaking-changes/tests/Billing.Tests/BillingTests.cs
+tests/dotnet/msbuild/eval.yaml
+tests/dotnet/msbuild/fixtures/global.json
+tests/dotnet/msbuild/fixtures/hooks/Build.proj
+tests/dotnet/msbuild/fixtures/hooks/optional.targets.example
+tests/dotnet/msbuild/fixtures/hooks/required.targets
+tests/dotnet/msbuild/fixtures/incremental/Build.proj
+tests/dotnet/msbuild/fixtures/incremental/Generator.targets
+tests/dotnet/msbuild/fixtures/incremental/Specs/alpha.json
+tests/dotnet/msbuild/fixtures/incremental/Specs/beta.json
+tests/dotnet/msbuild/fixtures/missing-schema/Build.proj
+tests/dotnet/msbuild/fixtures/packed-import/consumer/Consumer.proj
+tests/dotnet/msbuild/fixtures/packed-import/eng/packaging/Example.nuspec
+tests/dotnet/msbuild/fixtures/packed-import/feed/Example.1.0.0.nupkg
+tests/dotnet/msbuild/fixtures/packed-import/src/Producer/Packaging.props
+tests/dotnet/msbuild/fixtures/packed-import/src/Producer/Producer.csproj
+tests/dotnet/msbuild/fixtures/packed-import/src/Producer/build/net8.0/Example.props
+tests/dotnet/msbuild/fixtures/packed-import/src/Producer/buildTransitive/common/Example.props
+tests/dotnet/msbuild/fixtures/restore-tasks/Build.proj
+tests/dotnet/msbuild/fixtures/restore-tasks/tasks/Tasks.proj
+tests/dotnet/msbuild/fixtures/restore-tasks/tasks/src/PackageSigning.task
+tests/dotnet/msbuild/fixtures/sdk-hook/App.csproj
+tests/dotnet/msbuild/fixtures/sdk-hook/Program.cs
+tests/dotnet/msbuild/graders/check-contracts.mjs
+tests/dotnet/msbuild/graders/check-contracts.test.mjs
+tests/dotnet/msbuild/graders/fixture-inputs.json
+tests/dotnet/msbuild/references/hook-composition.patch
+tests/dotnet/msbuild/references/incremental-membership.patch
+tests/dotnet/msbuild/references/restore-tasks.patch
+tests/dotnet/msbuild/references/sdk-hook.patch
+tests/dotnet/setup-local-sdk/eval.yaml
+tests/dotnet/setup-local-sdk/fixtures/create-team-install-scripts/global.json
+tests/dotnet/setup-local-sdk/fixtures/global.json
+tests/dotnet11/process-api-net11/eval.yaml
+tests/dotnet11/process-api-net11/validate_references.py
+tests/dotnet11/system-text-json-net11/eval.yaml
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/shared/ArggonStores.Shared/Reports/ReportDtos.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Sales/Dashboard.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IDashboardRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/DashboardQueryResults.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IReportsRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Application/Dashboard/DashboardService.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/DashboardRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Reports/ReportService.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "GetLowStockAsync|GetStockCountsAsync|MinStock" [90min src/api · 100 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Entities/StoreInventory.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "CriticalStockAlerts|LowStockCount|Sin stock|Stock bajo" [90min src/blazor · 8 matches[0m
+[0m✱ [0mGrep "dashboard/stats|DashboardStats|GetStatsAsync|reports|StoreReport" [90min src/api · 32 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/DashboardController.cs 
+[0m→ [0mRead src/blazor/ArggonStores.Web/Pages/Dashboard.razor 
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/ReportsController.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/Pages/Reports.razor 
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Services/ReportsRepositoryTests.cs 
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Services/DashboardRepositoryTests.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Application/Sales/SaleService.cs [90m[offset=380, limit=60][0m
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Pages/DashboardPageTest.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "dotnet test.*(Api|Web)|verify-skills" [90m12 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mbash scripts/verify-skills.sh; echo exit:$?
+FAIL: skill-authoring - AGENTS.md missing
+PASS: 0 FAIL: 1
+exit:1
+> build · muse-ember-1.1-free
+[0m← [0mWrite .opencode/skills/low-stock-alerts/SKILL.md
+Created file successfully: .opencode/skills/low-stock-alerts/SKILL.md
+> build · muse-ember-1.1-free
+[0m$ [0mwc -l .opencode/skills/low-stock-alerts/SKILL.md; rg -n "Use when" .opencode/skills/low-stock-alerts/SKILL.md; rg -c "https://github.com/.*/blob/[0-9a-f]{40}/" .opencode/skills/low-stock-alerts/SKILL.md; python3 -c "
+import pathlib
+t=pathlib.Path('.opencode/skills/low-stock-alerts/SKILL.md').read_text()
+bad=['docs/'+'research/', disparen:=('.agents/'+'skills/')]
+print('forbidden present:', [b for b in bad if b in t])
+print('between/after check lines:', len(t.splitlines()))
+print('has Sources:', '## Sources' in t)
+print('desc len check manual via head:')
+"; head -n 4 .opencode/skills/low-stock-alerts/SKILL.md; bash scripts/verify-skills.sh; echo verify_exit:$?; git status --short
+101 .opencode/skills/low-stock-alerts/SKILL.md
+3:description: "Use when a contributor says 'add a skill for low-stock alerts' or 'document how low-stock warnings should work in the API and Blazor app', or changes low-stock counts, critical stock alerts, MinStock thresholds, or below-minimum display across Api, Application, Shared, or Blazor. Do not use for generic skill formatting (skill-authoring) or POS cart stock caps and checkout insufficient-stock handling."
+85:rg -n "Use when" .opencode/skills/low-stock-alerts/SKILL.md
+7
+forbidden present: []
+between/after check lines: 101
+has Sources: True
+desc len check manual via head:
+---
+name: low-stock-alerts
+description: "Use when a contributor says 'add a skill for low-stock alerts' or 'document how low-stock warnings should work in the API and Blazor app', or changes low-stock counts, critical stock alerts, MinStock thresholds, or below-minimum display across Api, Application, Shared, or Blazor. Do not use for generic skill formatting (skill-authoring) or POS cart stock caps and checkout insufficient-stock handling."
+---
+FAIL: low-stock-alerts - AGENTS.md missing
+FAIL: skill-authoring - AGENTS.md missing
+PASS: 0 FAIL: 2
+verify_exit:1
+?? .opencode/skills/low-stock-alerts/
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - << 'PY'
+import re, pathlib
+t=pathlib.Path(".opencode/skills/low-stock-alerts/SKILL.md").read_text()
+refs=re.findall(r'`((?:src|tests)/[^`]+\.(?:cs|razor)):(\d+)(?:-(\d+))?`', t)
+bad=[]
+for path,a,b in refs:
+    p=pathlib.Path(path)
+    if not p.exists():
+        bad.append((path,"missing"))
+        continue
+    n=len(p.read_text(errors="ignore").splitlines())
+    hi=int(b or a)
+    if hi>n: bad.append((path,f"line {hi}>{n}"))
+print(f"anchors={len(refs)} bad={bad}")
+print("status:")
+PY
+git status --short
+anchors=22 bad=[]
+status:
+?? .opencode/skills/low-stock-alerts/
+> build · muse-ember-1.1-free

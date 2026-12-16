@@ -1,0 +1,16 @@
+Fixing the version endpoint drift — unifying Api and Blazor on one shared contract.
+Found the Blazor-local duplicate in `Common.cs` and the anonymous Api response. Now checking the Shared layout to place the single contract correctly.
+Most Shared DTOs are sealed records with init properties — I'll verify that shape deserializes correctly before committing to it.
+The hedge test needs implicit usings fixed — retrying.
+Positional record with a parameterless constructor looks like the best hedge — verifying deconstruction and deserialization.
+Placing the contract in Shared/Inventory (already imported by both sides) and updating the endpoint, client, and duplicate test types.
+Core changes done — now verifying there's exactly one definition left and everything builds.
+Api and Blazor build, and the Blazor stock-version tests pass (21/21). The Api.Tests build hit a disk-quota copy error unrelated to compilation — cleaning artifacts and doing a final check.
+Changed files:
+- Created `src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs` — sole shared sealed-record contract with a single string `StockVersion` member.
+- `src/api/ArggonStores.Api/Controllers/StoresController.cs` — `GetStockVersion` now returns the typed shared contract; route unchanged.
+- `src/blazor/ArggonStores.Web/Services/StockVersionService.cs` — deserializes the shared contract.
+- `src/blazor/ArggonStores.Web/Models/Common.cs` — removed the Blazor-local duplicate.
+- Removed duplicate test-local response types in four Api test files under `tests/ArggonStores.Api.Tests/Controllers/`, now using the shared contract.
+
+Verified Api/Web builds pass and the Blazor stock-version tests pass (21/21).

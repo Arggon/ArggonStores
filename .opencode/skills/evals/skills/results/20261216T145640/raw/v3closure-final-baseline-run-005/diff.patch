@@ -1,0 +1,45 @@
+diff --git a/src/api/ArggonStores.Api/Controllers/ProductsController.cs b/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+index 85c894d..d07c354 100644
+--- a/src/api/ArggonStores.Api/Controllers/ProductsController.cs
++++ b/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+@@ -7,6 +7,7 @@ using ArggonStores.Domain.Exceptions;
+ using ArggonStores.Shared;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
++using Microsoft.EntityFrameworkCore;
+ 
+ namespace ArggonStores.Api.Controllers;
+ 
+@@ -89,6 +90,32 @@ public class ProductsController : ControllerBase
+             var created = await _productService.CreateAsync(request, storeId, HttpContext.RequestAborted);
+             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+         }
++        catch (DbUpdateConcurrencyException ex)
++        {
++            _logger.LogWarning(ex, "Concurrency conflict creating product for store {StoreId}", User.GetStoreId());
++            var problem = new ProblemDetails
++            {
++                Title = "Conflict",
++                Type = "about:blank",
++                Detail = "The product was changed by another user. Please reload and try again. Retry with the latest data.",
++                Status = StatusCodes.Status409Conflict
++            };
++            problem.Extensions["code"] = "product-concurrency-conflict";
++            return Conflict(problem);
++        }
++        catch (DbUpdateException ex)
++        {
++            _logger.LogWarning(ex, "Duplicate barcode conflict creating product for store {StoreId}", User.GetStoreId());
++            var problem = new ProblemDetails
++            {
++                Title = "Conflict",
++                Type = "about:blank",
++                Detail = "A product with this barcode already exists. Please reload and try again. Retry with the latest data.",
++                Status = StatusCodes.Status409Conflict
++            };
++            problem.Extensions["code"] = "duplicate-product-barcode";
++            return Conflict(problem);
++        }
+         catch (DomainValidationException ex)
+         {
+             _logger.LogWarning(ex, "Error creating product for store {StoreId}", User.GetStoreId());

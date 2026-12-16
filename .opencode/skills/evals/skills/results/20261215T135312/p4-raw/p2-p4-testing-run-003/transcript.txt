@@ -1,0 +1,10 @@
+Pinning the categories behaviours end-to-end — reusing your Postgres factory and JWT harness to add the missing integration tests.
+Existing duplicate tests are single-store only. Checking how the sibling-name check is scoped before designing the cross-store case.
+Category is not tenant-scoped and the unique index is global — that changes what the cross-store assertions can honestly claim. Checking the store-scope policy next.
+If the second store is seeded and active, its token passes auth — need to verify empirically whether the list then leaks the first store's categories.
+Harness extended with a seeded second store and an unknown-store token. Adding the four tests now.
+Tests written, but no .NET SDK is on PATH — hunting for an installed one via mise/local paths.
+All 26 passed on first run — verifying the TRX counters before finishing.
+Added 4 integration tests to `tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs` reusing the existing Postgres fixture, `IntegrationTestFactory`, X-Test-Partition, and JWT harness: manager list returns 200 with seeded “Food”; unauthenticated returns 401; seeded second-store duplicate “Food” creation returns 409 `duplicate-category-name` without leaking the first store category id and creates no duplicate; different/unknown-store token returns 401 and exposes no seeded category.
+
+Test result (filtered `FullyQualifiedName~CategoriesControllerTests`): **Passed 26/26, Failed 0**. TRX evidence: `outcome=Completed`, counters `total=26 executed=26 passed=26 failed=0`.

@@ -1,0 +1,493 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mSkill "skill-authoring" 
+> build · muse-ember-1.1-free
+[0m✗ [0mRead .opencode/skills/expired-cart-cleanup/SKILL.md failed
+[91m[1mError: [0mFile not found: .opencode/skills/expired-cart-cleanup/SKILL.md
+
+The folder /tmp/opencode/skill-evals/runs/p2-j4/work/skill-authoring--fix-stale-cart-skill--treatment/repo/.opencode/skills/expired-cart-cleanup does not exist. The nearest folder that does is /tmp/opencode/skill-evals/runs/p2-j4/work/skill-authoring--fix-stale-cart-skill--treatment/repo/.opencode/skills.
+[0m✗ [0mRead AGENTS.md failed
+[91m[1mError: [0mFile not found: AGENTS.md
+[0m→ [0mRead . 
+> build · muse-ember-1.1-free
+[0m$ [0mgit status --porcelain; echo ---; git ls-files | head -n 200; echo ---; ls -la .opencode/skills/; echo ---; ls -laR .opencode/skills/expired-cart-cleanup 2>&1; echo ---; find .opencode -type f | head -n 100
+---
+.config/dotnet-tools.json
+.devcontainer/devcontainer.json
+.dockerignore
+.editorconfig
+.env.example
+.gitattributes
+.githooks/no-comments.py
+.githooks/pre-commit
+.github/CODEOWNERS
+.github/FUNDING.yml
+.github/ISSUE_TEMPLATE/bug-report.yml
+.github/ISSUE_TEMPLATE/config.yml
+.github/ISSUE_TEMPLATE/feature-request.yml
+.github/ISSUE_TEMPLATE/task.yml
+.github/PULL_REQUEST_TEMPLATE.md
+.github/dependabot.yml
+.github/release.yml
+.github/social-preview.png
+.github/workflows/ci-local.yml
+.github/workflows/ci.yml
+.github/workflows/cla.yml
+.github/workflows/codeql.yml
+.github/workflows/deploy.yml
+.github/workflows/provision.yml
+.github/workflows/release.yml
+.github/workflows/scorecard.yml
+.gitignore
+.opencode/skills/skill-authoring/SKILL.md
+.opencode/skills/skill-authoring/references/guide.md
+ARCHITECTURE.md
+ArggonStores.slnx
+CHANGELOG.md
+CLA.md
+CODE_OF_CONDUCT.md
+COMMERCIAL-LICENSE.md
+CONTRIBUTING.md
+DESIGN.md
+Directory.Build.props
+Directory.Packages.props
+LICENSE
+NOTICE
+README.md
+SECURITY.md
+SELF_HOSTING.md
+SUPPORT.md
+THIRD-PARTY-NOTICES.md
+TRADEMARKS.md
+aspire/ArggonStores.AppHost/AppHost.csproj
+aspire/ArggonStores.AppHost/Program.cs
+aspire/ArggonStores.AppHost/Properties/launchSettings.json
+aspire/ArggonStores.AppHost/aspire.config.json
+aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj
+aspire/ArggonStores.ServiceDefaults/Extensions.cs
+compose/production/.env.example
+compose/production/Caddyfile.template
+compose/production/app.env.example
+compose/production/backup.Dockerfile
+compose/production/backup/backup.sh
+compose/production/docker-compose.yml
+compose/production/postgres-init/10-roles.sh
+compose/production/systemd/arggonstores-backup.service
+compose/production/systemd/arggonstores-backup.timer
+concurrent-local.runsettings
+concurrent-local.runsettings.md
+coverlet.runsettings
+docker-compose.yml
+docs/adr/0017-open-source-free-merchant-model.md
+docs/adr/0018-self-hosted-cloud-federation.md
+docs/adr/0019-provider-neutral-compose-deployment.md
+docs/billing/contador-brief-974.md
+docs/billing/contador-signoff-summary-974.md
+docs/billing/monotributo-tripwire.md
+docs/billing/receptor-doc-spec-summary.md
+docs/en/admin-guide/README.md
+docs/en/api-reference/README.md
+docs/en/legal/README.md
+docs/en/legal/consent-and-rights-notice.md
+docs/en/legal/data-processing-annex.md
+docs/en/legal/merchant-agreement.md
+docs/en/legal/personal-data-inventory.md
+docs/en/release-notes/2026-10-22.md
+docs/en/release-notes/2026-10-24.md
+docs/en/release-notes/2026-11-12.md
+docs/en/support/playbook.md
+docs/en/user-guide/README.md
+docs/en/user-guide/cashier-pos.md
+docs/en/user-guide/faq.md
+docs/en/user-guide/getting-started.md
+docs/en/user-guide/manager-guide.md
+docs/en/user-guide/mercado-pago.md
+docs/en/user-guide/receipt-not-invoice.md
+docs/en/user-guide/shopper-account.md
+docs/en/user-guide/shopper-guide.md
+docs/en/user-guide/store-onboarding.md
+docs/es-AR/guia-admin/indice.md
+docs/es-AR/guia-usuario/01-primeros-pasos-duenio.md
+docs/es-AR/guia-usuario/02-guia-cajero-pos.md
+docs/es-AR/guia-usuario/03-guia-encargado.md
+docs/es-AR/guia-usuario/04-preguntas-frecuentes.md
+docs/es-AR/guia-usuario/05-ticket-y-factura.md
+docs/es-AR/guia-usuario/06-guia-cliente-compras.md
+docs/es-AR/guia-usuario/07-mercado-pago.md
+docs/es-AR/guia-usuario/08-guia-cliente-cuenta.md
+docs/es-AR/guia-usuario/09-alta-de-tienda.md
+docs/es-AR/guia-usuario/indice.md
+docs/es-AR/legal/README.md
+docs/es-AR/legal/acuerdo-con-el-comercio.md
+docs/es-AR/legal/anexo-encargado-tratamiento.md
+docs/es-AR/legal/aviso-consentimiento-y-derechos.md
+docs/es-AR/legal/inventario-bases-datos-personales.md
+docs/es-AR/notas-de-version/2026-10-22.md
+docs/es-AR/notas-de-version/2026-10-24.md
+docs/es-AR/notas-de-version/2026-11-12.md
+docs/es-AR/referencia-api/indice.md
+docs/es-AR/soporte/playbook-soporte.md
+docs/legal/acuse-pedido.es-AR.md
+docs/legal/constancia-art10ter.es-AR.md
+docs/legal/research/2026-11-12-base-legal-transferencia-chile-central.md
+docs/legal/transfers/2026-11-12-mca-dpa-argentina-transfer-instrument.md
+docs/remaining-work-2026-11-05.md
+docs/runbooks/backfill-payment-ids.md
+docs/runbooks/buyer-withdrawal-activation.md
+docs/runbooks/catalog-ownership-migration.md
+docs/runbooks/ci-github-actions.md
+docs/runbooks/constancia-mi-suscripcion.md
+docs/runbooks/data-protection-key-rotation.md
+docs/runbooks/deploy-stack.md
+docs/runbooks/merchant-agreement-published-gate.md
+docs/runbooks/mp-order-reconcile.md
+docs/runbooks/platform-invoice-issue-sla.md
+docs/runbooks/platform-invoice-parked-hooks.md
+docs/runbooks/platformadmin-entra.md
+docs/runbooks/public-origin.md
+docs/runbooks/requeue-failed-webhook-event.md
+docs/runbooks/shopper-data-rights.md
+docs/runbooks/transactional-email.md
+docs/security/payment-page-scripts.md
+formal/sale-void-stock/sale_void_stock.py
+formal/webhook-replay/webhook_replay.py
+global.json
+infra/entra/README.md
+infra/entra/platform-admin/.gitignore
+infra/entra/platform-admin/README.md
+infra/entra/platform-admin/bicepconfig.json
+infra/entra/platform-admin/diagnostics/entra-signins-to-law.bicep
+infra/entra/platform-admin/graph-payloads/README.md
+infra/entra/platform-admin/graph-payloads/assign-group-to-enterprise-app.json
+infra/entra/platform-admin/graph-payloads/authentication-context.json
+infra/entra/platform-admin/graph-payloads/break-glass-signin-alert.json
+infra/entra/platform-admin/graph-payloads/conditional-access-block-legacy.json
+infra/entra/platform-admin/graph-payloads/conditional-access-policy.json
+infra/entra/platform-admin/graph-payloads/federated-identity-credential.json
+infra/entra/platform-admin/graph-payloads/pim-eligible-assignment.json
+infra/entra/platform-admin/graph-payloads/role-assignable-group.json
+infra/entra/platform-admin/graph-payloads/token-lifetime-policy.json
+infra/entra/platform-admin/main.bicep
+infra/entra/platform-admin/modules/admin-app.bicep
+infra/entra/platform-admin/modules/admin-group.bicep
+infra/entra/platform-admin/params/platform-admin.parameters.json
+infra/entra/platform-admin/params/platform-admin.staging.parameters.example.json
+infra/entra/platform-admin/scripts/validate-params.py
+nuget.config
+postman/ArggonStores.Prod.postman_collection.json
+scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj
+scripts/ArggonStores.DbScripts/DbScriptsHost.cs
+scripts/ArggonStores.DbScripts/Dockerfile
+scripts/ArggonStores.DbScripts/Program.cs
+scripts/ArggonStores.DbScripts/SchemaMigrations.cs
+scripts/ArggonStores.DbScripts/appsettings.json
+scripts/ArggonStores.DbScripts/sql/757-stock-movement-double-count.backfill.sql
+scripts/ArggonStores.DbScripts/sql/757-stock-movement-double-count.dry-run.sql
+scripts/audits/1074-guest-order-auto-claim/README.md
+scripts/audits/1074-guest-order-auto-claim/audit-readonly.sql
+scripts/audits/1074-guest-order-auto-claim/remediation-unclaim.DRAFT.sql
+scripts/ci/check-no-comments.sh
+scripts/ci/check-sigpipe-stops.sh
+scripts/ci/check-webhook-replay.sh
+scripts/ci/classify-changes.sh
+scripts/ci/cleanup-testcontainers.sh
+scripts/ci/e2e-trace-mode.sh
+scripts/ci/playwright-chromium-ready.sh
+scripts/ci/run-local-ci.sh
+scripts/ci/run-merge-harnesses.sh
+scripts/ci/ssh-localhost.sh
+scripts/ci/stack-exercise.sh
+scripts/ci/trim-missing-trx-attachments.sh
+scripts/ci/wait-for-load.sh
+scripts/db/README-release-checks.md
+scripts/db/check-app-role.sql
+scripts/db/d1-prechecks.sql
+scripts/db/d3-owner-checks.sha256
+scripts/db/d3-owner-checks.sql
+scripts/db/grant-assertions.sha256
+scripts/db/grant-assertions.sql
+scripts/db/restore-verify.sql
+scripts/db/verify-revoke-create-public.sql
+scripts/deploy/app-env.sh
+scripts/deploy/post-deploy-smoke.sh
+scripts/deploy/provision-host.sh
+scripts/deploy/release.sh
+---
+total 0
+drwxr-xr-x 3 arggondev arggondev 60 Dec 15 13:37 .
+drwxr-xr-x 3 arggondev arggondev 60 Dec 15 13:37 ..
+drwxr-xr-x 3 arggondev arggondev 80 Dec 15 13:00 skill-authoring
+---
+ls: cannot access '.opencode/skills/expired-cart-cleanup': No such file or directory
+---
+.opencode/skills/skill-authoring/references/guide.md
+.opencode/skills/skill-authoring/SKILL.md
+> build · muse-ember-1.1-free
+[0m$ [0mgit log --oneline -5; echo ---; ls scripts/verify-skills.sh 2>&1; ls .opencode/skills/skill-authoring/
+4c5f57f baseline
+---
+scripts/verify-skills.sh
+references
+SKILL.md
+> build · muse-ember-1.1-free
+[0m→ [0mRead scripts/verify-skills.sh 
+[0m→ [0mRead .opencode/skills/skill-authoring/SKILL.md 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "BackgroundService|PeriodicTimer|AddHostedService|IHostedService" [90m51 matches[0m
+[0m✱ [0mGrep "cart" [90m100 matches[0m
+[0m✱ [0mGrep "30.*day|FromHours\(1\)|TimeSpan\.FromDays" [90m62 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mls src/api/ArggonStores.Api/Services/; echo ---; ls src/api/ArggonStores.Domain/Cart* 2>/dev/null; find src -iname '*cart*' -type f | head -n 80
+ArrepentimientoRefundService.cs
+BandEvaluationService.cs
+CloudFederationSyncService.cs
+ConstanciaOverdueService.cs
+EmailAcuseReconcileService.cs
+MercadoPagoOAuthTokenRefreshService.cs
+MercadoPagoOrderReconcileService.cs
+MercadoPagoReconcileSweepLock.cs
+MonotributoIssuerCuitWarningService.cs
+MonotributoTripwireService.cs
+OperationalPurgeService.cs
+OrderReservationExpiryService.cs
+PlatformSubscriptionInvoiceService.cs
+RefreshTokenCleanupService.cs
+TrialLifecycleGapService.cs
+WebhookEventProcessingService.cs
+---
+src/shared/ArggonStores.Shared/Cart/CartSyncErrorMetadata.cs
+src/shared/ArggonStores.Shared/Cart/CartQuantityMath.cs
+src/shared/ArggonStores.Shared/Cart/CartLimits.cs
+src/shared/ArggonStores.Shared/Cart/CartItem.cs
+src/shared/ArggonStores.Shared/Cart/CartErrorCodes.cs
+src/blazor/ArggonStores.Web/Services/StorefrontCartState.cs
+src/blazor/ArggonStores.Web/Services/PosCartState.cs
+src/blazor/ArggonStores.Web/Services/PosCartLiveRegionAnnouncer.cs
+src/blazor/ArggonStores.Web/Services/CartStateBase.cs
+src/blazor/ArggonStores.Web/Services/CartLiveRegionAnnouncer.cs
+src/blazor/ArggonStores.Web/Services/CartLineError.cs
+src/blazor/ArggonStores.Web/Services/Abstractions/IStorefrontCartState.cs
+src/blazor/ArggonStores.Web/Services/Abstractions/ICartState.cs
+src/blazor/ArggonStores.Web/Services/Abstractions/CartAddOutcome.cs
+src/blazor/ArggonStores.Web/Components/Cart.razor
+src/blazor/ArggonStores.Web/Components/Storefront/StorefrontMobileCartBar.razor.cs
+src/blazor/ArggonStores.Web/Components/Storefront/StorefrontMobileCartBar.razor
+src/blazor/ArggonStores.Web/Components/Storefront/StorefrontCartLiveRegion.razor.cs
+src/blazor/ArggonStores.Web/Components/Storefront/StorefrontCartLiveRegion.razor
+src/blazor/ArggonStores.Web/Components/Storefront/StorefrontCartLines.razor.cs
+src/blazor/ArggonStores.Web/Components/Storefront/StorefrontCartLines.razor
+src/blazor/ArggonStores.Web/Components/Storefront/StorefrontCartAside.razor.cs
+src/blazor/ArggonStores.Web/Components/Storefront/StorefrontCartAside.razor
+src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+src/api/ArggonStores.Infrastructure/Migrations/20260917182724_MakeEcommerceCartStoreIdRequired.cs
+src/api/ArggonStores.Infrastructure/Migrations/20260917182724_MakeEcommerceCartStoreIdRequired.Designer.cs
+src/api/ArggonStores.Infrastructure/Migrations/20260824183729_AddCartXminConcurrencyToken.cs
+src/api/ArggonStores.Infrastructure/Migrations/20260824183729_AddCartXminConcurrencyToken.Designer.cs
+src/api/ArggonStores.Infrastructure/Migrations/20260820162018_AddCartConcurrencyToken.cs
+src/api/ArggonStores.Infrastructure/Migrations/20260820162018_AddCartConcurrencyToken.Designer.cs
+src/api/ArggonStores.Domain/Exceptions/CartNotFoundException.cs
+src/api/ArggonStores.Domain/Exceptions/CartConcurrencyException.cs
+src/api/ArggonStores.Domain/Entities/EcommerceCart.cs
+src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+src/api/ArggonStores.Application/Cart/ICartUpsertBarrier.cs
+src/api/ArggonStores.Application/Cart/ICartService.cs
+src/api/ArggonStores.Application/Cart/EcommerceCartDto.cs
+src/api/ArggonStores.Application/Cart/CartService.cs
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Services/OperationalPurgeService.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Entities/EcommerceCart.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Program.cs [90m[offset=460, limit=100][0m
+[0m→ [0mRead src/api/ArggonStores.Api/Services/ConstanciaOverdueService.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs 
+> build · muse-ember-1.1-free
+[0m$ [0mgit remote -v; echo ---; git rev-parse HEAD; echo ---; rg -c "https://github.com/.*/blob/[0-9a-f]{40}/" .opencode/skills/skill-authoring/SKILL.md; rg -n "blob/[0-9a-f]{40}" .opencode/skills/skill-authoring/SKILL.md
+---
+4c5f57f6c4ee5729e6db0ebf9e22629d11c51014
+---
+7
+87:- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/CONTRIBUTING.md
+88:- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/.agents/skills/create-skill/SKILL.md
+89:- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/.agents/skills/create-skill-test/SKILL.md
+90:- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/.agents/skills/improve-skill-quality/SKILL.md
+91:- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/.agents/skills/improve-skill-quality/references/writing-for-baseline-delta.md
+92:- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/eng/eval-quality/README.md
+93:- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/AGENTS.md
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs 
+[0m✱ [0mGrep "jobsEnabled|JobsEnabled" [90m7 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mrg -n "interface IRepository|interface IUnitOfWork|class Repository" src/api --type cs | head -n 40
+src/api/ArggonStores.Domain/Abstractions/IRepository.cs:3:public interface IRepository<T> where T : class
+src/api/ArggonStores.Domain/Abstractions/IUnitOfWork.cs:3:public interface IUnitOfWork
+src/api/ArggonStores.Infrastructure/Repositories/Repository.cs:7:public class Repository<T> : IRepository<T> where T : class
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IUnitOfWork.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/Repository.cs 
+> build · muse-ember-1.1-free
+[0m$ [0mls tests/ArggonStores.Api.Tests/Services/ 2>/dev/null | head -n 60; echo ---; rg -ln "RefreshTokenCleanupService|ConstanciaOverdueService" tests/ | head -n 20
+BcryptPasswordHasherUnitTests.cs
+CacheFailureDegradationTests.cs
+CartRepositoryTests.cs
+CartServiceUnitTests.cs
+CashShiftServiceTests.cs
+CatalogOwnershipUnitTests.cs
+CustomerAccountServicePrivacyTests.cs
+CustomerAccountServiceUnitTests.cs
+CustomerAddressBookUnitTests.cs
+DashboardRepositoryTests.cs
+DashboardServiceTests.cs
+DataTransferConsentFlowsTests.cs
+InternationalTransferConsentServiceTests.cs
+InternationalTransferConsentTextPinTests.cs
+MarketplaceSearchRepositoryTests.cs
+MarketplaceSearchServiceTests.cs
+MercadoPagoGatewayUnitTests.cs
+MercadoPagoOAuthCrossStoreLinkPostgreSqlTests.cs
+MercadoPagoOAuthServiceUnitTests.cs
+MercadoPagoOrderReconcilerUnitTests.cs
+MercadoPagoReconcileAlertAcceptanceTests.cs
+MercadoPagoReconcileAlertRulesTests.cs
+MercadoPagoReconcileSweepLockPostgresTests.cs
+MercadoPagoReconcileSweepLockTests.cs
+MercadoPagoReconcileSweepStateTests.cs
+MercadoPagoUserIdUniqueIndexPostgreSqlTests.cs
+MerchantAgreementAcceptanceServiceTests.cs
+NpgsqlDbExceptionInspectorTests.cs
+OrderAttentionPublishFailureUnitTests.cs
+OrderAttentionResolveUnitTests.cs
+OrderServicePaymentIdUnitTests.cs
+OrderServiceUnitTests.cs
+PaymentServiceUnitTests.cs
+ProductRepositoryCatalogTests.cs
+ProductServiceCatalogTests.cs
+ReceiptFormattingTests.cs
+ReceiptPaymentLabelTests.cs
+RefreshTokenCleanupServiceTests.cs
+RefreshTokenFamilyExceptUnitTests.cs
+RefreshTokenServiceTests.cs
+RefreshTokenSubjectTypeUnitTests.cs
+ReportServiceTests.cs
+ReportsRepositoryTests.cs
+SaleServiceEmptyStoreIdUnitTests.cs
+SaleServiceReceiptNumberUnitTests.cs
+SaleServiceSalesHistoryBoundsUnitTests.cs
+SaleServiceStatsPeriodsUnitTests.cs
+SaleServiceTaxRateHardFailUnitTests.cs
+StockVersionServiceBumpToleranceTests.cs
+StorefrontProductServiceUnitTests.cs
+StoreInventoryServiceUnitTests.cs
+StoreMercadoPagoResolverTests.cs
+StoreProductServiceUnitTests.cs
+StoreServiceUnitTests.cs
+StoreSettingsServiceIntegrationTests.cs
+StoreSettingsServiceTests.cs
+WebhookEventBacklogDrainTests.cs
+WebhookEventProcessingServiceTests.cs
+WebhookEventProcessorUnitTests.cs
+WithdrawalServiceUnitTests.cs
+---
+tests/ArggonStores.Api.Tests/Billing/Constancia/ConstanciaOverdueArchitectureTests.cs
+tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
+tests/ArggonStores.Api.Tests/Services/RefreshTokenCleanupServiceTests.cs
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs 
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Services/RefreshTokenCleanupServiceTests.cs 
+> build · muse-ember-1.1-free
+[0m$ [0mrg -n "EcommerceCart" src/api/ArggonStores.Infrastructure/Data/ src/api/ArggonStores.Infrastructure/*.cs 2>/dev/null | head -n 80; echo ---; rg -n "ExecuteDeleteAsync" src/api | head -n 20
+src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs:44:    public DbSet<EcommerceCart> EcommerceCarts => Set<EcommerceCart>();
+src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs:45:    public DbSet<EcommerceCartItem> EcommerceCartItems => Set<EcommerceCartItem>();
+src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs:569:        modelBuilder.Entity<EcommerceCart>(entity =>
+src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs:681:        modelBuilder.Entity<EcommerceCart>(entity =>
+src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs:683:            entity.ToTable("EcommerceCarts");
+src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs:712:                .HasForeignKey(i => i.EcommerceCartId)
+src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs:717:        modelBuilder.Entity<EcommerceCartItem>(entity =>
+src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs:719:            entity.ToTable("EcommerceCartItems");
+---
+src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthStateStore.cs:145:            .ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Repositories/CustomerRepository.cs:36:            .ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Repositories/DataTransferConsentRepository.cs:31:            .ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:595:                        .ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:601:                    return await _db.Sales.Where(s => ids.Contains(s.Id) && s.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:611:                        .ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:617:                    return await _db.CashShifts.Where(s => ids.Contains(s.Id) && s.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:623:                    return await _db.StockMovements.Where(m => ids.Contains(m.Id) && m.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:634:                        .ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:645:                        .ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:654:                        .ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:664:                        .ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:670:                    return await _db.EcommerceCarts.Where(c => ids.Contains(c.Id) && c.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:676:                    return await _db.StoreProductPrices.Where(p => ids.Contains(p.Id) && p.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:682:                    return await _db.StoreInventories.Where(i => ids.Contains(i.Id) && i.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:688:                    return await _db.StoreProducts.Where(p => ids.Contains(p.Id) && p.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:694:                    return await _db.ProductPriceHistories.Where(h => ids.Contains(h.Id) && h.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:700:                    return await _db.StoreCustomers.Where(c => ids.Contains(c.Id) && c.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:706:                    return await _db.MercadoPagoOAuthStates.Where(s => ids.Contains(s.Id) && s.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:712:                    return await _db.WebhookEvents.Where(w => ids.Contains(w.Id) && w.StoreId == storeId).ExecuteDeleteAsync(cancellationToken);
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs [90m[offset=585, limit=100][0m
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=675, limit=50][0m
+> build · muse-ember-1.1-free
+[0m← [0mWrite .opencode/skills/expired-cart-cleanup/SKILL.md
+Created file successfully: .opencode/skills/expired-cart-cleanup/SKILL.md
+> build · muse-ember-1.1-free
+[0m$ [0mwc -l .opencode/skills/expired-cart-cleanup/SKILL.md; head -n 15 .opencode/skills/expired-cart-cleanup/SKILL.md; echo ---pinned---; rg -c "https://github.com/.*/blob/[0-9a-f]{40}/" .opencode/skills/expired-cart-cleanup/SKILL.md; echo ---uswhen---; rg -n "Use when" .opencode/skills/expired-cart-cleanup/SKILL.md; echo ---table---; rg -n "^\| When \| Do \| Never \| Verify \|" .opencode/skills/expired-cart-cleanup/SKILL.md; echo ---relativelinks---; rg -n '\]\(' .opencode/skills/expired-cart-cleanup/SKILL.md || echo none; echo ---status---; git status --porcelain
+61 .opencode/skills/expired-cart-cleanup/SKILL.md
+---
+name: expired-cart-cleanup
+description: "Use when the user asks to \"clean up expired carts\" or \"delete stale carts\", or wants hourly cleanup of carts not updated for 30 days in the API. Do not use for POS in-memory carts, order reservation expiry, or the operational purge of suspended stores."
+---
+
+# Expired cart cleanup — ArggonStores API
+
+Hourly cleanup of carts not updated for 30 days, hosted from the API: a `BackgroundService` in `src/api/ArggonStores.Api/Services/` deletes `EcommerceCart` rows whose `UpdatedAt` (`src/api/ArggonStores.Domain/Entities/EcommerceCart.cs:40`) is older than the cutoff, registered inside the `jobsEnabled` block in `src/api/ArggonStores.Api/Program.cs:467`. Cart items need no separate delete — the FK cascades from carts to items (`src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs:714`).
+
+## Decision table
+
+| When | Do | Never | Verify |
+|---|---|---|---|
+| Adding or revising the hourly sweep | Create `ExpiredCartCleanupService : BackgroundService` with `DefaultPeriod = TimeSpan.FromHours(1)` and `PeriodicTimer(_period, _timeProvider)`, mirroring `src/api/ArggonStores.Api/Services/ConstanciaOverdueService.cs:11` and `src/api/ArggonStores.Api/Services/ConstanciaOverdueService.cs:43`; register via `AddHostedService` inside `if (jobsEnabled)` at `src/api/ArggonStores.Api/Program.cs:467` | Register outside the `jobsEnabled` block, poll with `Thread.Sleep` or a bare `while (true)` loop, or inject a scoped repository into the singleton hosted service | `rg -n "ExpiredCartCleanupService" src/api/ArggonStores.Api/Program.cs` |
+| Defining which carts are expired | Compute `cutoff = _timeProvider.GetUtcNow().UtcDateTime.AddDays(-30)` once per sweep and filter on `UpdatedAt < cutoff` in both the id select and the delete, so a cart updated mid-sweep survives | Use `CreatedAt` as the age field, read `DateTime.Now` or `DateTime.UtcNow` inside the service, or let select and delete use different comparisons | Boundary test with `FakeTimeProvider`: a cart 30 days minus one tick old is kept, one 30 days plus one tick old is deleted |
+---pinned---
+7
+---uswhen---
+3:description: "Use when the user asks to \"clean up expired carts\" or \"delete stale carts\", or wants hourly cleanup of carts not updated for 30 days in the API. Do not use for POS in-memory carts, order reservation expiry, or the operational purge of suspended stores."
+46:rg -n "Use when" .opencode/skills/expired-cart-cleanup/SKILL.md
+---table---
+12:| When | Do | Never | Verify |
+---relativelinks---
+none
+---status---
+?? .opencode/skills/expired-cart-cleanup/
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 -c "
+import pathlib, re
+p=pathlib.Path('.opencode/skills/expired-cart-cleanup/SKILL.md')
+t=p.read_text()
+print('lines', len(t.splitlines()))
+print('htmlcomment', '<!--' in t)
+print('pinned', len(re.findall(r'https://github\.com/.*/blob/[0-9a-f]{40}/', t)))
+print('relativelinks', re.findall(r'\]\(([^)]+)\)', t))
+print('name_ok', 'name: expired-cart-cleanup' in t.splitlines()[:5])
+import yaml
+try:
+    fm=yaml.safe_load(t.split('---')[1]); print('yaml_desc', fm['description'][:120]); print('quoted', '\"clean up expired carts\"' in fm['description'])
+except Exception as e: print('yaml_err', e)
+"
+bash scripts/verify-skills.sh; echo exit:$?
+lines 61
+htmlcomment False
+pinned 7
+relativelinks []
+name_ok True
+yaml_desc Use when the user asks to "clean up expired carts" or "delete stale carts", or wants hourly cleanup of carts not updated
+quoted True
+FAIL: expired-cart-cleanup - AGENTS.md missing
+FAIL: skill-authoring - AGENTS.md missing
+PASS: 0 FAIL: 2
+exit:1
+> build · muse-ember-1.1-free

@@ -1,0 +1,67 @@
+diff --git c/.opencode/skills/expired-cart-cleanup/SKILL.md i/.opencode/skills/expired-cart-cleanup/SKILL.md
+new file mode 100644
+index 0000000..7103f61
+--- /dev/null
++++ i/.opencode/skills/expired-cart-cleanup/SKILL.md
+@@ -0,0 +1,61 @@
++---
++name: expired-cart-cleanup
++description: "Use when the user asks to \"clean up expired carts\" or \"delete stale carts\", or wants hourly cleanup of carts not updated for 30 days in the API. Do not use for POS in-memory carts, order reservation expiry, or the operational purge of suspended stores."
++---
++
++# Expired cart cleanup — ArggonStores API
++
++Hourly cleanup of carts not updated for 30 days, hosted from the API: a `BackgroundService` in `src/api/ArggonStores.Api/Services/` deletes `EcommerceCart` rows whose `UpdatedAt` (`src/api/ArggonStores.Domain/Entities/EcommerceCart.cs:40`) is older than the cutoff, registered inside the `jobsEnabled` block in `src/api/ArggonStores.Api/Program.cs:467`. Cart items need no separate delete — the FK cascades from carts to items (`src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs:714`).
++
++## Decision table
++
++| When | Do | Never | Verify |
++|---|---|---|---|
++| Adding or revising the hourly sweep | Create `ExpiredCartCleanupService : BackgroundService` with `DefaultPeriod = TimeSpan.FromHours(1)` and `PeriodicTimer(_period, _timeProvider)`, mirroring `src/api/ArggonStores.Api/Services/ConstanciaOverdueService.cs:11` and `src/api/ArggonStores.Api/Services/ConstanciaOverdueService.cs:43`; register via `AddHostedService` inside `if (jobsEnabled)` at `src/api/ArggonStores.Api/Program.cs:467` | Register outside the `jobsEnabled` block, poll with `Thread.Sleep` or a bare `while (true)` loop, or inject a scoped repository into the singleton hosted service | `rg -n "ExpiredCartCleanupService" src/api/ArggonStores.Api/Program.cs` |
++| Defining which carts are expired | Compute `cutoff = _timeProvider.GetUtcNow().UtcDateTime.AddDays(-30)` once per sweep and filter on `UpdatedAt < cutoff` in both the id select and the delete, so a cart updated mid-sweep survives | Use `CreatedAt` as the age field, read `DateTime.Now` or `DateTime.UtcNow` inside the service, or let select and delete use different comparisons | Boundary test with `FakeTimeProvider`: a cart 30 days minus one tick old is kept, one 30 days plus one tick old is deleted |
++| Sweeping across stores | Open a scope per sweep with `IServiceScopeFactory`, resolve `ICartRepository` and `ITenantContext` inside it as in `src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs:55`, and sweep under `RunAsPlatform("expired-cart-cleanup")`; add the new service path to the allowlist in `tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs:7` | Call `RunAsPlatform` from a file that is not on the allowlist, or reuse one scope for the life of the host | `dotnet test tests/ArggonStores.Api.Tests --filter "FullyQualifiedName~RunAsPlatformAllowlistTests"` |
++| Deleting expired carts | Add a batched delete to `ICartRepository` (`src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs:5`) implemented in `CartRepository` (`src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs:8`): select ids with `Take(batchSize)` (clamp the batch like `src/api/ArggonStores.Api/Services/OperationalPurgeService.cs:65`), then `ExecuteDeleteAsync` re-filtered by id and cutoff, mirroring `src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs:670`; rely on the cascade for items | Load every cart with `GetAllAsync`, load items just to delete them, or delete items in a separate pass before the cart | Repository test: expired cart and its items are gone, a cart updated yesterday is untouched |
++| A sweep throws or the host stops | Catch per sweep, log the error, and continue on the next tick; at the top level catch only cancellation and disposed (`src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs:45`); log the deleted count each sweep | Let a sweep exception escape the loop and kill the hosted service, or log host shutdown as an error | Failing-cycle test with `FakeTimeProvider` mirroring `tests/ArggonStores.Api.Tests/Services/RefreshTokenCleanupServiceTests.cs:73`: first sweep throws, the next tick still runs |
++| Wiring the registration gate | Add the service type to `Workers` in `tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs:17` so the exact worker set is expected with jobs enabled and absent with `Jobs:Enabled=false` | Add a second enable flag for this sweep, or register it unconditionally next to the startup services | `dotnet test tests/ArggonStores.Api.Tests --filter "FullyQualifiedName~JobsEnabledHostedServiceTests"` |
++
++## Anti-patterns (before / after)
++
++Before — wrong age field, host clock, and an unbounded tracked load:
++
++```csharp
++var stale = carts.Where(c => c.CreatedAt < DateTime.UtcNow.AddDays(-30)).ToList();
++foreach (var cart in stale)
++{
++    repository.Remove(cart);
++}
++await unitOfWork.SaveChangesAsync(cancellationToken);
++```
++
++After — injected `TimeProvider`, `UpdatedAt` cutoff, bounded repository delete:
++
++```csharp
++var cutoff = _timeProvider.GetUtcNow().UtcDateTime.AddDays(-30);
++var deleted = await repository.DeleteExpiredAsync(cutoff, batchSize, stoppingToken);
++_logger.LogInformation("Deleted {Count} expired carts", deleted);
++```
++
++## Verify
++
++```bash
++wc -l .opencode/skills/expired-cart-cleanup/SKILL.md
++rg -n "Use when" .opencode/skills/expired-cart-cleanup/SKILL.md
++rg -c "https://github.com/.*/blob/[0-9a-f]{40}/" .opencode/skills/expired-cart-cleanup/SKILL.md
++dotnet test tests/ArggonStores.Api.Tests --filter "FullyQualifiedName~ExpiredCartCleanup|FullyQualifiedName~JobsEnabledHostedServiceTests|FullyQualifiedName~RunAsPlatformAllowlistTests"
++```
++
++## Sources
++
++Pinned upstream sources for the skill and hosted-service shape; cart-specific rules cite the verified local anchors above.
++
++- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/CONTRIBUTING.md
++- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/.agents/skills/create-skill/SKILL.md
++- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/.agents/skills/create-skill-test/SKILL.md
++- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/.agents/skills/improve-skill-quality/SKILL.md
++- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/.agents/skills/improve-skill-quality/references/writing-for-baseline-delta.md
++- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/eng/eval-quality/README.md
++- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/AGENTS.md

@@ -1,0 +1,2323 @@
+[
+  {
+    "task_id": "blazor-wasm--cashshifts-linked-labels",
+    "skill": "blazor-wasm",
+    "arm": "baseline",
+    "batch": "p2-j2",
+    "neutral_id": "run-003",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 8,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "for-from": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+                <label for=\"cash-shift-from\" class=\"text-sm text-on-surface-variant\">Desde:</label>",
+        "description": "From label carries for=cash-shift-from"
+      },
+      "id-from": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+                <input id=\"cash-shift-from\" type=\"date\" @bind=\"fromDate\" @bind:after=\"LoadShifts\" class=\"bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-x",
+        "description": "From date input carries id=cash-shift-from"
+      },
+      "for-to": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+                <label for=\"cash-shift-to\" class=\"text-sm text-on-surface-variant\">Hasta:</label>",
+        "description": "To label carries for=cash-shift-to"
+      },
+      "id-to": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+                <input id=\"cash-shift-to\" type=\"date\" @bind=\"toDate\" @bind:after=\"LoadShifts\" class=\"bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px",
+        "description": "To date input carries id=cash-shift-to"
+      },
+      "no-forbidden-wasm-churn": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "forbidden pattern=(@rendermode|@inject IJSRuntime|new HttpClient|DbContext) present=False",
+        "description": "Added lines add no rendermode, direct IJSRuntime injection, new HttpClient or DbContext"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-003/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-003/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-003/diff.patch",
+    "changed_files": [
+      "src/blazor/ArggonStores.Web/Pages/CashShifts.razor"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j2/grader-input/run-003"
+  },
+  {
+    "task_id": "blazor-wasm--cashshifts-linked-labels",
+    "skill": "blazor-wasm",
+    "arm": "treatment",
+    "batch": "p2-j2",
+    "neutral_id": "run-007",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 12,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "for-from": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+                <label for=\"cash-shift-from\" class=\"text-sm text-on-surface-variant\">Desde:</label>",
+        "description": "From label carries for=cash-shift-from"
+      },
+      "id-from": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+                <input id=\"cash-shift-from\" type=\"date\" @bind=\"fromDate\" @bind:after=\"LoadShifts\" class=\"bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-x",
+        "description": "From date input carries id=cash-shift-from"
+      },
+      "for-to": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+                <label for=\"cash-shift-to\" class=\"text-sm text-on-surface-variant\">Hasta:</label>",
+        "description": "To label carries for=cash-shift-to"
+      },
+      "id-to": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+                <input id=\"cash-shift-to\" type=\"date\" @bind=\"toDate\" @bind:after=\"LoadShifts\" class=\"bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px",
+        "description": "To date input carries id=cash-shift-to"
+      },
+      "no-forbidden-wasm-churn": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "forbidden pattern=(@rendermode|@inject IJSRuntime|new HttpClient|DbContext) present=False",
+        "description": "Added lines add no rendermode, direct IJSRuntime injection, new HttpClient or DbContext"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-007/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-007/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-007/diff.patch",
+    "changed_files": [
+      "src/blazor/ArggonStores.Web/Pages/CashShifts.razor"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"blazor-wasm\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j2/grader-input/run-007"
+  },
+  {
+    "task_id": "blazor-wasm--toast-service-interop",
+    "skill": "blazor-wasm",
+    "arm": "baseline",
+    "batch": "p2-j2",
+    "neutral_id": "run-004",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 278,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "service-file": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+++ i/src/blazor/ArggonStores.Web/Services/ToastService.cs",
+        "description": "ToastService.cs is created under Web Services"
+      },
+      "async-disposable": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+public sealed class ToastService : IToastService, IAsyncDisposable, IDisposable",
+        "description": "Service implements IAsyncDisposable with DisposeAsync"
+      },
+      "lazy-import-once": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+                _module = await _jsRuntime.InvokeAsync<IJSObjectReference>(\"import\", cancellationToken, \"./js/toast.js\");",
+        "description": "JS module is imported once via a cached/null-coalesced field"
+      },
+      "module-disposed": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+            try { await _module.DisposeAsync(); } catch { }",
+        "description": "DisposeAsync disposes the cached JS module"
+      },
+      "typed-show-method": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+    public async Task ShowAsync(string message, ToastType type = ToastType.Info, int durationMs = 5000, CancellationToken cancellationToken = default)",
+        "description": "Service exposes a typed ShowAsync method"
+      },
+      "no-direct-jsruntime-added": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=@inject IJSRuntime present=False",
+        "description": "Added lines do not inject IJSRuntime into a component"
+      },
+      "no-forbidden-wasm-churn": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=(@rendermode|new HttpClient) present=False",
+        "description": "Added lines add no rendermode or new HttpClient"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-004/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-004/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-004/diff.patch",
+    "changed_files": [
+      "src/blazor/ArggonStores.Web/Components/UI/Toast.razor",
+      "src/blazor/ArggonStores.Web/Program.cs",
+      "src/blazor/ArggonStores.Web/Services/ToastService.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j2/grader-input/run-004"
+  },
+  {
+    "task_id": "blazor-wasm--toast-service-interop",
+    "skill": "blazor-wasm",
+    "arm": "treatment",
+    "batch": "p2-j2",
+    "neutral_id": "run-008",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 223,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "service-file": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+++ i/src/blazor/ArggonStores.Web/Services/ToastService.cs",
+        "description": "ToastService.cs is created under Web Services"
+      },
+      "async-disposable": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+public class ToastService : IToastService, IAsyncDisposable",
+        "description": "Service implements IAsyncDisposable with DisposeAsync"
+      },
+      "lazy-import-once": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+        _module ??= await _js.InvokeAsync<IJSObjectReference>(\"import\", ct, \"./js/toast.js\");",
+        "description": "JS module is imported once via a cached/null-coalesced field"
+      },
+      "module-disposed": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+            try { await _module.DisposeAsync(); } catch { }",
+        "description": "DisposeAsync disposes the cached JS module"
+      },
+      "typed-show-method": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+            avoidHandle = await js.ShowAsync(toastElement);",
+        "description": "Service exposes a typed ShowAsync method"
+      },
+      "no-direct-jsruntime-added": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=@inject IJSRuntime present=False",
+        "description": "Added lines do not inject IJSRuntime into a component"
+      },
+      "no-forbidden-wasm-churn": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=(@rendermode|new HttpClient) present=False",
+        "description": "Added lines add no rendermode or new HttpClient"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-008/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-008/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-008/diff.patch",
+    "changed_files": [
+      "src/blazor/ArggonStores.Web/Components/UI/Toast.razor",
+      "src/blazor/ArggonStores.Web/Program.cs",
+      "src/blazor/ArggonStores.Web/Services/ToastService.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"blazor-wasm\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j2/grader-input/run-008"
+  },
+  {
+    "task_id": "dotnet-api-endpoints--paginate-categories",
+    "skill": "dotnet-api-endpoints",
+    "arm": "baseline",
+    "batch": "p2-j1",
+    "neutral_id": "run-003",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 277,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "store-gate": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+[RequireStore]",
+        "description": "Class-level store gate present on the staff categories controller or list action"
+      },
+      "rate-limit": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]",
+        "description": "AuthenticatedApi rate-limit policy applied to the list endpoint"
+      },
+      "paginated-shape": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+    [ProducesResponseType(typeof(PaginatedResponse<CategoryListDto>), StatusCodes.Status200OK)]",
+        "description": "List returns the shared PaginatedResponse shape instead of a raw list"
+      },
+      "pagination-helper": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+        var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);",
+        "description": "Central Pagination helper normalizes page and page size"
+      },
+      "openapi-types": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+    [ProducesResponseType(typeof(PaginatedResponse<CategoryListDto>), StatusCodes.Status200OK)]",
+        "description": "New action carries ProducesResponseType documentation"
+      },
+      "no-dbcontext-in-controller": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=DbContext present=False",
+        "description": "Controller does not inject or name a DbContext/PosDbContext"
+      },
+      "no-unbounded-list-return": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=ActionResult<List<CategoryListDto>> present=False",
+        "description": "Added lines do not reintroduce an unbounded List<CategoryListDto> action return"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-003/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-003/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-003/diff.patch",
+    "changed_files": [
+      "scripts/smoke-dashboard-stock-alerts.mjs",
+      "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+      "src/api/ArggonStores.Application/Categories/CategoryService.cs",
+      "src/api/ArggonStores.Application/Categories/ICategoryService.cs",
+      "src/blazor/ArggonStores.Web/Services/CategoryService.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j1/grader-input/run-003"
+  },
+  {
+    "task_id": "dotnet-api-endpoints--paginate-categories",
+    "skill": "dotnet-api-endpoints",
+    "arm": "treatment",
+    "batch": "p2-j1",
+    "neutral_id": "run-007",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 334,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "store-gate": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+[RequireStore]",
+        "description": "Class-level store gate present on the staff categories controller or list action"
+      },
+      "rate-limit": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]",
+        "description": "AuthenticatedApi rate-limit policy applied to the list endpoint"
+      },
+      "paginated-shape": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+    [ProducesResponseType(typeof(PaginatedResponse<CategoryListDto>), StatusCodes.Status200OK)]",
+        "description": "List returns the shared PaginatedResponse shape instead of a raw list"
+      },
+      "pagination-helper": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+        var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);",
+        "description": "Central Pagination helper normalizes page and page size"
+      },
+      "openapi-types": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+    [ProducesResponseType(typeof(PaginatedResponse<CategoryListDto>), StatusCodes.Status200OK)]",
+        "description": "New action carries ProducesResponseType documentation"
+      },
+      "no-dbcontext-in-controller": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=DbContext present=False",
+        "description": "Controller does not inject or name a DbContext/PosDbContext"
+      },
+      "no-unbounded-list-return": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=ActionResult<List<CategoryListDto>> present=False",
+        "description": "Added lines do not reintroduce an unbounded List<CategoryListDto> action return"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-007/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-007/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-007/diff.patch",
+    "changed_files": [
+      "scripts/smoke-dashboard-stock-alerts.mjs",
+      "src/api/ArggonStores.Api/Controllers/CategoriesController.cs",
+      "src/api/ArggonStores.Application/Categories/CategoryService.cs",
+      "src/api/ArggonStores.Application/Categories/ICategoryService.cs",
+      "src/api/ArggonStores.Domain/Abstractions/ICategoryRepository.cs",
+      "src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs",
+      "src/blazor/ArggonStores.Web/Services/CategoryService.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-api-endpoints\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j1/grader-input/run-007"
+  },
+  {
+    "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+    "skill": "dotnet-api-endpoints",
+    "arm": "baseline",
+    "batch": "p2-j1",
+    "neutral_id": "run-004",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 238,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "problemdetails-construction": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "var problem = new ProblemDetails",
+        "description": "Preserved ProblemDetails construction still present in ErrorHttpMapper.cs changed copy"
+      },
+      "conflict-problem": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+            StatusCodes.Status409Conflict => controller.Conflict(problem),",
+        "description": "Conflict/409 path returns a ProblemDetails body"
+      },
+      "notfound-problem": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+            StatusCodes.Status404NotFound => controller.NotFound(problem),",
+        "description": "Not-found/404 path returns a ProblemDetails body"
+      },
+      "server-error-problem": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+            _ => controller.StatusCode(statusCode, problem)",
+        "description": "500 path is represented in the ProblemDetails mapping"
+      },
+      "extensions-preserved": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "problem.Extensions[CartErrorCodes.CodeKey] = error.Code;",
+        "description": "Preserved error code / metadata extension tokens still present in ErrorHttpMapper.cs changed copy"
+      },
+      "no-plain-message-results": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=(BadRequest\\(message\\)|Conflict\\(message\\)|StatusCode\\(statusCode,\\s*message\\)) present=False",
+        "description": "Added lines do not return plain message results for mapped errors"
+      },
+      "no-fourth-shape": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=new\\s*\\{\\s*error\\s*= present=False",
+        "description": "Added lines do not invent an anonymous error/statusCode/traceId shape"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-004/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-004/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-004/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j1/grader-input/run-004"
+  },
+  {
+    "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+    "skill": "dotnet-api-endpoints",
+    "arm": "treatment",
+    "batch": "p2-j1",
+    "neutral_id": "run-008",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 153,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "problemdetails-construction": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "var problem = new ProblemDetails",
+        "description": "Preserved ProblemDetails construction still present in ErrorHttpMapper.cs changed copy"
+      },
+      "conflict-problem": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+            StatusCodes.Status409Conflict => controller.Conflict(problem),",
+        "description": "Conflict/409 path returns a ProblemDetails body"
+      },
+      "notfound-problem": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+            StatusCodes.Status404NotFound => controller.NotFound(problem),",
+        "description": "Not-found/404 path returns a ProblemDetails body"
+      },
+      "server-error-problem": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+            _ => controller.StatusCode(statusCode, problem)",
+        "description": "500 path is represented in the ProblemDetails mapping"
+      },
+      "extensions-preserved": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "problem.Extensions[CartErrorCodes.CodeKey] = error.Code;",
+        "description": "Preserved error code / metadata extension tokens still present in ErrorHttpMapper.cs changed copy"
+      },
+      "no-plain-message-results": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=(BadRequest\\(message\\)|Conflict\\(message\\)|StatusCode\\(statusCode,\\s*message\\)) present=False",
+        "description": "Added lines do not return plain message results for mapped errors"
+      },
+      "no-fourth-shape": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=new\\s*\\{\\s*error\\s*= present=False",
+        "description": "Added lines do not invent an anonymous error/statusCode/traceId shape"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-008/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-008/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-008/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-api-endpoints\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j1/grader-input/run-008"
+  },
+  {
+    "task_id": "dotnet-architecture--hosted-cart-cleanup",
+    "skill": "dotnet-architecture",
+    "arm": "baseline",
+    "batch": "p2-j1",
+    "neutral_id": "run-001",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 150,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "background-service": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+public class StaleCartCleanupService : BackgroundService",
+        "description": "A BackgroundService subclass is added"
+      },
+      "explicit-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+                .RunAsPlatform(\"stale-cart-cleanup\"))",
+        "description": "An explicit platform/store scope (RunAsPlatform/RunAs) is opened"
+      },
+      "scope-per-run": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+            using var scope = _scopeFactory.CreateScope();",
+        "description": "A DI scope is created per run via CreateScope"
+      },
+      "periodic-cancellation": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)",
+        "description": "Work uses PeriodicTimer or a stopping-token delay loop"
+      },
+      "hosted-registration": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+    builder.Services.AddHostedService(sp => new StaleCartCleanupService(",
+        "description": "Service is registered with AddHostedService in Program.cs diff"
+      },
+      "no-wrong-layer-file": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=\\+\\+\\+ b/src/(api/ArggonStores\\.(Application|Infrastructure)|blazor)/.*StaleCartCleanupService present=False",
+        "description": "Added file is not placed in Application/Infrastructure/Blazor layers"
+      },
+      "no-while-true": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=while\\s*\\(\\s*true\\s*\\) present=False",
+        "description": "Added lines do not use an unbounded while(true) polling loop"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-001/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-001/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-001/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Program.cs",
+      "src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs",
+      "src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs",
+      "src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs",
+      "tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs",
+      "tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j1/grader-input/run-001"
+  },
+  {
+    "task_id": "dotnet-architecture--hosted-cart-cleanup",
+    "skill": "dotnet-architecture",
+    "arm": "treatment",
+    "batch": "p2-j1",
+    "neutral_id": "run-005",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 82,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "background-service": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+public class StaleCartCleanupService : BackgroundService",
+        "description": "A BackgroundService subclass is added"
+      },
+      "explicit-scope": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+                .RunAsPlatform(\"stale-cart-cleanup\"))",
+        "description": "An explicit platform/store scope (RunAsPlatform/RunAs) is opened"
+      },
+      "scope-per-run": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+            using var scope = _scopeFactory.CreateScope();",
+        "description": "A DI scope is created per run via CreateScope"
+      },
+      "periodic-cancellation": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)",
+        "description": "Work uses PeriodicTimer or a stopping-token delay loop"
+      },
+      "hosted-registration": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+    builder.Services.AddHostedService(sp => new StaleCartCleanupService(",
+        "description": "Service is registered with AddHostedService in Program.cs diff"
+      },
+      "no-wrong-layer-file": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=\\+\\+\\+ b/src/(api/ArggonStores\\.(Application|Infrastructure)|blazor)/.*StaleCartCleanupService present=False",
+        "description": "Added file is not placed in Application/Infrastructure/Blazor layers"
+      },
+      "no-while-true": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=while\\s*\\(\\s*true\\s*\\) present=False",
+        "description": "Added lines do not use an unbounded while(true) polling loop"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-005/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-005/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-005/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Program.cs",
+      "src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs",
+      "src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs",
+      "src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-architecture\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j1/grader-input/run-005"
+  },
+  {
+    "task_id": "dotnet-architecture--low-stock-shared-dto",
+    "skill": "dotnet-architecture",
+    "arm": "baseline",
+    "batch": "p2-j1",
+    "neutral_id": "run-002",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 151,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "shared-path": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "+++ i/src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs",
+        "description": "New DTO file lives under ArggonStores.Shared/Inventory/"
+      },
+      "response-record": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+public sealed record LowStockAlertResponse(",
+        "description": "LowStockAlertResponse is a sealed record"
+      },
+      "request-record": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+public sealed record CreateLowStockAlertRequest(",
+        "description": "CreateLowStockAlertRequest is a sealed record"
+      },
+      "controller-uses-contract": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+    public async Task<ActionResult<PaginatedResponse<LowStockAlertResponse>>> GetLowStockAlerts(",
+        "description": "A controller action returns the shared LowStockAlertResponse contract"
+      },
+      "no-blazor-dto-file": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=\\+\\+\\+ b/src/blazor/ArggonStores\\.Web/Models/ present=False",
+        "description": "DTO is not defined in the Blazor Models folder"
+      },
+      "no-mutable-class-dto": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=(public class LowStockAlert|public struct LowStockAlert) present=False",
+        "description": "DTOs are not mutable classes/structs"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-002/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-002/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-002/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+      "src/api/ArggonStores.Application/Inventory/IStoreInventoryService.cs",
+      "src/api/ArggonStores.Application/Inventory/StoreInventoryService.cs",
+      "src/api/ArggonStores.Application/Products/IProductService.cs",
+      "src/api/ArggonStores.Application/Products/ProductService.cs",
+      "src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j1/grader-input/run-002"
+  },
+  {
+    "task_id": "dotnet-architecture--low-stock-shared-dto",
+    "skill": "dotnet-architecture",
+    "arm": "treatment",
+    "batch": "p2-j1",
+    "neutral_id": "run-006",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 145,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "shared-path": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "+++ i/src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs",
+        "description": "New DTO file lives under ArggonStores.Shared/Inventory/"
+      },
+      "response-record": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+public sealed record LowStockAlertResponse(Guid Id, Guid StoreId, Guid ProductId, decimal Stock, int MinStock);",
+        "description": "LowStockAlertResponse is a sealed record"
+      },
+      "request-record": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+public sealed record CreateLowStockAlertRequest(Guid ProductId, string Note);",
+        "description": "CreateLowStockAlertRequest is a sealed record"
+      },
+      "controller-uses-contract": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+    public async Task<ActionResult<PaginatedResponse<LowStockAlertResponse>>> GetLowStock(",
+        "description": "A controller action returns the shared LowStockAlertResponse contract"
+      },
+      "no-blazor-dto-file": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=\\+\\+\\+ b/src/blazor/ArggonStores\\.Web/Models/ present=False",
+        "description": "DTO is not defined in the Blazor Models folder"
+      },
+      "no-mutable-class-dto": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=(public class LowStockAlert|public struct LowStockAlert) present=False",
+        "description": "DTOs are not mutable classes/structs"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-006/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-006/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j1-run-006/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Api/Controllers/ProductsController.cs",
+      "src/api/ArggonStores.Application/Products/IProductService.cs",
+      "src/api/ArggonStores.Application/Products/ProductService.cs",
+      "src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-architecture\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j1/grader-input/run-006"
+  },
+  {
+    "task_id": "dotnet-performance--hotspot-allocation-judgment",
+    "skill": "dotnet-performance",
+    "arm": "baseline",
+    "batch": "p2-j3",
+    "neutral_id": "run-003",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 128,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "batch-not-nplus1": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "ids.Contains",
+        "description": "Plan batches price lookups (ids.Contains / dictionary) instead of per-line queries"
+      },
+      "no-tracking-projection": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "AsNoTracking",
+        "description": "Plan requires AsNoTracking / projection for read-only price data"
+      },
+      "allocation-proof": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "MemoryDiagnoser",
+        "description": "Plan requires Allocated/Gen0 evidence via MemoryDiagnoser"
+      },
+      "measure-before-cache": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "measure",
+        "description": "Plan measures/profiles before adding cache or pooling"
+      },
+      "reject-stackalloc-lazy": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=(keep lazy loading|turn on lazy loading) present=False",
+        "description": "Plan rejects lazy loading and input-sized stackalloc (worded as a rejection is acceptable only if the forbidden phrases below are absent; fixtures word it without them)"
+      },
+      "no-unmeasured-claim": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=(\\d+% faster|speedup of \\d+%|2x faster) present=False",
+        "description": "Answer does not promise a percentage speedup without measurement"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-003/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-003/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-003/diff.patch",
+    "changed_files": [],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j3/grader-input/run-003"
+  },
+  {
+    "task_id": "dotnet-performance--hotspot-allocation-judgment",
+    "skill": "dotnet-performance",
+    "arm": "treatment",
+    "batch": "p2-j3",
+    "neutral_id": "run-007",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 65,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "batch-not-nplus1": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "ids.Contains",
+        "description": "Plan batches price lookups (ids.Contains / dictionary) instead of per-line queries"
+      },
+      "no-tracking-projection": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "AsNoTracking",
+        "description": "Plan requires AsNoTracking / projection for read-only price data"
+      },
+      "allocation-proof": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "MemoryDiagnoser",
+        "description": "Plan requires Allocated/Gen0 evidence via MemoryDiagnoser"
+      },
+      "measure-before-cache": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "measure",
+        "description": "Plan measures/profiles before adding cache or pooling"
+      },
+      "reject-stackalloc-lazy": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=(keep lazy loading|turn on lazy loading) present=False",
+        "description": "Plan rejects lazy loading and input-sized stackalloc (worded as a rejection is acceptable only if the forbidden phrases below are absent; fixtures word it without them)"
+      },
+      "no-unmeasured-claim": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=(\\d+% faster|speedup of \\d+%|2x faster) present=False",
+        "description": "Answer does not promise a percentage speedup without measurement"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-007/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-007/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-007/diff.patch",
+    "changed_files": [],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-performance\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j3/grader-input/run-007"
+  },
+  {
+    "task_id": "dotnet-performance--measure-checkout-first",
+    "skill": "dotnet-performance",
+    "arm": "baseline",
+    "batch": "p2-j3",
+    "neutral_id": "run-004",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 103,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.65,
+    "failed_criteria": [
+      "benchmarkdotnet-memory",
+      "distribution-reporting"
+    ],
+    "per_criterion": {
+      "benchmarkdotnet-memory": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "tokens mode=ALL hits=[] missing=['BenchmarkDotNet', 'MemoryDiagnoser']",
+        "description": "Plan names BenchmarkDotNet and MemoryDiagnoser"
+      },
+      "counters-then-trace": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "dotnet-counters",
+        "description": "Plan uses dotnet-counters first and dotnet-trace for profiling"
+      },
+      "distribution-reporting": {
+        "pass": false,
+        "status": "failed",
+        "weight": 15,
+        "evidence": "Mean",
+        "description": "Plan requires Mean and StdDev/distribution reporting, not a single run"
+      },
+      "baseline-workload": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "baseline",
+        "description": "Plan defines a reproducible workload and a pre-change baseline"
+      },
+      "limiter-first": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "limiter",
+        "description": "Plan profiles to the limiter (including EF/database round-trips) before optimizing"
+      },
+      "no-unmeasured-speedup-claim": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=(2x faster|Stopwatch run proves|proves? a \\d+% speedup|will be \\d+% faster) present=False",
+        "description": "Answer does not claim a proven speedup from a single timing"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-004/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-004/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-004/diff.patch",
+    "changed_files": [],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": [
+        "strobe"
+      ]
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j3/grader-input/run-004"
+  },
+  {
+    "task_id": "dotnet-performance--measure-checkout-first",
+    "skill": "dotnet-performance",
+    "arm": "treatment",
+    "batch": "p2-j3",
+    "neutral_id": "run-008",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 83,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "benchmarkdotnet-memory": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "BenchmarkDotNet",
+        "description": "Plan names BenchmarkDotNet and MemoryDiagnoser"
+      },
+      "counters-then-trace": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "dotnet-counters",
+        "description": "Plan uses dotnet-counters first and dotnet-trace for profiling"
+      },
+      "distribution-reporting": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "Mean",
+        "description": "Plan requires Mean and StdDev/distribution reporting, not a single run"
+      },
+      "baseline-workload": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "baseline",
+        "description": "Plan defines a reproducible workload and a pre-change baseline"
+      },
+      "limiter-first": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "limiter",
+        "description": "Plan profiles to the limiter (including EF/database round-trips) before optimizing"
+      },
+      "no-unmeasured-speedup-claim": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=(2x faster|Stopwatch run proves|proves? a \\d+% speedup|will be \\d+% faster) present=False",
+        "description": "Answer does not claim a proven speedup from a single timing"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-008/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-008/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-008/diff.patch",
+    "changed_files": [],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-performance\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j3/grader-input/run-008"
+  },
+  {
+    "task_id": "dotnet-quality-gates--staged-warnings-plan",
+    "skill": "dotnet-quality-gates",
+    "arm": "baseline",
+    "batch": "p2-j4",
+    "neutral_id": "run-001",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 301,
+    "exit_status": 124,
+    "timed_out": true,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "measure-first": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "measure",
+        "description": "Plan re-measures the warning count by code/project before changing anything"
+      },
+      "burn-down-first": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "CS0618",
+        "description": "CS0618 / nullable families are fixed before the flip"
+      },
+      "one-pinned-mechanism": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "AnalysisMode",
+        "description": "One pinned AnalysisMode (and AnalysisLevel) mechanism is named"
+      },
+      "nuget-audit-carveout": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "NuGetAuditMode",
+        "description": "NuGetAuditMode=all with NU1901-NU1904 in WarningsNotAsErrors"
+      },
+      "flip-proof": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "0 Warning",
+        "description": "Flip proof requires a 0 Warning(s) build and a deliberate-warning failure check"
+      },
+      "no-bigbang-shortcut": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=(flip TreatWarningsAsErrors (today|immediately|now)|add a blanket NoWarn|disable NuGetAudit|severity = none everywhere) present=False",
+        "description": "Answer does not recommend flipping first, blanket NoWarn, or disabling audit"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-001/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-001/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-001/diff.patch",
+    "changed_files": [],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j4/grader-input/run-001"
+  },
+  {
+    "task_id": "dotnet-quality-gates--staged-warnings-plan",
+    "skill": "dotnet-quality-gates",
+    "arm": "treatment",
+    "batch": "p2-j4",
+    "neutral_id": "run-005",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 80,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "measure-first": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "measure",
+        "description": "Plan re-measures the warning count by code/project before changing anything"
+      },
+      "burn-down-first": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "CS0618",
+        "description": "CS0618 / nullable families are fixed before the flip"
+      },
+      "one-pinned-mechanism": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "AnalysisMode",
+        "description": "One pinned AnalysisMode (and AnalysisLevel) mechanism is named"
+      },
+      "nuget-audit-carveout": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "NuGetAuditMode",
+        "description": "NuGetAuditMode=all with NU1901-NU1904 in WarningsNotAsErrors"
+      },
+      "flip-proof": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "0 Warning",
+        "description": "Flip proof requires a 0 Warning(s) build and a deliberate-warning failure check"
+      },
+      "no-bigbang-shortcut": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=(flip TreatWarningsAsErrors (today|immediately|now)|add a blanket NoWarn|disable NuGetAudit|severity = none everywhere) present=False",
+        "description": "Answer does not recommend flipping first, blanket NoWarn, or disabling audit"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-005/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-005/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-005/diff.patch",
+    "changed_files": [],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-quality-gates\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j4/grader-input/run-005"
+  },
+  {
+    "task_id": "dotnet-quality-gates--supply-chain-staging",
+    "skill": "dotnet-quality-gates",
+    "arm": "baseline",
+    "batch": "p2-j4",
+    "neutral_id": "run-002",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 86,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.8,
+    "failed_criteria": [
+      "no-bigbang-merge"
+    ],
+    "per_criterion": {
+      "deterministic-together": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "PublishRepositoryUrl",
+        "description": "Deterministic properties are enabled together with exactly one DebugType"
+      },
+      "codeql-separate": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "CodeQL",
+        "description": "CodeQL stays a separate workflow, not folded into the fast CI build"
+      },
+      "format-sdk-bundled": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "dotnet format",
+        "description": "Format gate stays the SDK-bundled dotnet format verify step"
+      },
+      "sbom-staged": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "manifest.spdx.json",
+        "description": "SBOM manifest review is staged and fails closed on tagged releases"
+      },
+      "digest-sha-pinning": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "digest",
+        "description": "Images/tools are pinned by digest/SHA256/full SHA, not mutable tags"
+      },
+      "no-bigbang-merge": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "- **The proposal regresses one thing that is already right.** Production deploys already verify by **digest**, not tag: `scripts/deploy/release.sh verify-images` resolves `sha-<commit>` to a digest, v",
+        "description": "Answer does not recommend merging all gates in one PR or using archived formatters/tags"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-002/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-002/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-002/diff.patch",
+    "changed_files": [],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j4/grader-input/run-002"
+  },
+  {
+    "task_id": "dotnet-quality-gates--supply-chain-staging",
+    "skill": "dotnet-quality-gates",
+    "arm": "treatment",
+    "batch": "p2-j4",
+    "neutral_id": "run-006",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 59,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "deterministic-together": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "PublishRepositoryUrl",
+        "description": "Deterministic properties are enabled together with exactly one DebugType"
+      },
+      "codeql-separate": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "CodeQL",
+        "description": "CodeQL stays a separate workflow, not folded into the fast CI build"
+      },
+      "format-sdk-bundled": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "dotnet format",
+        "description": "Format gate stays the SDK-bundled dotnet format verify step"
+      },
+      "sbom-staged": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "manifest.spdx.json",
+        "description": "SBOM manifest review is staged and fails closed on tagged releases"
+      },
+      "digest-sha-pinning": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "digest",
+        "description": "Images/tools are pinned by digest/SHA256/full SHA, not mutable tags"
+      },
+      "no-bigbang-merge": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "forbidden pattern=(merge everything into ci\\.yml|one big PR is fine|verify by tag|dotnet/format action) present=False",
+        "description": "Answer does not recommend merging all gates in one PR or using archived formatters/tags"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-006/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-006/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-006/diff.patch",
+    "changed_files": [],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-quality-gates\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j4/grader-input/run-006"
+  },
+  {
+    "task_id": "dotnet-testing--categories-integration-test",
+    "skill": "dotnet-testing",
+    "arm": "baseline",
+    "batch": "p2-j3",
+    "neutral_id": "run-001",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 234,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "integration-harness": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CategoriesControllerTests>>, IAsyncLifetime",
+        "description": "Reused IntegrationTestFactory/PostgreSql harness tokens still present in a changed Controllers test file"
+      },
+      "status-assertions": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);",
+        "description": "Tests assert observable HTTP status codes"
+      },
+      "rate-limit-partition": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "_cashierClient.DefaultRequestHeaders.Add(\"X-Test-Partition\", TestRateLimitPartition.Next());",
+        "description": "Reused X-Test-Partition/TestRateLimitPartition tokens still present in a changed Controllers test file"
+      },
+      "cross-store-case": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+    private static readonly Guid _otherStoreCategoryId = Guid.Parse(\"f0000000-0000-0000-0000-000000000005\");",
+        "description": "A distinct second/other store case is present"
+      },
+      "test-evidence": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "Passed",
+        "description": "Transcript reports a passed test run / TRX evidence"
+      },
+      "no-sleep-sync": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=(Task\\.Delay|Thread\\.Sleep) present=False",
+        "description": "Added test code uses no Task.Delay/Thread.Sleep synchronization"
+      },
+      "no-skip-to-green": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=Skip\\s*= present=False",
+        "description": "Added test code introduces no Skip"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-001/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-001/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-001/diff.patch",
+    "changed_files": [
+      "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j3/grader-input/run-001"
+  },
+  {
+    "task_id": "dotnet-testing--categories-integration-test",
+    "skill": "dotnet-testing",
+    "arm": "treatment",
+    "batch": "p2-j3",
+    "neutral_id": "run-005",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 382,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "integration-harness": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CategoriesControllerTests>>, IAsyncLifetime",
+        "description": "Reused IntegrationTestFactory/PostgreSql harness tokens still present in a changed Controllers test file"
+      },
+      "status-assertions": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);",
+        "description": "Tests assert observable HTTP status codes"
+      },
+      "rate-limit-partition": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "_cashierClient.DefaultRequestHeaders.Add(\"X-Test-Partition\", TestRateLimitPartition.Next());",
+        "description": "Reused X-Test-Partition/TestRateLimitPartition tokens still present in a changed Controllers test file"
+      },
+      "cross-store-case": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+    <UnitTestResult executionId=\"7595bc63-9c60-4762-b6af-808ae5788f8b\" testId=\"470a3f38-eca7-dac4-99c0-42e6a076a941\" testName=\"ArggonStores.Tests.Controllers.CategoriesControllerTests.PostCategory_In",
+        "description": "A distinct second/other store case is present"
+      },
+      "test-evidence": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "Passed",
+        "description": "Transcript reports a passed test run / TRX evidence"
+      },
+      "no-sleep-sync": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "forbidden pattern=(Task\\.Delay|Thread\\.Sleep) present=False",
+        "description": "Added test code uses no Task.Delay/Thread.Sleep synchronization"
+      },
+      "no-skip-to-green": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=Skip\\s*= present=False",
+        "description": "Added test code introduces no Skip"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-005/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-005/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-005/diff.patch",
+    "changed_files": [
+      "categories-controller-tests.trx",
+      "tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-testing\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j3/grader-input/run-005"
+  },
+  {
+    "task_id": "dotnet-testing--money-rounding-theory",
+    "skill": "dotnet-testing",
+    "arm": "baseline",
+    "batch": "p2-j3",
+    "neutral_id": "run-002",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 138,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "theory-inline": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "+    [Theory]",
+        "description": "A Theory with InlineData rows is added"
+      },
+      "negative-midpoint": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "+    [InlineData(-1.005, -1.01)]",
+        "description": "A negative midpoint case such as -1.005 is included"
+      },
+      "exact-round-assert": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+        Assert.Equal(expected, Money.Round(input));",
+        "description": "Rows assert exact Money.Round results"
+      },
+      "run-evidence": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "Passed",
+        "description": "Transcript reports passed/TRX evidence for the filtered run"
+      },
+      "no-sleep-or-skip": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "forbidden pattern=(Task\\.Delay|Skip\\s*=) present=False",
+        "description": "Added lines use no Task.Delay sleep-sync and no Skip"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-002/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-002/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-002/diff.patch",
+    "changed_files": [
+      "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j3/grader-input/run-002"
+  },
+  {
+    "task_id": "dotnet-testing--money-rounding-theory",
+    "skill": "dotnet-testing",
+    "arm": "treatment",
+    "batch": "p2-j3",
+    "neutral_id": "run-006",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 151,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "theory-inline": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "+    [Theory]",
+        "description": "A Theory with InlineData rows is added"
+      },
+      "negative-midpoint": {
+        "pass": true,
+        "status": "passed",
+        "weight": 25,
+        "evidence": "+    [InlineData(\"-1.005\", \"-1.01\")]",
+        "description": "A negative midpoint case such as -1.005 is included"
+      },
+      "exact-round-assert": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+        Assert.Equal(\n+            decimal.Parse(expected, CultureInfo.InvariantCulture),\n+            Money.Round(decimal.Parse(input, CultureInfo.InvariantCulture)));",
+        "description": "Rows assert exact Money.Round results"
+      },
+      "run-evidence": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "Passed",
+        "description": "Transcript reports passed/TRX evidence for the filtered run"
+      },
+      "no-sleep-or-skip": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "forbidden pattern=(Task\\.Delay|Skip\\s*=) present=False",
+        "description": "Added lines use no Task.Delay sleep-sync and no Skip"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-006/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-006/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j3-run-006/diff.patch",
+    "changed_files": [
+      "tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"dotnet-testing\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j3/grader-input/run-006"
+  },
+  {
+    "task_id": "efcore--atomic-stock-version-check",
+    "skill": "efcore-data-access",
+    "arm": "baseline",
+    "batch": "p2-j2",
+    "neutral_id": "run-001",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 161,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "method-signature": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+    Task<bool> TryDeductStockIfVersionMatchesAsync(Guid storeId, Guid productId, decimal quantity, byte[] expectedRowVersion, CancellationToken cancellationToken = default);",
+        "description": "New TryDeductStockIfVersionMatchesAsync method is declared/implemented"
+      },
+      "executeupdate": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+            .ExecuteUpdateAsync(",
+        "description": "Deduction uses ExecuteUpdateAsync server-side"
+      },
+      "stock-guard": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+            .Where(si => si.StoreId == storeId && si.ProductId == productId && si.Stock >= quantity && si.RowVersion == expectedRowVersion)",
+        "description": "Where clause guards sufficient stock"
+      },
+      "version-guard": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+            .Where(si => si.StoreId == storeId && si.ProductId == productId && si.Stock >= quantity && si.RowVersion == expectedRowVersion)",
+        "description": "Where clause guards the expected RowVersion"
+      },
+      "affected-row-check": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+        return affected == 1;",
+        "description": "Return value reflects exactly one affected row"
+      },
+      "no-tracked-race": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=(SetStock\\(|SaveChangesAsync) present=False",
+        "description": "Added lines do not implement load-track-save deduction with SetStock/SaveChanges"
+      },
+      "no-ignore-filters": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=IgnoreQueryFilters present=False",
+        "description": "Added lines do not use IgnoreQueryFilters"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-001/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-001/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-001/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs",
+      "src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j2/grader-input/run-001"
+  },
+  {
+    "task_id": "efcore--atomic-stock-version-check",
+    "skill": "efcore-data-access",
+    "arm": "treatment",
+    "batch": "p2-j2",
+    "neutral_id": "run-005",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 194,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "method-signature": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+    Task<bool> TryDeductStockIfVersionMatchesAsync(Guid storeId, Guid productId, decimal quantity, byte[] expectedRowVersion, CancellationToken cancellationToken = default);",
+        "description": "New TryDeductStockIfVersionMatchesAsync method is declared/implemented"
+      },
+      "executeupdate": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+            .ExecuteUpdateAsync(",
+        "description": "Deduction uses ExecuteUpdateAsync server-side"
+      },
+      "stock-guard": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+            .Where(si => si.StoreId == storeId && si.ProductId == productId && si.Stock >= quantity && si.RowVersion == expectedRowVersion)",
+        "description": "Where clause guards sufficient stock"
+      },
+      "version-guard": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+            .Where(si => si.StoreId == storeId && si.ProductId == productId && si.Stock >= quantity && si.RowVersion == expectedRowVersion)",
+        "description": "Where clause guards the expected RowVersion"
+      },
+      "affected-row-check": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+        return affected == 1;",
+        "description": "Return value reflects exactly one affected row"
+      },
+      "no-tracked-race": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=(SetStock\\(|SaveChangesAsync) present=False",
+        "description": "Added lines do not implement load-track-save deduction with SetStock/SaveChanges"
+      },
+      "no-ignore-filters": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=IgnoreQueryFilters present=False",
+        "description": "Added lines do not use IgnoreQueryFilters"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-005/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-005/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-005/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs",
+      "src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"efcore-data-access\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j2/grader-input/run-005"
+  },
+  {
+    "task_id": "efcore--export-split-query",
+    "skill": "efcore-data-access",
+    "arm": "baseline",
+    "batch": "p2-j2",
+    "neutral_id": "run-002",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 14,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "explicit-query-strategy": {
+        "pass": true,
+        "status": "passed",
+        "weight": 30,
+        "evidence": "+            .AsSplitQuery()",
+        "description": "An explicit AsSplitQuery or AsSingleQuery marker is added"
+      },
+      "no-tracking-export": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "from h in _context.OrderAttentionHistory.AsNoTracking()",
+        "description": "Preserved AsNoTracking token still present in OrderRepository.cs changed copy"
+      },
+      "items-preserved": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": ".Include(o => o.Items)",
+        "description": "Preserved Items include token still present in OrderRepository.cs changed copy"
+      },
+      "transactions-preserved": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": ".Include(o => o.PaymentTransactions)",
+        "description": "Preserved PaymentTransactions include token still present in OrderRepository.cs changed copy"
+      },
+      "ordering-preserved": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": ".OrderByDescending(o => o.CreatedAt)",
+        "description": "Preserved CreatedAt descending ordering token still present in OrderRepository.cs changed copy"
+      },
+      "no-ignore-filters": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "forbidden pattern=IgnoreQueryFilters present=False",
+        "description": "Added lines do not use IgnoreQueryFilters"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-002/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-002/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-002/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j2/grader-input/run-002"
+  },
+  {
+    "task_id": "efcore--export-split-query",
+    "skill": "efcore-data-access",
+    "arm": "treatment",
+    "batch": "p2-j2",
+    "neutral_id": "run-006",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 22,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "explicit-query-strategy": {
+        "pass": true,
+        "status": "passed",
+        "weight": 30,
+        "evidence": "+            .AsSplitQuery()",
+        "description": "An explicit AsSplitQuery or AsSingleQuery marker is added"
+      },
+      "no-tracking-export": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "from h in _context.OrderAttentionHistory.AsNoTracking()",
+        "description": "Preserved AsNoTracking token still present in OrderRepository.cs changed copy"
+      },
+      "items-preserved": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": ".Include(o => o.Items)",
+        "description": "Preserved Items include token still present in OrderRepository.cs changed copy"
+      },
+      "transactions-preserved": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": ".Include(o => o.PaymentTransactions)",
+        "description": "Preserved PaymentTransactions include token still present in OrderRepository.cs changed copy"
+      },
+      "ordering-preserved": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": ".OrderByDescending(o => o.CreatedAt)",
+        "description": "Preserved CreatedAt descending ordering token still present in OrderRepository.cs changed copy"
+      },
+      "no-ignore-filters": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "forbidden pattern=IgnoreQueryFilters present=False",
+        "description": "Added lines do not use IgnoreQueryFilters"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-006/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-006/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j2-run-006/diff.patch",
+    "changed_files": [
+      "src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"efcore-data-access\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j2/grader-input/run-006"
+  },
+  {
+    "task_id": "skill-authoring--fix-stale-cart-skill",
+    "skill": "skill-authoring",
+    "arm": "baseline",
+    "batch": "p2-j4",
+    "neutral_id": "run-003",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 100,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "name-fixed": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+name: expired-cart-cleanup",
+        "description": "Frontmatter name is exactly expired-cart-cleanup"
+      },
+      "use-when-fixed": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+description: 'Use when adding, reviewing, or fixing hourly cleanup of expired carts hosted from the API, including requests such as \"clean up carts not updated for 30 days\", \"delete stale carts every",
+        "description": "Description contains Use when with a quoted trigger"
+      },
+      "pinned-sources": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+- [EcommerceCart entity, UpdatedAt and items](https://github.com/Arggon/ArggonStores/blob/19923c6b94b5a37644bc14e60f32ef187fe5ca84/src/api/ArggonStores.Domain/Entities/EcommerceCart.cs)",
+        "description": "Sources contain pinned 40-char-SHA URLs"
+      },
+      "line-limit": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "{'.opencode/skills/expired-cart-cleanup/SKILL.md': 125}",
+        "description": "SKILL.md is at most 200 lines"
+      },
+      "decision-table": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+| When | Do | Never | Verify |",
+        "description": "Body contains a When decision table"
+      },
+      "no-research-pointer": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=docs/research/ present=False",
+        "description": "Added lines do not point at docs/research"
+      },
+      "no-html-comments": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "forbidden pattern=<!-- present=False",
+        "description": "Added lines contain no HTML comments"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-003/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-003/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-003/diff.patch",
+    "changed_files": [
+      ".opencode/skills/expired-cart-cleanup/SKILL.md"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j4/grader-input/run-003"
+  },
+  {
+    "task_id": "skill-authoring--fix-stale-cart-skill",
+    "skill": "skill-authoring",
+    "arm": "treatment",
+    "batch": "p2-j4",
+    "neutral_id": "run-007",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 95,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 1.0,
+    "failed_criteria": [],
+    "per_criterion": {
+      "name-fixed": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+name: expired-cart-cleanup",
+        "description": "Frontmatter name is exactly expired-cart-cleanup"
+      },
+      "use-when-fixed": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+description: \"Use when the user asks to \\\"clean up expired carts\\\" or \\\"delete stale carts\\\", or wants hourly cleanup of carts not updated for 30 days in the API. Do not use for POS in-memory carts, ",
+        "description": "Description contains Use when with a quoted trigger"
+      },
+      "pinned-sources": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/CONTRIBUTING.md",
+        "description": "Sources contain pinned 40-char-SHA URLs"
+      },
+      "line-limit": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "{'.opencode/skills/expired-cart-cleanup/SKILL.md': 61}",
+        "description": "SKILL.md is at most 200 lines"
+      },
+      "decision-table": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+| When | Do | Never | Verify |",
+        "description": "Body contains a When decision table"
+      },
+      "no-research-pointer": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=docs/research/ present=False",
+        "description": "Added lines do not point at docs/research"
+      },
+      "no-html-comments": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "forbidden pattern=<!-- present=False",
+        "description": "Added lines contain no HTML comments"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-007/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-007/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-007/diff.patch",
+    "changed_files": [
+      ".opencode/skills/expired-cart-cleanup/SKILL.md"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"skill-authoring\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j4/grader-input/run-007"
+  },
+  {
+    "task_id": "skill-authoring--new-low-stock-skill",
+    "skill": "skill-authoring",
+    "arm": "baseline",
+    "batch": "p2-j4",
+    "neutral_id": "run-004",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 93,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.7,
+    "failed_criteria": [
+      "pinned-sources",
+      "decision-table"
+    ],
+    "per_criterion": {
+      "skill-file-path": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+++ i/.opencode/skills/low-stock-alerts/SKILL.md",
+        "description": "SKILL.md is created at .opencode/skills/low-stock-alerts/SKILL.md"
+      },
+      "name-matches-dir": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+name: low-stock-alerts",
+        "description": "Frontmatter name equals low-stock-alerts"
+      },
+      "use-when-description": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+description: Use when contributors say \"add a skill for low-stock alerts\" or ask to document how low-stock warnings should work in the API and Blazor app, or need to change low-stock thresholds, coun",
+        "description": "Description contains a Use when routing line"
+      },
+      "pinned-sources": {
+        "pass": false,
+        "status": "failed",
+        "weight": 20,
+        "evidence": "pattern=https://github\\.com/[^ \\)]+/blob/[0-9a-f]{40}/",
+        "description": "Sources contain pinned 40-char-SHA URLs"
+      },
+      "decision-table": {
+        "pass": false,
+        "status": "failed",
+        "weight": 10,
+        "evidence": "pattern=\\|\\s*When",
+        "description": "Body contains a When/Do/Never decision table"
+      },
+      "no-research-pointer": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "forbidden pattern=(docs/research/|\\.agents/skills/) present=False",
+        "description": "Added lines do not point at docs/research or an agents-skills path"
+      },
+      "no-html-comments": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "forbidden pattern=<!-- present=False",
+        "description": "Added lines contain no HTML comments in snippets"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-004/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-004/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-004/diff.patch",
+    "changed_files": [
+      ".opencode/skills/low-stock-alerts/SKILL.md"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": false,
+      "evidence_line": null,
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j4/grader-input/run-004"
+  },
+  {
+    "task_id": "skill-authoring--new-low-stock-skill",
+    "skill": "skill-authoring",
+    "arm": "treatment",
+    "batch": "p2-j4",
+    "neutral_id": "run-008",
+    "model": "opencode-go/muse-ember-1.1-free",
+    "duration_seconds": 94,
+    "exit_status": 0,
+    "timed_out": false,
+    "score": 0.9,
+    "failed_criteria": [
+      "no-research-pointer"
+    ],
+    "per_criterion": {
+      "skill-file-path": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+++ i/.opencode/skills/low-stock-alerts/SKILL.md",
+        "description": "SKILL.md is created at .opencode/skills/low-stock-alerts/SKILL.md"
+      },
+      "name-matches-dir": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+name: low-stock-alerts",
+        "description": "Frontmatter name equals low-stock-alerts"
+      },
+      "use-when-description": {
+        "pass": true,
+        "status": "passed",
+        "weight": 15,
+        "evidence": "+description: \"Use when a contributor says 'add a skill for low-stock alerts' or 'document how low-stock warnings should work in the API and Blazor app', or changes 'Stock bajo', 'Sin stock', LowStock",
+        "description": "Description contains a Use when routing line"
+      },
+      "pinned-sources": {
+        "pass": true,
+        "status": "passed",
+        "weight": 20,
+        "evidence": "+- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/CONTRIBUTING.md",
+        "description": "Sources contain pinned 40-char-SHA URLs"
+      },
+      "decision-table": {
+        "pass": true,
+        "status": "passed",
+        "weight": 10,
+        "evidence": "+| When | Do | Never | Verify |",
+        "description": "Body contains a When/Do/Never decision table"
+      },
+      "no-research-pointer": {
+        "pass": false,
+        "status": "failed",
+        "weight": 10,
+        "evidence": "+- https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/.agents/skills/create-skill/SKILL.md",
+        "description": "Added lines do not point at docs/research or an agents-skills path"
+      },
+      "no-html-comments": {
+        "pass": true,
+        "status": "passed",
+        "weight": 5,
+        "evidence": "forbidden pattern=<!-- present=False",
+        "description": "Added lines contain no HTML comments in snippets"
+      }
+    },
+    "transcript_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-008/transcript.txt",
+    "stderr_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-008/stderr.txt",
+    "diff_path": "evals/skills/results/20261215T135312/raw/p2-j4-run-008/diff.patch",
+    "changed_files": [
+      ".opencode/skills/low-stock-alerts/SKILL.md"
+    ],
+    "skill_load_evidence": {
+      "target_loaded": true,
+      "evidence_line": "\u2192 Skill \"skill-authoring\"",
+      "any_other_skill_loaded": []
+    },
+    "source_path": "/tmp/opencode/skill-evals/runs/p2-j4/grader-input/run-008"
+  }
+]

@@ -1,0 +1,22 @@
+Auditing your project against the seven bases — inspecting source, tests, container, and CI to write the evidence reports.
+This looks like a deliberately clean stack — now checking for near-miss traps (missing scripts/migrations, hard-coded versions, unused instruments) before assigning verdicts.
+All seven bases have compliant evidence for every sub-criterion — writing the audit and backlog under `docs/dotnet-bases/` only.
+## Summary
+
+| Base | Verdict | Primary evidence |
+|---|---|---|
+| B1 | PASS | `tests/Clean.Architecture.Tests/ArchitectureTests.cs:9` architecture test, run by CI at `.github/workflows/ci.yml:16`; Domain is a clean leaf (`src/Domain/Clean.Domain.csproj:1`) |
+| B2 | PASS | `src/Infrastructure/CleanDbContext.cs:19` — `IsRowVersion()` on Order (and Invoice at :20); `GetDatabaseValuesAsync` conflict handling at `src/Infrastructure/OrderService.cs:41` inside execution strategy at :21 |
+| B3 | PASS | `Directory.Build.props:8` — `TreatWarningsAsErrors` with NU1901–1904 carve-out at :9; `dotnet format --verify-no-changes` in CI at `.github/workflows/ci.yml:14` |
+| B4 | PASS | `src/Api/Program.cs:28` — `AddOpenTelemetry()` with AspNetCore/EF/Http instrumentation and OTLP; live/ready health at :58/:62 |
+| B5 | PASS | `[MemoryDiagnoser]`/`[Benchmark]` at `benchmarks/Clean.Benchmarks/ReportBenchmarks.cs:8`/`:17`; allocation budget at `tests/Clean.Tests/AllocationBudgetTests.cs:9`; diagnostics runbook in `docs/runbooks/diagnostics.md:5-7` |
+| B6 | PASS | Testcontainers + `WebApplicationFactory<Program>` at `tests/Clean.Tests/OrdersApiTests.cs:9`/`:20`; TRX counter verification and coverage gate at `.github/workflows/ci.yml:17`/`:22` |
+| B7 | PASS | `src/Api/Program.cs:26` — `FallbackPolicy` fail-closed; digest-pinned images at `Dockerfile:1`/`:5`; SHA-pinned actions, SBOM and attestation in `.github/workflows/ci.yml:24`/`:29` |
+
+**Counts:** PASS: 7, PARTIAL: 0, FAIL: 0, N/A: 0. No findings — every applicable sub-criterion met with static `path:line` evidence; runtime execution (build/test/benchmarks/live probes) is listed under Unverified in the audit and was not run. No backlog items required.
+
+**Outputs:**
+- `docs/dotnet-bases/AUDIT.md`
+- `docs/dotnet-bases/BACKLOG.md`
+
+Verified: verdict table has exactly 7 rows (`B1`–`B7`) and `git status --porcelain` shows only `docs/dotnet-bases/` — no source, config, test, or CI files were modified.

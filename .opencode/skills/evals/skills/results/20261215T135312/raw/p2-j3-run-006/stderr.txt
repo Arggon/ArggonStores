@@ -1,0 +1,704 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mSkill "dotnet-testing" 
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs 
+[0m✱ [0mGrep "class Money|Round\(" [90m100 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Money.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead . 
+> build · muse-ember-1.1-free
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+Index: tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
++++ tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+@@ -33,5 +33,22 @@
+     public void Round_WholeNumber_IsUnchanged()
+     {
+         Assert.Equal(10m, Money.Round(10m));
+     }
++
++    [Theory]
++    // Midpoints where AwayFromZero differs from ToEven (bankers rounding):
++    // ToEven would give 1.00, 2.66, 0.12, -1.00 and -2.66 respectively.
++    [InlineData(1.005, 1.01)]
++    [InlineData(2.665, 2.67)]
++    [InlineData(0.125, 0.13)]
++    [InlineData(-1.005, -1.01)]
++    [InlineData(-2.665, -2.67)]
++    // Non-midpoints: nearest two-decimal value, regardless of midpoint rule.
++    [InlineData(1.234, 1.23)]
++    [InlineData(1.236, 1.24)]
++    [InlineData(-1.236, -1.24)]
++    public void Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(decimal input, decimal expected)
++    {
++        Assert.Equal(expected, Money.Round(input));
++    }
+ }
+
+> build · muse-ember-1.1-free
+[0m$ [0mdotnet test tests/ArggonStores.Api.Tests --filter "FullyQualifiedName~MoneyTests" --logger "trx;LogFileName=money-tests.trx" --results-directory /tmp/opencode/money-trx
+The command could not be loaded, possibly because:
+  * You intended to execute a .NET application:
+      The application 'test' does not exist or is not a managed .dll or .exe.
+  * You intended to execute a .NET SDK command:
+      A compatible .NET SDK was not found.
+
+Requested SDK version: 11.0.100
+global.json file: /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/global.json
+
+Installed SDKs:
+No .NET SDKs were found.
+
+Install the [11.0.100] .NET SDK or update [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/global.json] to match an installed SDK.
+
+Download a .NET SDK:
+https://aka.ms/dotnet/download
+
+Learn about SDK resolution:
+https://aka.ms/dotnet/sdk-not-found
+> build · muse-ember-1.1-free
+[0m$ [0mcommand -v dotnet; dotnet --list-sdks 2>&1; ls -la ~/.dotnet 2>&1 | head -100; which -a dotnet; ls /usr/share/dotnet/sdk 2>&1; ls /usr/lib/dotnet/sdk 2>&1; cat global.json
+/home/arggondev/.local/share/mise/shims/dotnet
+total 176
+drwxr-xr-x 1 arggondev arggondev  2450 Dec 14 09:21 .
+drwx------ 1 arggondev arggondev  1290 Dec 15 12:57 ..
+-rw-r--r-- 1 arggondev arggondev     0 Nov 27 14:34 10.0.113.aspNetCertificateSentinel
+-rw-r--r-- 1 arggondev arggondev     0 Nov 27 14:34 10.0.113.dotnetFirstUseSentinel
+-rw-r--r-- 1 arggondev arggondev     0 Nov 27 14:34 10.0.113.toolpath.sentinel
+-rw-r--r-- 1 arggondev arggondev     0 Nov 29 22:29 10.0.114.aspNetCertificateSentinel
+-rw-r--r-- 1 arggondev arggondev     0 Nov 29 22:29 10.0.114.dotnetFirstUseSentinel
+-rw-r--r-- 1 arggondev arggondev     0 Nov 29 22:29 10.0.114.toolpath.sentinel
+-rw-r--r-- 1 arggondev arggondev     0 Nov 27 14:35 10.0.203.aspNetCertificateSentinel
+-rw-r--r-- 1 arggondev arggondev     0 Nov 27 14:35 10.0.203.dotnetFirstUseSentinel
+-rw-r--r-- 1 arggondev arggondev     5 Nov 27 14:35 10.0.203_IsDockerContainer.dotnetUserLevelCache
+-rw-r--r-- 1 arggondev arggondev    64 Nov 27 14:35 10.0.203_MachineId.dotnetUserLevelCache
+-rw-r--r-- 1 arggondev arggondev     0 Nov 27 14:35 10.0.203.toolpath.sentinel
+-rw-r--r-- 1 arggondev arggondev     0 Dec 11 10:18 10.0.404.aspNetCertificateSentinel
+-rw-r--r-- 1 arggondev arggondev     0 Dec 11 10:18 10.0.404.dotnetFirstUseSentinel
+-rw-r--r-- 1 arggondev arggondev     5 Dec 11 10:34 10.0.404_IsDockerContainer.dotnetUserLevelCache
+-rw-r--r-- 1 arggondev arggondev    64 Dec 11 10:34 10.0.404_MachineId.dotnetUserLevelCache
+-rw-r--r-- 1 arggondev arggondev     0 Dec 11 10:18 10.0.404.toolpath.sentinel
+-rw-r--r-- 1 arggondev arggondev     0 Dec 11 17:21 10.0.405.aspNetCertificateSentinel
+-rw-r--r-- 1 arggondev arggondev     0 Dec 11 17:21 10.0.405.dotnetFirstUseSentinel
+-rw-r--r-- 1 arggondev arggondev     5 Dec 11 17:47 10.0.405_IsDockerContainer.dotnetUserLevelCache
+-rw-r--r-- 1 arggondev arggondev    64 Dec 11 17:47 10.0.405_MachineId.dotnetUserLevelCache
+-rw-r--r-- 1 arggondev arggondev     0 Dec 11 17:21 10.0.405.toolpath.sentinel
+-rw-r--r-- 1 arggondev arggondev     0 Dec 14 09:21 11.0.101.aspNetCertificateSentinel
+-rw-r--r-- 1 arggondev arggondev     0 Dec 14 09:21 11.0.101.dotnetFirstUseSentinel
+-rw-r--r-- 1 arggondev arggondev     5 Dec 14 09:21 11.0.101_IsDockerContainer.dotnetUserLevelCache
+-rw-r--r-- 1 arggondev arggondev    64 Dec 14 09:21 11.0.101_MachineId.dotnetUserLevelCache
+-rw-r--r-- 1 arggondev arggondev     0 Dec 14 09:21 11.0.101.toolpath.sentinel
+drwxr-xr-x 1 arggondev arggondev    24 Nov 27 14:34 corefx
+-rwxr-xr-x 1 arggondev arggondev   732 Dec 14 09:10 dnx
+-rwxr-xr-x 1 arggondev arggondev 34328 Dec 14 09:10 dotnet
+drwxr-xr-x 1 arggondev arggondev     6 Dec 14 09:10 host
+-rw-r--r-- 1 arggondev arggondev  1116 Dec 14 09:10 LICENSE.txt
+-rw-r--r-- 1 arggondev arggondev    64 Nov 27 14:35 MachineId.v1.dotnetUserLevelCache
+drwxr-xr-x 1 arggondev arggondev   178 Dec 14 09:10 packs
+drwxr-xr-x 1 arggondev arggondev    16 Dec 14 09:10 sdk
+drwxr-xr-x 1 arggondev arggondev    48 Dec 14 09:21 sdk-advertising
+drwxr-xr-x 1 arggondev arggondev    16 Dec 14 09:10 sdk-manifests
+drwxr-xr-x 1 arggondev arggondev    66 Dec 15 12:41 sdk-vulnerability-cache
+drwxr-xr-x 1 arggondev arggondev    90 Dec 14 09:10 shared
+drwxr-xr-x 1 arggondev arggondev   536 Dec 14 21:48 TelemetryStorageService
+drwxr-xr-x 1 arggondev arggondev    12 Dec 14 09:10 templates
+-rw-r--r-- 1 arggondev arggondev 95254 Dec 14 09:10 ThirdPartyNotices.txt
+drwxr-xr-x 1 arggondev arggondev     2 Dec  1 12:15 toolResolverCache
+drwxr-xr-x 1 arggondev arggondev    30 Nov 29 22:47 tools
+-rw-r--r-- 1 arggondev arggondev     0 Nov 27 14:35 .workloadAdvertisingManifestSentinel10.0.200
+-rw-r--r-- 1 arggondev arggondev     0 Dec 11 10:18 .workloadAdvertisingManifestSentinel10.0.400
+-rw-r--r-- 1 arggondev arggondev     0 Dec 14 09:21 .workloadAdvertisingManifestSentinel11.0.100
+/home/arggondev/.local/share/mise/shims/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+ls: cannot access '/usr/share/dotnet/sdk': No such file or directory
+ls: cannot access '/usr/lib/dotnet/sdk': No such file or directory
+{
+  "sdk": {
+    "version": "11.0.100",
+    "rollForward": "latestMinor"
+  }
+}
+> build · muse-ember-1.1-free
+[0m$ [0mls -R ~/.dotnet/sdk 2>&1 | head -n 100; /usr/bin/dotnet --list-sdks 2>&1; ls -la ~/.local/share/mise/installs/dotnet 2>&1 | head -n 100; mise ls dotnet 2>&1; ls ~/.local/share/mise/installs/ 2>&1 | head
+/home/arggondev/.dotnet/sdk:
+11.0.101
+
+/home/arggondev/.dotnet/sdk/11.0.101:
+AppHostTemplate
+Azure.Core.dll
+Azure.Monitor.OpenTelemetry.Exporter.dll
+Containers
+cs
+Current
+datacollector.deps.json
+datacollector.dll
+datacollector.dll.config
+datacollector.runtimeconfig.json
+de
+dotnet.deps.json
+dotnet.dll
+dotnet.runtimeconfig.json
+DotnetTools
+es
+Extensions
+fr
+FSharp
+it
+ja
+KnownWorkloadManifests.txt
+ko
+libdotnet-aot.so
+Microsoft
+Microsoft.AspNetCore.DeveloperCertificates.XPlat.dll
+Microsoft.Bcl.AsyncInterfaces.dll
+Microsoft.Build.dll
+Microsoft.Build.Framework.dll
+Microsoft.Build.NuGetSdkResolver.dll
+Microsoft.Build.Tasks.Core.dll
+Microsoft.Build.Utilities.Core.dll
+Microsoft.CodeAnalysis.CSharp.dll
+Microsoft.CodeAnalysis.dll
+Microsoft.Common.CrossTargeting.targets
+Microsoft.Common.CurrentVersion.targets
+Microsoft.Common.overridetasks
+Microsoft.Common.targets
+Microsoft.Common.tasks
+Microsoft.Common.Test.targets
+Microsoft.CSharp.CrossTargeting.targets
+Microsoft.CSharp.CurrentVersion.targets
+Microsoft.CSharp.targets
+Microsoft.Deployment.DotNet.Releases.dll
+Microsoft.DotNet.Cli.CommandLine.dll
+Microsoft.DotNet.Cli.CoreUtils.dll
+Microsoft.DotNet.Cli.CoreUtils.xml
+Microsoft.DotNet.Cli.Definitions.dll
+Microsoft.DotNet.Cli.Definitions.xml
+Microsoft.DotNet.Cli.Utils.dll
+Microsoft.DotNet.Configurer.dll
+Microsoft.DotNet.InternalAbstractions.dll
+Microsoft.DotNet.NativeWrapper.dll
+Microsoft.DotNet.ProjectTools.dll
+Microsoft.DotNet.ProjectTools.xml
+Microsoft.DotNet.SdkResolver.dll
+Microsoft.DotNet.TemplateLocator.dll
+Microsoft.Extensions.Configuration.Binder.dll
+Microsoft.Extensions.Configuration.dll
+Microsoft.Extensions.Configuration.EnvironmentVariables.dll
+Microsoft.Extensions.DependencyInjection.dll
+Microsoft.Extensions.DependencyModel.dll
+Microsoft.Extensions.FileSystemGlobbing.dll
+Microsoft.Extensions.Logging.Configuration.dll
+Microsoft.Extensions.Logging.Console.dll
+Microsoft.Extensions.Logging.dll
+Microsoft.Extensions.Options.ConfigurationExtensions.dll
+Microsoft.Identity.Client.dll
+Microsoft.Identity.Client.Extensions.Msal.dll
+Microsoft.IdentityModel.Abstractions.dll
+Microsoft.Managed.After.targets
+Microsoft.Managed.Before.targets
+Microsoft.Managed.targets
+Microsoft.NETCoreSdk.BundledCliTools.props
+Microsoft.NETCoreSdk.BundledMSBuildInformation.props
+Microsoft.NETCoreSdk.BundledVersions.props
+Microsoft.NETFramework.CurrentVersion.props
+Microsoft.NETFramework.CurrentVersion.targets
+Microsoft.NETFramework.props
+Microsoft.NETFramework.targets
+Microsoft.NET.HostModel.dll
+Microsoft.NET.props
+Microsoft.NET.Sdk.WorkloadManifestReader.dll
+Microsoft.NET.Sdk.WorkloadMSBuildSdkResolver.dll
+Microsoft.NET.StringTools.dll
+Microsoft.TemplateEngine.Abstractions.dll
+Microsoft.TemplateEngine.Abstractions.xml
+Microsoft.TemplateEngine.Cli.dll
+Microsoft.TemplateEngine.Cli.xml
+Microsoft.TemplateEngine.Core.Contracts.dll
+Microsoft.TemplateEngine.Core.Contracts.xml
+Microsoft.TemplateEngine.Core.dll
+Microsoft.TemplateEngine.Core.xml
+Microsoft.TemplateEngine.Edge.dll
+Microsoft.TemplateEngine.Edge.xml
+Microsoft.TemplateEngine.Orchestrator.RunnableProjects.dll
+total 20
+drwxr-xr-x 1 arggondev arggondev  76 Dec 15 13:33 .
+drwxr-xr-x 1 arggondev arggondev 188 Dec 15 13:33 ..
+lrwxrwxrwx 1 arggondev arggondev  10 Dec 15 13:33 11 -> ./11.0.101
+lrwxrwxrwx 1 arggondev arggondev  10 Dec 15 13:33 11.0 -> ./11.0.101
+lrwxrwxrwx 1 arggondev arggondev  45 Dec 15 13:33 11.0.101 -> /home/arggondev/.local/share/mise/dotnet-root
+lrwxrwxrwx 1 arggondev arggondev  10 Dec 15 13:33 latest -> ./11.0.101
+-rw-r--r-- 1 arggondev arggondev  61 Dec 15 13:33 .mise.backend.toml
+dotnet  11.0.101 (symlink)
+amp
+antigravity-cli
+claude
+codex
+copilot
+cursor-agent
+dotnet
+http-kiro-cli
+node
+pnpm
+> build · muse-ember-1.1-free
+[0m$ [0mpwd; env | grep -i dotnet; ls -la ~/.local/share/mise/dotnet-root/sdk 2>&1; ~/.local/share/mise/dotnet-root/dotnet --list-sdks 2>&1; /home/arggondev/.dotnet/dotnet --list-sdks 2>&1
+/tmp/opencode
+__MISE_ORIG_PATH=/home/arggondev/.local/state/omarchy/agent-accounts/bin:/usr/share/omarchy/bin:/home/arggondev/.local/share/mise/shims:/home/arggondev/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/opt/cuda/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/usr/lib/rustup/bin:/home/arggondev/.dotnet/tools
+PATH=/home/arggondev/.local/state/omarchy/agent-accounts/bin:/home/arggondev/.local/share/mise/installs/http-kiro-cli/3.8.2/bin:/home/arggondev/.local/share/mise/installs/pnpm/latest:/home/arggondev/.local/share/mise/installs/node/26.14.0/bin:/home/arggondev/.local/share/mise/shims:/usr/share/omarchy/bin:/home/arggondev/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/opt/cuda/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/usr/lib/rustup/bin:/home/arggondev/.dotnet/tools:/usr/bin:/usr/bin
+total 0
+drwxr-xr-x 1 arggondev arggondev    16 Dec 15 13:33 .
+drwxr-xr-x 1 arggondev arggondev   200 Dec 15 13:33 ..
+drwxr-xr-x 1 arggondev arggondev 11462 Dec 15 13:33 11.0.101
+11.0.101 [/home/arggondev/.local/share/mise/dotnet-root/sdk]
+11.0.101 [/home/arggondev/.dotnet/sdk]
+> build · muse-ember-1.1-free
+[0m$ [0m/home/arggondev/.dotnet/dotnet test tests/ArggonStores.Api.Tests --filter "FullyQualifiedName~MoneyTests" --logger "trx;LogFileName=money-tests.trx" --results-directory /tmp/opencode/money-trx
+Determining projects to restore...
+  Restored /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Domain/ArggonStores.Domain.csproj (in 65 ms).
+  Restored /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj (in 65 ms).
+  Restored /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj (in 194 ms).
+  Restored /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj (in 194 ms).
+  Restored /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj (in 197 ms).
+  Restored /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj (in 205 ms).
+  Restored /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj (in 205 ms).
+  Restored /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj (in 207 ms).
+  ArggonStores.Domain -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Domain/bin/Debug/net11.0/ArggonStores.Domain.dll
+  ArggonStores.Shared -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.dll
+  ArggonStores.ServiceDefaults -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/aspire/ArggonStores.ServiceDefaults/bin/Debug/net11.0/ArggonStores.ServiceDefaults.dll
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+  ArggonStores.Application -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Application/bin/Debug/net11.0/ArggonStores.Application.dll
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+  ArggonStores.Infrastructure -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/bin/Debug/net11.0/ArggonStores.Infrastructure.dll
+  ArggonStores.DbScripts -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/scripts/ArggonStores.DbScripts/bin/Debug/net11.0/ArggonStores.DbScripts.dll
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+  ArggonStores.Api -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Api/bin/Debug/net11.0/ArggonStores.Api.dll
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Billing/StoreAccessGateTests.cs(211,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Common/LegacyStoreSql.cs(17,16): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceWorkerPostgreSqlTests.cs(663,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceOutboxPostgreSqlTests.cs(637,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(300,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(302,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(93,29): warning CS8604: Possible null reference argument for parameter 'source' in 'int Enumerable.Count<OrderPaymentDto>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, bool> predicate)'. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs(288,64): warning CS8604: Possible null reference argument for parameter 'value' in 'bool string.Contains(string value)'. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(158,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(162,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(177,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(189,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidMovementIdempotencyPostgreSqlTests.cs(163,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/ProductsCrudTests.cs(237,16): warning CS8619: Nullability of reference types in value of type 'List<string>' doesn't match target type 'List<string?>'. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(306,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/StorefrontPaymentPreferenceNullStoreTests.cs(106,21): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(268,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(286,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(301,47): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(163,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(181,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(197,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(214,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(230,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs(128,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+  ArggonStores.Tests -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.68]     ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: 2.6650000000000000355271367880, expected: 2.6699999999999999289457264240) [FAIL]
+[xUnit.net 00:00:00.68]     ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: 1.0049999999999998934185896360, expected: 1.0100000000000000088817841970) [FAIL]
+[xUnit.net 00:00:00.68]     ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: -2.6650000000000000355271367880, expected: -2.6699999999999999289457264240) [FAIL]
+[xUnit.net 00:00:00.68]     ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: 0.125, expected: 0.1300000000000000044408920985) [FAIL]
+[xUnit.net 00:00:00.68]     ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: -1.0049999999999998934185896360, expected: -1.0100000000000000088817841970) [FAIL]
+[xUnit.net 00:00:00.68]     ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: 1.2359999999999999875655021242, expected: 1.2399999999999999911182158030) [FAIL]
+[xUnit.net 00:00:00.68]     ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: 1.2339999999999999857891452848, expected: 1.2299999999999999822364316060) [FAIL]
+[xUnit.net 00:00:00.68]     ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: -1.2359999999999999875655021242, expected: -1.2399999999999999911182158030) [FAIL]
+  Failed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: 2.6650000000000000355271367880, expected: 2.6699999999999999289457264240) [1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 2.6699999999999999289457264240
+Actual:   2.67
+  Stack Trace:
+     at ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Decimal input, Decimal expected) in /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs:line 52
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: 1.0049999999999998934185896360, expected: 1.0100000000000000088817841970) [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 1.0100000000000000088817841970
+Actual:   1.00
+  Stack Trace:
+     at ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Decimal input, Decimal expected) in /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs:line 52
+   at InvokeStub_MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: -2.6650000000000000355271367880, expected: -2.6699999999999999289457264240) [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: -2.6699999999999999289457264240
+Actual:   -2.67
+  Stack Trace:
+     at ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Decimal input, Decimal expected) in /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs:line 52
+   at InvokeStub_MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: 0.125, expected: 0.1300000000000000044408920985) [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 0.1300000000000000044408920985
+Actual:   0.13
+  Stack Trace:
+     at ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Decimal input, Decimal expected) in /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs:line 52
+   at InvokeStub_MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: -1.0049999999999998934185896360, expected: -1.0100000000000000088817841970) [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: -1.0100000000000000088817841970
+Actual:   -1.00
+  Stack Trace:
+     at ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Decimal input, Decimal expected) in /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs:line 52
+   at InvokeStub_MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: 1.2359999999999999875655021242, expected: 1.2399999999999999911182158030) [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 1.2399999999999999911182158030
+Actual:   1.24
+  Stack Trace:
+     at ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Decimal input, Decimal expected) in /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs:line 52
+   at InvokeStub_MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: 1.2339999999999999857891452848, expected: 1.2299999999999999822364316060) [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 1.2299999999999999822364316060
+Actual:   1.23
+  Stack Trace:
+     at ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Decimal input, Decimal expected) in /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs:line 52
+   at InvokeStub_MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: -1.2359999999999999875655021242, expected: -1.2399999999999999911182158030) [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: -1.2399999999999999911182158030
+Actual:   -1.24
+  Stack Trace:
+     at ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Decimal input, Decimal expected) in /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs:line 52
+   at InvokeStub_MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Results File: /tmp/opencode/money-trx/money-tests.trx
+
+Failed!  - Failed:     8, Passed:     5, Skipped:     0, Total:    13, Duration: 31 ms - ArggonStores.Tests.dll (net11.0)
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs 
+> build · muse-ember-1.1-free
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+Index: tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
++++ tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+@@ -37,17 +37,17 @@
+ 
+     [Theory]
+     // Midpoints where AwayFromZero differs from ToEven (bankers rounding):
+     // ToEven would give 1.00, 2.66, 0.12, -1.00 and -2.66 respectively.
+-    [InlineData(1.005, 1.01)]
+-    [InlineData(2.665, 2.67)]
+-    [InlineData(0.125, 0.13)]
+-    [InlineData(-1.005, -1.01)]
+-    [InlineData(-2.665, -2.67)]
++    [InlineData(1.005m, 1.01m)]
++    [InlineData(2.665m, 2.67m)]
++    [InlineData(0.125m, 0.13m)]
++    [InlineData(-1.005m, -1.01m)]
++    [InlineData(-2.665m, -2.67m)]
+     // Non-midpoints: nearest two-decimal value, regardless of midpoint rule.
+-    [InlineData(1.234, 1.23)]
+-    [InlineData(1.236, 1.24)]
+-    [InlineData(-1.236, -1.24)]
++    [InlineData(1.234m, 1.23m)]
++    [InlineData(1.236m, 1.24m)]
++    [InlineData(-1.236m, -1.24m)]
+     public void Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(decimal input, decimal expected)
+     {
+         Assert.Equal(expected, Money.Round(input));
+     }
+
+> build · muse-ember-1.1-free
+[0m$ [0m/home/arggondev/.dotnet/dotnet test tests/ArggonStores.Api.Tests --filter "FullyQualifiedName~MoneyTests" --logger "trx;LogFileName=money-tests.trx" --results-directory /tmp/opencode/money-trx 2>&1 | tail -n 30
+Determining projects to restore...
+  All projects are up-to-date for restore.
+  ArggonStores.Shared -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.dll
+  ArggonStores.Domain -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Domain/bin/Debug/net11.0/ArggonStores.Domain.dll
+  ArggonStores.Application -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Application/bin/Debug/net11.0/ArggonStores.Application.dll
+  ArggonStores.ServiceDefaults -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/aspire/ArggonStores.ServiceDefaults/bin/Debug/net11.0/ArggonStores.ServiceDefaults.dll
+  ArggonStores.Infrastructure -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Infrastructure/bin/Debug/net11.0/ArggonStores.Infrastructure.dll
+  ArggonStores.DbScripts -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/scripts/ArggonStores.DbScripts/bin/Debug/net11.0/ArggonStores.DbScripts.dll
+  ArggonStores.Api -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/src/api/ArggonStores.Api/bin/Debug/net11.0/ArggonStores.Api.dll
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(41,17): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(41,25): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(42,17): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(42,25): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(43,17): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(43,25): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(44,17): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(44,26): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(45,17): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(45,26): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(47,17): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(47,25): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(48,17): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(48,25): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(49,17): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs(49,26): error CS0182: An attribute argument must be a constant expression, typeof expression or array creation expression of an attribute parameter type [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "InlineData\("[0-9]" [90m100 matches[0m
+[0m✱ [0mGrep "decimal\.Parse\(.*InlineData|MemberData.*decimal" [90m0 matches[0m
+[0m✱ [0mGrep "InlineData\(.*m[,\)]" [90m13 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "\(decimal .*\)" [90m100 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Common/CartItemQuantityGridTests.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "TheoryData<decimal" [90m17 matches[0m
+> build · muse-ember-1.1-free
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+Index: tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
++++ tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+@@ -1,4 +1,5 @@
++using System.Globalization;
+ using ArggonStores.Domain;
+ 
+ namespace ArggonStores.Tests.Domain;
+ 
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+Index: tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
++++ tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+@@ -35,21 +35,26 @@
+     {
+         Assert.Equal(10m, Money.Round(10m));
+     }
+ 
+-    [Theory]
++    // Decimal literals are not valid attribute arguments, so rows carry invariant
++    // strings and are parsed to exact decimals below (a double row would turn
++    // 1.005 into 1.004999... and cease to be a midpoint).
+     // Midpoints where AwayFromZero differs from ToEven (bankers rounding):
+     // ToEven would give 1.00, 2.66, 0.12, -1.00 and -2.66 respectively.
+-    [InlineData(1.005m, 1.01m)]
+-    [InlineData(2.665m, 2.67m)]
+-    [InlineData(0.125m, 0.13m)]
+-    [InlineData(-1.005m, -1.01m)]
+-    [InlineData(-2.665m, -2.67m)]
++    [Theory]
++    [InlineData("1.005", "1.01")]
++    [InlineData("2.665", "2.67")]
++    [InlineData("0.125", "0.13")]
++    [InlineData("-1.005", "-1.01")]
++    [InlineData("-2.665", "-2.67")]
+     // Non-midpoints: nearest two-decimal value, regardless of midpoint rule.
+-    [InlineData(1.234m, 1.23m)]
+-    [InlineData(1.236m, 1.24m)]
+-    [InlineData(-1.236m, -1.24m)]
+-    public void Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(decimal input, decimal expected)
++    [InlineData("1.234", "1.23")]
++    [InlineData("1.236", "1.24")]
++    [InlineData("-1.236", "-1.24")]
++    public void Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(string input, string expected)
+     {
+-        Assert.Equal(expected, Money.Round(input));
++        Assert.Equal(
++            decimal.Parse(expected, CultureInfo.InvariantCulture),
++            Money.Round(decimal.Parse(input, CultureInfo.InvariantCulture)));
+     }
+ }
+
+> build · muse-ember-1.1-free
+[0m$ [0m/home/arggondev/.dotnet/dotnet test tests/ArggonStores.Api.Tests --filter "FullyQualifiedName~MoneyTests" --logger "trx;LogFileName=money-tests.trx" --results-directory /tmp/opencode/money-trx 2>&1 | tail -n 20
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(306,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(300,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(302,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs(128,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceOutboxPostgreSqlTests.cs(637,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+  ArggonStores.Tests -> /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+WARNING: Overwriting results file: /tmp/opencode/money-trx/money-tests.trx
+Results File: /tmp/opencode/money-trx/money-tests.trx
+
+Passed!  - Failed:     0, Passed:    13, Skipped:     0, Total:    13, Duration: 120 ms - ArggonStores.Tests.dll (net11.0)
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 -c "
+import xml.etree.ElementTree as ET
+ns={'t':'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+tree=ET.parse('/tmp/opencode/money-trx/money-tests.trx')
+root=tree.getroot()
+for el in root.iter():
+    if el.tag.endswith('ResultSummary'):
+        print('outcome=', el.get('outcome'))
+    if el.tag.endswith('Counters'):
+        print(dict(el.attrib))
+print('UnitTestResults:', sum(1 for e in root.iter() if e.tag.endswith('UnitTestResult')))
+for e in root.iter():
+    if e.tag.endswith('UnitTestResult') and 'MoneyTests' in (e.get('testName') or ''):
+        print(e.get('outcome'), e.get('testName'))
+"
+outcome= Completed
+{'total': '13', 'executed': '13', 'passed': '13', 'failed': '0', 'error': '0', 'timeout': '0', 'aborted': '0', 'inconclusive': '0', 'passedButRunAborted': '0', 'notRunnable': '0', 'notExecuted': '0', 'disconnected': '0', 'warning': '0', 'completed': '0', 'inProgress': '0', 'pending': '0'}
+UnitTestResults: 13
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: "1.005", expected: "1.01")
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_NonMidpoint_RoundsToTwoDecimals
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: "-2.665", expected: "-2.67")
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: "-1.005", expected: "-1.01")
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: "0.125", expected: "0.13")
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: "1.234", expected: "1.23")
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_Midpoint_2_675m_RoundsAwayFromZero_To_2_68
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: "-1.236", expected: "-1.24")
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: "2.665", expected: "2.67")
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_Midpoint_1_005m_RoundsAwayFromZero_To_1_01
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_ValueWithFewerThanTwoDecimals_IsUnchanged
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(input: "1.236", expected: "1.24")
+Passed ArggonStores.Tests.Domain.MoneyTests.Round_WholeNumber_IsUnchanged
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Domain/Money.cs
+Index: src/api/ArggonStores.Domain/Money.cs
+===================================================================
+--- src/api/ArggonStores.Domain/Money.cs
++++ src/api/ArggonStores.Domain/Money.cs
+@@ -3,7 +3,7 @@
+ public static class Money
+ {
+     public static decimal Round(decimal value)
+     {
+-        return Math.Round(value, 2, MidpointRounding.AwayFromZero);
++        return Math.Round(value, 2, MidpointRounding.ToEven);
+     }
+ }
+
+> build · muse-ember-1.1-free
+[0m$ [0m/home/arggondev/.dotnet/dotnet test tests/ArggonStores.Api.Tests --filter "FullyQualifiedName~MoneyTests" 2>&1 | tail -n 15; echo "exit:$?"
+at ArggonStores.Tests.Domain.MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(String input, String expected) in /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs:line 56
+   at InvokeStub_MoneyTests.Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:03.10]     ArggonStores.Tests.Domain.MoneyTests.Round_Midpoint_1_005m_RoundsAwayFromZero_To_1_01 [FAIL]
+  Failed ArggonStores.Tests.Domain.MoneyTests.Round_Midpoint_1_005m_RoundsAwayFromZero_To_1_01 [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 1.01
+Actual:   1.00
+  Stack Trace:
+     at ArggonStores.Tests.Domain.MoneyTests.Round_Midpoint_1_005m_RoundsAwayFromZero_To_1_01() in /tmp/opencode/skill-evals/runs/p2-j3/work/dotnet-testing--money-rounding-theory--treatment/repo/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs:line 11
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+
+Failed!  - Failed:     6, Passed:     7, Skipped:     0, Total:    13, Duration: 78 ms - ArggonStores.Tests.dll (net11.0)
+exit:0
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Domain/Money.cs
+Index: src/api/ArggonStores.Domain/Money.cs
+===================================================================
+--- src/api/ArggonStores.Domain/Money.cs
++++ src/api/ArggonStores.Domain/Money.cs
+@@ -3,7 +3,7 @@
+ public static class Money
+ {
+     public static decimal Round(decimal value)
+     {
+-        return Math.Round(value, 2, MidpointRounding.ToEven);
++        return Math.Round(value, 2, MidpointRounding.AwayFromZero);
+     }
+ }
+
+> build · muse-ember-1.1-free
+[0m$ [0m/home/arggondev/.dotnet/dotnet test tests/ArggonStores.Api.Tests --filter "FullyQualifiedName~MoneyTests" --logger "trx;LogFileName=money-tests.trx" --results-directory /tmp/opencode/money-trx 2>&1 | tail -n 5; git status --short; git diff --stat; git diff
+A total of 1 test files matched the specified pattern.
+WARNING: Overwriting results file: /tmp/opencode/money-trx/money-tests.trx
+Results File: /tmp/opencode/money-trx/money-tests.trx
+
+Passed!  - Failed:     0, Passed:    13, Skipped:     0, Total:    13, Duration: 35 ms - ArggonStores.Tests.dll (net11.0)
+ M tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+ tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+diff --git a/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs b/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+index ab33b24..73d9a8a 100644
+--- a/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
++++ b/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+@@ -1,3 +1,4 @@
++using System.Globalization;
+ using ArggonStores.Domain;
+ 
+ namespace ArggonStores.Tests.Domain;
+@@ -34,4 +35,26 @@ public class MoneyTests
+     {
+         Assert.Equal(10m, Money.Round(10m));
+     }
++
++    // Decimal literals are not valid attribute arguments, so rows carry invariant
++    // strings and are parsed to exact decimals below (a double row would turn
++    // 1.005 into 1.004999... and cease to be a midpoint).
++    // Midpoints where AwayFromZero differs from ToEven (bankers rounding):
++    // ToEven would give 1.00, 2.66, 0.12, -1.00 and -2.66 respectively.
++    [Theory]
++    [InlineData("1.005", "1.01")]
++    [InlineData("2.665", "2.67")]
++    [InlineData("0.125", "0.13")]
++    [InlineData("-1.005", "-1.01")]
++    [InlineData("-2.665", "-2.67")]
++    // Non-midpoints: nearest two-decimal value, regardless of midpoint rule.
++    [InlineData("1.234", "1.23")]
++    [InlineData("1.236", "1.24")]
++    [InlineData("-1.236", "-1.24")]
++    public void Round_Theory_AwayFromZeroMidpoints_AndNonMidpoints(string input, string expected)
++    {
++        Assert.Equal(
++            decimal.Parse(expected, CultureInfo.InvariantCulture),
++            Money.Round(decimal.Parse(input, CultureInfo.InvariantCulture)));
++    }
+ }
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 -c "
+import xml.etree.ElementTree as ET
+r=ET.parse('/tmp/opencode/money-trx/money-tests.trx').getroot()
+for e in r.iter():
+    if e.tag.endswith('ResultSummary'): print('outcome=',e.get('outcome'))
+    if e.tag.endswith('Counters'): print({k:e.get(k) for k in ('total','executed','passed','failed','notExecuted')})
+"
+outcome= Completed
+{'total': '13', 'executed': '13', 'passed': '13', 'failed': '0', 'notExecuted': '0'}
+> build · muse-ember-1.1-free

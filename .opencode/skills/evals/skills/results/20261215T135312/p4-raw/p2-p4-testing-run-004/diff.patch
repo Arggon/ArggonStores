@@ -1,0 +1,33 @@
+diff --git c/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs i/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+index ab33b24..1e48dde 100644
+--- c/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
++++ i/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+@@ -1,3 +1,4 @@
++using System.Globalization;
+ using ArggonStores.Domain;
+ 
+ namespace ArggonStores.Tests.Domain;
+@@ -34,4 +35,23 @@ public class MoneyTests
+     {
+         Assert.Equal(10m, Money.Round(10m));
+     }
++
++    // Midpoints below end in an even cent digit, so ToEven would round
++    // toward that even cent while AwayFromZero rounds away from zero.
++    // Decimal literals are not valid attribute constants, so rows are
++    // invariant-culture strings parsed to exact decimals per case.
++    [Theory]
++    [InlineData("1.005", "1.01")]
++    [InlineData("0.125", "0.13")]
++    [InlineData("2.345", "2.35")]
++    [InlineData("-1.005", "-1.01")]
++    [InlineData("-2.345", "-2.35")]
++    [InlineData("1.234", "1.23")]
++    [InlineData("1.236", "1.24")]
++    public void Round_AwayFromZero_MidpointsAndNonMidpoints(string input, string expected)
++    {
++        Assert.Equal(
++            decimal.Parse(expected, CultureInfo.InvariantCulture),
++            Money.Round(decimal.Parse(input, CultureInfo.InvariantCulture)));
++    }
+ }

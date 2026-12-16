@@ -1,0 +1,3132 @@
+diff --git a/.config/dotnet-tools.json b/.config/dotnet-tools.json
+new file mode 100644
+index 0000000..657b354
+--- /dev/null
++++ b/.config/dotnet-tools.json
+@@ -0,0 +1,12 @@
++{
++  "version": 1,
++  "isRoot": true,
++  "tools": {
++    "dotnet-ef": {
++      "version": "11.0.0",
++      "commands": [
++        "dotnet-ef"
++      ]
++    }
++  }
++}
+diff --git a/.dockerignore b/.dockerignore
+new file mode 100644
+index 0000000..3eabfaf
+--- /dev/null
++++ b/.dockerignore
+@@ -0,0 +1,11 @@
++.git
++.github
++**/bin
++**/obj
++artifacts
++BenchmarkDotNet.Artifacts
++docs
++tests
++benchmarks
++*.user
++.vs
+diff --git a/.editorconfig b/.editorconfig
+new file mode 100644
+index 0000000..fb660dc
+--- /dev/null
++++ b/.editorconfig
+@@ -0,0 +1,34 @@
++root = true
++
++[*]
++charset = utf-8
++end_of_line = lf
++insert_final_newline = true
++trim_trailing_whitespace = true
++indent_style = space
++indent_size = 4
++max_line_length = 160
++
++[*.cs]
++csharp_style_namespace_declarations = file_scoped:error
++csharp_style_prefer_method_group_conversion = true:warning
++csharp_style_var_for_built_in_types = true:suggestion
++csharp_style_var_when_type_is_apparent = true:suggestion
++dotnet_sort_system_directives_first = true
++dotnet_separate_import_directive_groups = false
++csharp_new_line_before_open_brace = all
++csharp_new_line_before_members_in_object_initializers = true
++csharp_new_line_before_members_in_anonymous_types = true
++csharp_new_line_between_query_expression_clauses = true
++
++# ASP.NET Core / EF Core code is async end-to-end; ConfigureAwait has no effect there.
++dotnet_diagnostic.CA2007.severity = none
++# Substantial EF Core / minimal-API surface types are not intended as public library APIs.
++dotnet_diagnostic.CA1711.severity = none
++dotnet_diagnostic.CA1707.severity = none
++
++[*.{csproj,props,targets}]
++indent_size = 2
++
++[*.yml]
++indent_size = 2
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+new file mode 100644
+index 0000000..fbfc073
+--- /dev/null
++++ b/.github/workflows/ci.yml
+@@ -0,0 +1,97 @@
++name: CI
++
++# B7 delivery pipeline: every push/PR runs the B3 quality gates, applies EF migrations
++# against a real PostgreSQL, compiles the B5 benchmarks, and builds the container image.
++on:
++  push:
++    branches: [main]
++  pull_request:
++
++permissions:
++  contents: read
++
++concurrency:
++  group: ci-${{ github.ref }}
++  cancel-in-progress: true
++
++jobs:
++  quality:
++    name: Quality gates and tests
++    runs-on: ubuntu-latest
++    timeout-minutes: 20
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-dotnet@v4
++        with:
++          global-json-file: global.json
++
++      - name: Restore
++        run: dotnet restore App.sln
++
++      - name: Verify formatting (B3)
++        run: dotnet format App.sln --verify-no-changes
++
++      - name: Build with warnings as errors (B3)
++        run: dotnet build App.sln -c Release --no-restore --warnaserror
++
++      - name: Test with coverage threshold (B6)
++        run: >-
++          dotnet test App.sln -c Release --no-build
++          --settings coverlet.runsettings
++          --results-directory artifacts/test-results
++          --collect:"XPlat Code Coverage"
++
++      - name: Upload test results and coverage
++        if: always()
++        uses: actions/upload-artifact@v4
++        with:
++          name: test-results
++          path: artifacts/test-results
++
++      - name: Audit vulnerable packages (B7)
++        run: dotnet list App.sln package --vulnerable --include-transitive
++
++      - name: Build benchmarks (B5, compile only in CI)
++        run: dotnet build benchmarks/Api.Benchmarks/Api.Benchmarks.csproj -c Release --no-restore
++
++      - name: Build container image (B7)
++        run: docker build -t app:ci .
++
++  postgres-migrations:
++    name: EF migrations against PostgreSQL
++    runs-on: ubuntu-latest
++    timeout-minutes: 20
++    services:
++      postgres:
++        image: postgres:17-alpine
++        env:
++          POSTGRES_DB: app
++          POSTGRES_USER: app
++          POSTGRES_PASSWORD: change-me-dev-only
++        ports:
++          - 5432:5432
++        options: >-
++          --health-cmd "pg_isready -U app -d app"
++          --health-interval 5s
++          --health-timeout 3s
++          --health-retries 10
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-dotnet@v4
++        with:
++          global-json-file: global.json
++
++      - name: Restore tools and packages
++        run: |
++          dotnet tool restore
++          dotnet restore src/Api/Api.csproj
++
++      - name: Apply migrations to PostgreSQL (B2)
++        env:
++          Database__ConnectionString: "Host=localhost;Port=5432;Database=app;Username=app;Password=change-me-dev-only"
++        run: >-
++          dotnet ef database update
++          --project src/Infrastructure/Infrastructure.csproj
++          --startup-project src/Api/Api.csproj
++          --context AppDbContext
++          --no-build
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..7282699
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,487 @@
++## Ignore Visual Studio temporary files, build results, and
++## files generated by popular Visual Studio add-ons.
++##
++## Get latest from `dotnet new gitignore`
++
++# dotenv files
++.env
++
++# User-specific files
++*.rsuser
++*.suo
++*.user
++*.userosscache
++*.sln.docstates
++
++# User-specific files (MonoDevelop/Xamarin Studio)
++*.userprefs
++
++# Mono auto generated files
++mono_crash.*
++
++# Build results
++[Dd]ebug/
++[Dd]ebugPublic/
++[Rr]elease/
++[Rr]eleases/
++x64/
++x86/
++[Ww][Ii][Nn]32/
++[Aa][Rr][Mm]/
++[Aa][Rr][Mm]64/
++bld/
++[Bb]in/
++[Oo]bj/
++[Ll]og/
++[Ll]ogs/
++
++# Visual Studio 2015/2017 cache/options directory
++.vs/
++# Uncomment if you have tasks that create the project's static files in wwwroot
++#wwwroot/
++
++# Visual Studio 2017 auto generated files
++Generated\ Files/
++
++# MSTest test Results
++[Tt]est[Rr]esult*/
++[Bb]uild[Ll]og.*
++
++# NUnit
++*.VisualState.xml
++TestResult.xml
++nunit-*.xml
++
++# Build Results of an ATL Project
++[Dd]ebugPS/
++[Rr]eleasePS/
++dlldata.c
++
++# Benchmark Results
++BenchmarkDotNet.Artifacts/
++
++# .NET
++project.lock.json
++project.fragment.lock.json
++artifacts/
++
++# Tye
++.tye/
++
++# ASP.NET Scaffolding
++ScaffoldingReadMe.txt
++
++# StyleCop
++StyleCopReport.xml
++
++# Files built by Visual Studio
++*_i.c
++*_p.c
++*_h.h
++*.ilk
++*.meta
++*.obj
++*.iobj
++*.pch
++*.pdb
++*.ipdb
++*.pgc
++*.pgd
++*.rsp
++# but not Directory.Build.rsp, as it configures directory-level build defaults
++!Directory.Build.rsp
++*.sbr
++*.tlb
++*.tli
++*.tlh
++*.tmp
++*.tmp_proj
++*_wpftmp.csproj
++*.log
++*.tlog
++*.vspscc
++*.vssscc
++.builds
++*.pidb
++*.svclog
++*.scc
++
++# Chutzpah Test files
++_Chutzpah*
++
++# Visual C++ cache files
++ipch/
++*.aps
++*.ncb
++*.opendb
++*.opensdf
++*.sdf
++*.cachefile
++*.VC.db
++*.VC.VC.opendb
++
++# Visual Studio profiler
++*.psess
++*.vsp
++*.vspx
++*.sap
++
++# Visual Studio Trace Files
++*.e2e
++# but not directories ending in .e2e
++!*.e2e/
++
++# TFS 2012 Local Workspace
++$tf/
++
++# Guidance Automation Toolkit
++*.gpState
++
++# ReSharper is a .NET coding add-in
++_ReSharper*/
++*.[Rr]e[Ss]harper
++*.DotSettings.user
++
++# TeamCity is a build add-in
++_TeamCity*
++
++# DotCover is a Code Coverage Tool
++*.dotCover
++
++# AxoCover is a Code Coverage Tool
++.axoCover/*
++!.axoCover/settings.json
++
++# Coverlet is a free, cross platform Code Coverage Tool
++coverage*.json
++coverage*.xml
++coverage*.info
++
++# Visual Studio code coverage results
++*.coverage
++*.coveragexml
++
++# NCrunch
++_NCrunch_*
++.*crunch*.local.xml
++nCrunchTemp_*
++
++# MightyMoose
++*.mm.*
++AutoTest.Net/
++
++# Web workbench (sass)
++.sass-cache/
++
++# Installshield output folder
++[Ee]xpress/
++
++# DocProject is a documentation generator add-in
++DocProject/buildhelp/
++DocProject/Help/*.HxT
++DocProject/Help/*.HxC
++DocProject/Help/*.hhc
++DocProject/Help/*.hhk
++DocProject/Help/*.hhp
++DocProject/Help/Html2
++DocProject/Help/html
++
++# Click-Once directory
++publish/
++
++# Publish Web Output
++*.[Pp]ublish.xml
++*.azurePubxml
++# Note: Comment the next line if you want to checkin your web deploy settings,
++# but database connection strings (with potential passwords) will be unencrypted
++*.pubxml
++*.publishproj
++
++# Microsoft Azure Web App publish settings. Comment the next line if you want to
++# checkin your Azure Web App publish settings, but sensitive information contained
++# in these scripts will be unencrypted
++PublishScripts/
++
++# NuGet Packages
++*.nupkg
++# NuGet Symbol Packages
++*.snupkg
++# The packages folder can be ignored because of Package Restore
++**/[Pp]ackages/*
++# except build/, which is used as an MSBuild target.
++!**/[Pp]ackages/build/
++# Uncomment if necessary however generally it will be regenerated when needed
++#!**/[Pp]ackages/repositories.config
++# NuGet v3's project.json files produces more ignorable files
++*.nuget.props
++*.nuget.targets
++
++# Microsoft Azure Build Output
++csx/
++*.build.csdef
++
++# Microsoft Azure Emulator
++ecf/
++rcf/
++
++# Windows Store app package directories and files
++AppPackages/
++BundleArtifacts/
++Package.StoreAssociation.xml
++_pkginfo.txt
++*.appx
++*.appxbundle
++*.appxupload
++
++# Visual Studio cache files
++# files ending in .cache can be ignored
++*.[Cc]ache
++# but keep track of directories ending in .cache
++!?*.[Cc]ache/
++
++# Others
++ClientBin/
++~$*
++*~
++*.dbmdl
++*.dbproj.schemaview
++*.jfm
++*.pfx
++*.publishsettings
++orleans.codegen.cs
++
++# Including strong name files can present a security risk
++# (https://github.com/github/gitignore/pull/2483#issue-259490424)
++#*.snk
++
++# Since there are multiple workflows, uncomment next line to ignore bower_components
++# (https://github.com/github/gitignore/pull/1529#issuecomment-104372622)
++#bower_components/
++
++# RIA/Silverlight projects
++Generated_Code/
++
++# Backup & report files from converting an old project file
++# to a newer Visual Studio version. Backup files are not needed,
++# because we have git ;-)
++_UpgradeReport_Files/
++Backup*/
++UpgradeLog*.XML
++UpgradeLog*.htm
++ServiceFabricBackup/
++*.rptproj.bak
++
++# SQL Server files
++*.mdf
++*.ldf
++*.ndf
++
++# Business Intelligence projects
++*.rdl.data
++*.bim.layout
++*.bim_*.settings
++*.rptproj.rsuser
++*- [Bb]ackup.rdl
++*- [Bb]ackup ([0-9]).rdl
++*- [Bb]ackup ([0-9][0-9]).rdl
++
++# Microsoft Fakes
++FakesAssemblies/
++
++# GhostDoc plugin setting file
++*.GhostDoc.xml
++
++# Node.js Tools for Visual Studio
++.ntvs_analysis.dat
++node_modules/
++
++# Visual Studio 6 build log
++*.plg
++
++# Visual Studio 6 workspace options file
++*.opt
++
++# Visual Studio 6 auto-generated workspace file (contains which files were open etc.)
++*.vbw
++
++# Visual Studio 6 auto-generated project file (contains which files were open etc.)
++*.vbp
++
++# Visual Studio 6 workspace and project file (working project files containing files to include in project)
++*.dsw
++*.dsp
++
++# Visual Studio 6 technical files
++*.ncb
++*.aps
++
++# Visual Studio LightSwitch build output
++**/*.HTMLClient/GeneratedArtifacts
++**/*.DesktopClient/GeneratedArtifacts
++**/*.DesktopClient/ModelManifest.xml
++**/*.Server/GeneratedArtifacts
++**/*.Server/ModelManifest.xml
++_Pvt_Extensions
++
++# Paket dependency manager
++.paket/paket.exe
++paket-files/
++
++# FAKE - F# Make
++.fake/
++
++# CodeRush personal settings
++.cr/personal
++
++# Python Tools for Visual Studio (PTVS)
++__pycache__/
++*.pyc
++
++# Cake - Uncomment if you are using it
++# tools/**
++# !tools/packages.config
++
++# Tabs Studio
++*.tss
++
++# Telerik's JustMock configuration file
++*.jmconfig
++
++# BizTalk build output
++*.btp.cs
++*.btm.cs
++*.odx.cs
++*.xsd.cs
++
++# OpenCover UI analysis results
++OpenCover/
++
++# Azure Stream Analytics local run output
++ASALocalRun/
++
++# MSBuild Binary and Structured Log
++*.binlog
++
++# NVidia Nsight GPU debugger configuration file
++*.nvuser
++
++# MFractors (Xamarin productivity tool) working folder
++.mfractor/
++
++# Local History for Visual Studio
++.localhistory/
++
++# Visual Studio History (VSHistory) files
++.vshistory/
++
++# BeatPulse healthcheck temp database
++healthchecksdb
++
++# Backup folder for Package Reference Convert tool in Visual Studio 2017
++MigrationBackup/
++
++# Ionide (cross platform F# VS Code tools) working folder
++.ionide/
++
++# Fody - auto-generated XML schema
++FodyWeavers.xsd
++
++# VS Code files for those working on multiple tools
++.vscode/*
++!.vscode/settings.json
++!.vscode/tasks.json
++!.vscode/launch.json
++!.vscode/extensions.json
++*.code-workspace
++
++# Official VS Code C# Dev Kit Extension exclusion
++*.lscache
++
++# Local History for Visual Studio Code
++.history/
++
++# Windows Installer files from build outputs
++*.cab
++*.msi
++*.msix
++*.msm
++*.msp
++
++# JetBrains Rider
++*.sln.iml
++.idea/
++
++##
++## Visual studio for Mac
++##
++
++
++# globs
++Makefile.in
++*.userprefs
++*.usertasks
++config.make
++config.status
++aclocal.m4
++install-sh
++autom4te.cache/
++*.tar.gz
++tarballs/
++test-results/
++
++# content below from: https://github.com/github/gitignore/blob/main/Global/macOS.gitignore
++# General
++.DS_Store
++.AppleDouble
++.LSOverride
++
++# Icon must end with two \r
++Icon
++
++
++# Thumbnails
++._*
++
++# Files that might appear in the root of a volume
++.DocumentRevisions-V100
++.fseventsd
++.Spotlight-V100
++.TemporaryItems
++.Trashes
++.VolumeIcon.icns
++.com.apple.timemachine.donotpresent
++
++# Directories potentially created on remote AFP share
++.AppleDB
++.AppleDesktop
++Network Trash Folder
++Temporary Items
++.apdisk
++
++# content below from: https://github.com/github/gitignore/blob/main/Global/Windows.gitignore
++# Windows thumbnail cache files
++Thumbs.db
++ehthumbs.db
++ehthumbs_vista.db
++
++# Dump file
++*.stackdump
++
++# Folder config file
++[Dd]esktop.ini
++
++# Recycle Bin used on file shares
++$RECYCLE.BIN/
++
++# Windows Installer files
++*.cab
++*.msi
++*.msix
++*.msm
++*.msp
++
++# Windows shortcuts
++*.lnk
++
++# Vim temporary swap files
++*.swp
+diff --git a/App.sln b/App.sln
+new file mode 100644
+index 0000000..b0a2e5f
+--- /dev/null
++++ b/App.sln
+@@ -0,0 +1,118 @@
++﻿
++Microsoft Visual Studio Solution File, Format Version 12.00
++# Visual Studio Version 17
++VisualStudioVersion = 17.0.31903.59
++MinimumVisualStudioVersion = 10.0.40219.1
++Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Domain", "src\Domain\Domain.csproj", "{C89C1D82-0032-496A-80A3-C725CD1B803C}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Application", "src\Application\Application.csproj", "{F0C35473-6CF6-43E3-A83F-C32FCC432B64}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Infrastructure", "src\Infrastructure\Infrastructure.csproj", "{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Api", "src\Api\Api.csproj", "{1325D80C-8A72-4443-A54D-E9A5067A546F}"
++EndProject
++Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Api.Tests", "tests\Api.Tests\Api.Tests.csproj", "{4523C4D3-A73B-4D72-9C5D-5845ABC93689}"
++EndProject
++Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "benchmarks", "benchmarks", "{66320409-64EC-F7C5-3DEF-65E7510DAAD1}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Api.Benchmarks", "benchmarks\Api.Benchmarks\Api.Benchmarks.csproj", "{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}"
++EndProject
++Global
++	GlobalSection(SolutionConfigurationPlatforms) = preSolution
++		Debug|Any CPU = Debug|Any CPU
++		Debug|x64 = Debug|x64
++		Debug|x86 = Debug|x86
++		Release|Any CPU = Release|Any CPU
++		Release|x64 = Release|x64
++		Release|x86 = Release|x86
++	EndGlobalSection
++	GlobalSection(ProjectConfigurationPlatforms) = postSolution
++		{C89C1D82-0032-496A-80A3-C725CD1B803C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{C89C1D82-0032-496A-80A3-C725CD1B803C}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{C89C1D82-0032-496A-80A3-C725CD1B803C}.Debug|x64.ActiveCfg = Debug|Any CPU
++		{C89C1D82-0032-496A-80A3-C725CD1B803C}.Debug|x64.Build.0 = Debug|Any CPU
++		{C89C1D82-0032-496A-80A3-C725CD1B803C}.Debug|x86.ActiveCfg = Debug|Any CPU
++		{C89C1D82-0032-496A-80A3-C725CD1B803C}.Debug|x86.Build.0 = Debug|Any CPU
++		{C89C1D82-0032-496A-80A3-C725CD1B803C}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{C89C1D82-0032-496A-80A3-C725CD1B803C}.Release|Any CPU.Build.0 = Release|Any CPU
++		{C89C1D82-0032-496A-80A3-C725CD1B803C}.Release|x64.ActiveCfg = Release|Any CPU
++		{C89C1D82-0032-496A-80A3-C725CD1B803C}.Release|x64.Build.0 = Release|Any CPU
++		{C89C1D82-0032-496A-80A3-C725CD1B803C}.Release|x86.ActiveCfg = Release|Any CPU
++		{C89C1D82-0032-496A-80A3-C725CD1B803C}.Release|x86.Build.0 = Release|Any CPU
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64}.Debug|x64.ActiveCfg = Debug|Any CPU
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64}.Debug|x64.Build.0 = Debug|Any CPU
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64}.Debug|x86.ActiveCfg = Debug|Any CPU
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64}.Debug|x86.Build.0 = Debug|Any CPU
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64}.Release|Any CPU.Build.0 = Release|Any CPU
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64}.Release|x64.ActiveCfg = Release|Any CPU
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64}.Release|x64.Build.0 = Release|Any CPU
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64}.Release|x86.ActiveCfg = Release|Any CPU
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64}.Release|x86.Build.0 = Release|Any CPU
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}.Debug|x64.ActiveCfg = Debug|Any CPU
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}.Debug|x64.Build.0 = Debug|Any CPU
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}.Debug|x86.ActiveCfg = Debug|Any CPU
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}.Debug|x86.Build.0 = Debug|Any CPU
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}.Release|Any CPU.Build.0 = Release|Any CPU
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}.Release|x64.ActiveCfg = Release|Any CPU
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}.Release|x64.Build.0 = Release|Any CPU
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}.Release|x86.ActiveCfg = Release|Any CPU
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810}.Release|x86.Build.0 = Release|Any CPU
++		{1325D80C-8A72-4443-A54D-E9A5067A546F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{1325D80C-8A72-4443-A54D-E9A5067A546F}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{1325D80C-8A72-4443-A54D-E9A5067A546F}.Debug|x64.ActiveCfg = Debug|Any CPU
++		{1325D80C-8A72-4443-A54D-E9A5067A546F}.Debug|x64.Build.0 = Debug|Any CPU
++		{1325D80C-8A72-4443-A54D-E9A5067A546F}.Debug|x86.ActiveCfg = Debug|Any CPU
++		{1325D80C-8A72-4443-A54D-E9A5067A546F}.Debug|x86.Build.0 = Debug|Any CPU
++		{1325D80C-8A72-4443-A54D-E9A5067A546F}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{1325D80C-8A72-4443-A54D-E9A5067A546F}.Release|Any CPU.Build.0 = Release|Any CPU
++		{1325D80C-8A72-4443-A54D-E9A5067A546F}.Release|x64.ActiveCfg = Release|Any CPU
++		{1325D80C-8A72-4443-A54D-E9A5067A546F}.Release|x64.Build.0 = Release|Any CPU
++		{1325D80C-8A72-4443-A54D-E9A5067A546F}.Release|x86.ActiveCfg = Release|Any CPU
++		{1325D80C-8A72-4443-A54D-E9A5067A546F}.Release|x86.Build.0 = Release|Any CPU
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689}.Debug|x64.ActiveCfg = Debug|Any CPU
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689}.Debug|x64.Build.0 = Debug|Any CPU
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689}.Debug|x86.ActiveCfg = Debug|Any CPU
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689}.Debug|x86.Build.0 = Debug|Any CPU
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689}.Release|Any CPU.Build.0 = Release|Any CPU
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689}.Release|x64.ActiveCfg = Release|Any CPU
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689}.Release|x64.Build.0 = Release|Any CPU
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689}.Release|x86.ActiveCfg = Release|Any CPU
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689}.Release|x86.Build.0 = Release|Any CPU
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}.Debug|x64.ActiveCfg = Debug|Any CPU
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}.Debug|x64.Build.0 = Debug|Any CPU
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}.Debug|x86.ActiveCfg = Debug|Any CPU
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}.Debug|x86.Build.0 = Debug|Any CPU
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}.Release|Any CPU.Build.0 = Release|Any CPU
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}.Release|x64.ActiveCfg = Release|Any CPU
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}.Release|x64.Build.0 = Release|Any CPU
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}.Release|x86.ActiveCfg = Release|Any CPU
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E}.Release|x86.Build.0 = Release|Any CPU
++	EndGlobalSection
++	GlobalSection(SolutionProperties) = preSolution
++		HideSolutionNode = FALSE
++	EndGlobalSection
++	GlobalSection(NestedProjects) = preSolution
++		{C89C1D82-0032-496A-80A3-C725CD1B803C} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
++		{F0C35473-6CF6-43E3-A83F-C32FCC432B64} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
++		{9BFE3E2D-9474-4AF7-9AD2-9142D11E6810} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
++		{1325D80C-8A72-4443-A54D-E9A5067A546F} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
++		{4523C4D3-A73B-4D72-9C5D-5845ABC93689} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
++		{8B54BFB9-DC80-45C1-8B89-B32B3EC51A9E} = {66320409-64EC-F7C5-3DEF-65E7510DAAD1}
++	EndGlobalSection
++EndGlobal
+diff --git a/Directory.Build.props b/Directory.Build.props
+new file mode 100644
+index 0000000..b57341d
+--- /dev/null
++++ b/Directory.Build.props
+@@ -0,0 +1,14 @@
++<Project>
++  <PropertyGroup>
++    <TargetFramework>net11.0</TargetFramework>
++    <Nullable>enable</Nullable>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <LangVersion>latest</LangVersion>
++    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
++    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
++    <EnableNETAnalyzers>true</EnableNETAnalyzers>
++    <AnalysisLevel>latest-recommended</AnalysisLevel>
++    <Deterministic>true</Deterministic>
++    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
++  </PropertyGroup>
++</Project>
+diff --git a/Directory.Packages.props b/Directory.Packages.props
+new file mode 100644
+index 0000000..cbf3b3e
+--- /dev/null
++++ b/Directory.Packages.props
+@@ -0,0 +1,23 @@
++<Project>
++  <ItemGroup>
++    <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
++    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
++    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
++    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
++    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
++    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" />
++    <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="11.0.0" />
++    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="11.0.0" />
++    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.0" />
++    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
++    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
++    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
++    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
++    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
++    <PackageVersion Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.21.0-beta.2" />
++    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
++    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
++    <PackageVersion Include="xunit" Version="2.9.3" />
++    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
++  </ItemGroup>
++</Project>
+diff --git a/Dockerfile b/Dockerfile
+new file mode 100644
+index 0000000..6b7c5ec
+--- /dev/null
++++ b/Dockerfile
+@@ -0,0 +1,27 @@
++# syntax=docker/dockerfile:1
++# Multi-stage build (B7): SDK image restores/compiles/publishes, ASP.NET runtime image ships only the publish output.
++FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
++WORKDIR /src
++
++# Restore layer first so package downloads are cached unless dependencies change.
++COPY Directory.Build.props Directory.Packages.props nuget.config .editorconfig ./
++COPY src/Domain/Domain.csproj src/Domain/
++COPY src/Application/Application.csproj src/Application/
++COPY src/Infrastructure/Infrastructure.csproj src/Infrastructure/
++COPY src/Api/Api.csproj src/Api/
++RUN dotnet restore src/Api/Api.csproj
++
++COPY src/ src/
++RUN dotnet publish src/Api/Api.csproj -c Release -o /app --no-restore /p:UseAppHost=false
++
++FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
++WORKDIR /app
++COPY --from=build /app ./
++
++# The aspnet base image provides the non-root "app" user via $APP_UID (.NET 8+).
++USER $APP_UID
++ENV ASPNETCORE_URLS=http://+:8080 \
++    ASPNETCORE_ENVIRONMENT=Production \
++    DOTNET_RUNNING_IN_CONTAINER=true
++EXPOSE 8080
++ENTRYPOINT ["dotnet", "Api.dll"]
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..fb41f8c
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,25 @@
++# App
++
++ASP.NET Core API + EF Core + PostgreSQL + xUnit, bootstrapped with the seven
++dotnet-bases greenfield bases (B1–B7) already in place. No UI.
++
++See [docs/dotnet-bases/GREENFIELD.md](docs/dotnet-bases/GREENFIELD.md) for the base-by-base map.
++
++## Run locally
++
++```bash
++docker compose up --build          # PostgreSQL + API (migrations applied on startup)
++curl http://localhost:8080/health/ready
++curl -X POST http://localhost:8080/api/widgets -H 'Content-Type: application/json' \
++  -d '{"name":"first","description":"demo"}'
++```
++
++Or with a local PostgreSQL instance: set `Database__ConnectionString`, then `dotnet run --project src/Api`.
++
++## Develop
++
++```bash
++./runquality.sh                    # format check, analyzer-clean build, tests + coverage, vulnerability audit
++./runbenchmarks.sh --job dry       # BenchmarkDotNet smoke pass
++dotnet ef migrations add <Name> --project src/Infrastructure --startup-project src/Api
++```
+diff --git a/benchmarks/Api.Benchmarks/Api.Benchmarks.csproj b/benchmarks/Api.Benchmarks/Api.Benchmarks.csproj
+new file mode 100644
+index 0000000..7773060
+--- /dev/null
++++ b/benchmarks/Api.Benchmarks/Api.Benchmarks.csproj
+@@ -0,0 +1,13 @@
++﻿<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <OutputType>Exe</OutputType>
++    <IsPackable>false</IsPackable>
++  </PropertyGroup>
++  <ItemGroup>
++    <PackageReference Include="BenchmarkDotNet" />
++  </ItemGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\..\src\Application\Application.csproj" />
++    <ProjectReference Include="..\..\src\Domain\Domain.csproj" />
++  </ItemGroup>
++</Project>
+diff --git a/benchmarks/Api.Benchmarks/Program.cs b/benchmarks/Api.Benchmarks/Program.cs
+new file mode 100644
+index 0000000..59840bc
+--- /dev/null
++++ b/benchmarks/Api.Benchmarks/Program.cs
+@@ -0,0 +1,6 @@
++using Api.Benchmarks;
++using BenchmarkDotNet.Running;
++
++// Run with: ./runbenchmarks.sh   (or: dotnet run -c Release --project benchmarks/Api.Benchmarks)
++// A fast smoke pass is available with: --job dry
++BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
+diff --git a/benchmarks/Api.Benchmarks/WidgetBenchmarks.cs b/benchmarks/Api.Benchmarks/WidgetBenchmarks.cs
+new file mode 100644
+index 0000000..56d1520
+--- /dev/null
++++ b/benchmarks/Api.Benchmarks/WidgetBenchmarks.cs
+@@ -0,0 +1,43 @@
++using System.Diagnostics.CodeAnalysis;
++using Application.Common;
++using Application.Widgets;
++using BenchmarkDotNet.Attributes;
++using BenchmarkDotNet.Exporters;
++using Domain.Widgets;
++
++namespace Api.Benchmarks;
++
++/// <summary>
++/// Measurement-first performance baselines (B5) for the pure, allocation-sensitive paths:
++/// paging math, DTO mapping, and aggregate creation. Budgets are recorded in
++/// docs/dotnet-bases/GREENFIELD.md; regressions are caught by re-running ./runbenchmarks.sh.
++/// </summary>
++[MemoryDiagnoser]
++[JsonExporter]
++public class WidgetBenchmarks
++{
++    private static readonly DateTimeOffset FixedNow = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
++    private Widget _widget = null!;
++
++    [Params(1, 20, 100)]
++    public int PageSize { get; set; }
++
++    [GlobalSetup]
++    public void Setup() =>
++        _widget = Widget.Create(WidgetId.NewId(), "benchmark-widget", "baseline", FixedNow);
++
++    [Benchmark(Baseline = true)]
++    public PageRequest PageRequestCreate() => PageRequest.Create(page: 2, pageSize: PageSize);
++
++    [Benchmark]
++    public WidgetResponse WidgetToResponse() => WidgetMapper.ToResponse(_widget);
++
++    [Benchmark]
++    public IReadOnlyList<WidgetResponse> WidgetsToResponses() =>
++        WidgetMapper.ToResponses([_widget, _widget, _widget]);
++
++    // Instance method on purpose: BenchmarkDotNet does not support static benchmark methods.
++    [Benchmark]
++    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "BenchmarkDotNet requires instance benchmark methods.")]
++    public Widget WidgetCreate() => Widget.Create(WidgetId.NewId(), "benchmark-widget", "baseline", FixedNow);
++}
+diff --git a/coverlet.runsettings b/coverlet.runsettings
+new file mode 100644
+index 0000000..4db61f2
+--- /dev/null
++++ b/coverlet.runsettings
+@@ -0,0 +1,17 @@
++<?xml version="1.0" encoding="utf-8"?>
++<RunSettings>
++  <DataCollectionRunSettings>
++    <DataCollectors>
++      <DataCollector friendlyName="XPlat Code Coverage">
++        <Configuration>
++          <Format>cobertura</Format>
++          <ExcludeByAttribute>GeneratedCodeAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
++          <ExcludeByFile>**/Migrations/**,**/Program.cs</ExcludeByFile>
++          <Threshold>70</Threshold>
++          <ThresholdType>line</ThresholdType>
++          <ThresholdStat>minimum</ThresholdStat>
++        </Configuration>
++      </DataCollector>
++    </DataCollectors>
++  </DataCollectionRunSettings>
++</RunSettings>
+diff --git a/docker-compose.yml b/docker-compose.yml
+new file mode 100644
+index 0000000..900e84d
+--- /dev/null
++++ b/docker-compose.yml
+@@ -0,0 +1,33 @@
++# Local delivery stack (B7): PostgreSQL + API. The API applies EF Core migrations on startup.
++# Usage: docker compose up --build   ->   http://localhost:8080/health/ready
++services:
++  postgres:
++    image: postgres:17-alpine
++    environment:
++      POSTGRES_DB: app
++      POSTGRES_USER: app
++      # Development-only credential; override via a secret in any real deployment.
++      POSTGRES_PASSWORD: change-me-dev-only
++    ports:
++      - "5432:5432"
++    healthcheck:
++      test: ["CMD-SHELL", "pg_isready -U app -d app"]
++      interval: 5s
++      timeout: 3s
++      retries: 10
++    volumes:
++      - postgres-data:/var/lib/postgresql/data
++
++  api:
++    build: .
++    environment:
++      Database__ConnectionString: "Host=postgres;Port=5432;Database=app;Username=app;Password=change-me-dev-only"
++      Otlp__Endpoint: "http://host.docker.internal:4317"
++    ports:
++      - "8080:8080"
++    depends_on:
++      postgres:
++        condition: service_healthy
++
++volumes:
++  postgres-data:
+diff --git a/docs/dotnet-bases/GREENFIELD.md b/docs/dotnet-bases/GREENFIELD.md
+new file mode 100644
+index 0000000..5f2c0ce
+--- /dev/null
++++ b/docs/dotnet-bases/GREENFIELD.md
+@@ -0,0 +1,99 @@
++# Greenfield bootstrap — the seven dotnet-bases, already strong
++
++Stack: **ASP.NET Core API (.NET 11) + EF Core + PostgreSQL + xUnit**, no UI.
++Every base below is implemented concretely in files in this repo — there are no
++placeholder implementations. Layout:
++
++```
++src/Domain/           pure domain model (no dependencies)
++src/Application/      use cases, DTOs, repository port (depends on Domain only)
++src/Infrastructure/   EF Core/PostgreSQL persistence, clock (depends on Application + Domain)
++src/Api/              HTTP minimal-API endpoints, composition root
++tests/Api.Tests/      xUnit: domain, application, architecture, HTTP integration tests
++benchmarks/Api.Benchmarks/  BenchmarkDotNet suite
++```
++
++Run everything with `./runquality.sh` (see B3). Verified at bootstrap: Release build
++analyzer-clean, 29/29 tests passing (91.3% line coverage), BenchmarkDotNet dry run
++executing all 12 cases, Docker image building, and `docker compose up` serving
++`/health/ready` plus a create/stale-update round trip against real PostgreSQL.
++
++## B1 — Compiler-enforceable boundaries
++
++| Mechanism | Files |
++|---|---|
++| Layered project references that only point inward: Domain ← Application ← Infrastructure ← Api. Domain has **zero** package/project references; Application references Domain only; only Infrastructure references EF Core/Npgsql, so violating code does not compile. | `src/Domain/Domain.csproj`, `src/Application/Application.csproj`, `src/Infrastructure/Infrastructure.csproj`, `src/Api/Api.csproj` |
++| Persistence is behind a port: `IWidgetRepository` is declared in Application, implemented in Infrastructure; no DbContext/EF type appears in Domain or Application (the repository translates `DbUpdateConcurrencyException` into the domain `ConcurrencyConflictException`). | `src/Application/Widgets/IWidgetRepository.cs`, `src/Infrastructure/Persistence/WidgetRepository.cs` |
++| Each layer owns its composition root (`AddApplication()`, `AddInfrastructure()`), wired together only in the Api host. | `src/Application/DependencyInjection.cs`, `src/Infrastructure/DependencyInjection.cs`, `src/Api/Program.cs` |
++| Strongly typed `WidgetId` prevents mixing ids of different aggregates at compile time. | `src/Domain/Widgets/WidgetId.cs`, EF value conversion in `src/Infrastructure/Persistence/WidgetConfiguration.cs` |
++| Architecture tests pin the boundaries at runtime: they assert Domain/Application assembly references and that the repository abstraction lives in Application while its implementation (and the only DbContext) lives in Infrastructure. | `tests/Api.Tests/Architecture/ArchitectureTests.cs` |
++| Warnings-as-errors + analyzers + code-style enforcement for every project. | `Directory.Build.props`, `.editorconfig` |
++
++## B2 — Explicit data concurrency
++
++| Mechanism | Files |
++|---|---|
++| Optimistic concurrency token: `Widget.Version` starts at 1, increments per update, and is configured `IsConcurrencyToken()` in EF. Updates must carry the observed version (`expectedVersion`); stale writes fail before save with the domain `ConcurrencyConflictException`, and a race lost between read and save is re-read and translated to the same exception. | `src/Domain/Widgets/Widget.cs`, `src/Domain/Widgets/ConcurrencyConflictException.cs`, `src/Infrastructure/Persistence/WidgetConfiguration.cs`, `src/Infrastructure/Persistence/WidgetRepository.cs` |
++| One scoped `AppDbContext` per request — never shared across concurrent operations; service code awaits repository calls sequentially for exactly this reason (documented at the call site). | `src/Infrastructure/Persistence/AppDbContext.cs`, `src/Application/Widgets/WidgetService.cs` (`ListAsync`) |
++| Async end-to-end with `CancellationToken` on every repository/service/endpoint operation; no blocking waits anywhere. Read-only queries use `AsNoTracking()`; the single tracked read is the deliberate update path. | `src/Application/Widgets/IWidgetRepository.cs`, `src/Infrastructure/Persistence/WidgetRepository.cs`, `src/Api/Endpoints/WidgetEndpoints.cs` |
++| Schema is managed by a checked-in EF migration applied on startup against PostgreSQL (CI also applies it to a scratch database). | `src/Infrastructure/Migrations/20261216192524_InitialCreate.cs`, `.config/dotnet-tools.json`, `.github/workflows/ci.yml` (`postgres-migrations` job), `src/Api/Program.cs` |
++
++## B3 — Quality gates
++
++| Mechanism | Files |
++|---|---|
++| `TreatWarningsAsErrors`, `EnforceCodeStyleInBuild`, .NET analyzers at `latest-recommended`, deterministic builds, nullable + implicit usings for all projects. | `Directory.Build.props` |
++| Code-style and analyzer configuration, including scoped severities for ASP.NET/EF contexts. | `.editorconfig` |
++| One gate script: `dotnet format --verify-no-changes`, Release build with `--warnaserror`, tests with a **70% line-coverage threshold** (`coverlet.runsettings`), and a transitive vulnerability audit. Current measured coverage: **91.3% lines** (Domain 100%, Application 98.8%, Api 92.6%, Infrastructure 75.9%). | `runquality.sh`, `coverlet.runsettings` |
++| The same gates run in CI on every push/PR, with test/coverage artifacts uploaded. | `.github/workflows/ci.yml` (`quality` job) |
++
++## B4 — End-to-end observability
++
++| Mechanism | Files |
++|---|---|
++| OpenTelemetry traces (ASP.NET Core, HttpClient, EF Core) and metrics (ASP.NET Core, HttpClient, runtime, custom `App.Api` meter) exported over OTLP; endpoint from `Otlp__Endpoint`. | `src/Api/Observability/ObservabilityExtensions.cs`, `src/Api/Observability/AppMetrics.cs`, `src/Api/appsettings.json` |
++| Structured JSON console logging in every environment. | `src/Api/appsettings.json` (`Logging:Console:FormatterName: json`) |
++| Correlation id per request: incoming `X-Correlation-Id` is echoed or generated, returned on the response, and added to every log scope. | `src/Api/Observability/CorrelationIdMiddleware.cs`, exercised by `tests/Api.Tests/Integration/WidgetApiTests.cs` |
++| RFC 7807 ProblemDetails for every failure (400 validation with field `errors`, 404, 409 concurrency, 500 without leaking internals), each carrying a `traceId`; unhandled exceptions are logged as errors. | `src/Api/Errors/GlobalExceptionHandler.cs` |
++| `/health/live` (no dependencies) and `/health/ready` (runs the tagged EF/PostgreSQL readiness check). | `src/Api/Program.cs`, `src/Infrastructure/DependencyInjection.cs` |
++| Fail-fast configuration validation: missing `Database:ConnectionString` fails startup via `ValidateOnStart()`. | `src/Infrastructure/Persistence/DatabaseOptions.cs`, `src/Infrastructure/DependencyInjection.cs` |
++
++## B5 — Measurement-first performance
++
++| Mechanism | Files |
++|---|---|
++| Dedicated BenchmarkDotNet project benchmarking the allocation-sensitive pure paths — paging math (`PageRequest.Create`, the baseline), DTO mapping (single and list), and aggregate creation — with `[MemoryDiagnoser]` so allocations are reported next to timings. | `benchmarks/Api.Benchmarks/WidgetBenchmarks.cs`, `benchmarks/Api.Benchmarks/Program.cs`, `benchmarks/Api.Benchmarks/Api.Benchmarks.csproj` |
++| `./runbenchmarks.sh` runs the suite (pass `--job dry` for a smoke pass; verified executing all 12 parameter cases). Full run artifacts land in `BenchmarkDotNet.Artifacts/results/` for before/after comparison. | `runbenchmarks.sh` |
++| Performance budgets carried from boot: `PageRequest.Create` is the ratio baseline (must stay allocation-free); mapper/create benchmarks must not regress in allocated bytes between runs — review `BenchmarkDotNet.Artifacts` diffs before merging allocation-touching changes. | `benchmarks/Api.Benchmarks/WidgetBenchmarks.cs` (`[Benchmark(Baseline = true)]`) |
++| CI compiles the benchmark project so API drift breaks it visibly (full runs are local/release work, not PR gates). Analyzer rule CA1869 already caught a per-request `JsonSerializerOptions` allocation during bootstrap — see `src/Api/Errors/GlobalExceptionHandler.cs`. | `.github/workflows/ci.yml` (`Build benchmarks` step) |
++
++## B6 — Behavior-test network
++
++| Mechanism | Files |
++|---|---|
++| Domain tests: creation/trimming/length invariants, version increments, stale-version conflict contents, id validation. | `tests/Api.Tests/Domain/WidgetTests.cs` |
++| Application tests against a hand-written fake repository + settable clock: validation field errors, not-found, successful/stale updates, paging/clamping. | `tests/Api.Tests/Application/WidgetServiceTests.cs`, `tests/Api.Tests/Application/FakeWidgetRepository.cs` |
++| HTTP integration tests host the **real** pipeline (exception handling, correlation middleware, health checks) with EF InMemory swapped in: 201 + Location, 400 ProblemDetails with `errors`, 404, full create→get→update round trip ending in a 409 on a stale write, paged list, liveness, correlation-id echo/generation. | `tests/Api.Tests/Integration/WidgetApiTests.cs`, `tests/Api.Tests/Integration/TestAppFactory.cs` |
++| Architecture tests (see B1) run in the same suite. | `tests/Api.Tests/Architecture/ArchitectureTests.cs` |
++| Coverage threshold enforced by the gate (see B3); tests are discovered via the standard VSTest/xUnit path from `tests/Api.Tests/Api.Tests.csproj`. | `coverlet.runsettings`, `runquality.sh` |
++
++## B7 — Delivery and supply chain
++
++| Mechanism | Files |
++|---|---|
++| Multi-stage Dockerfile: SDK image restores (layer-cached on the props/csproj files), publishes `--no-restore` with `UseAppHost=false`; slim ASP.NET runtime image runs as the non-root `$APP_UID` user on port 8080. `.dockerignore` keeps the context lean. | `Dockerfile`, `.dockerignore` |
++| `docker compose up --build` runs PostgreSQL 17 (health-gated) + the API, which applies migrations on startup — verified end to end at bootstrap. | `docker-compose.yml` |
++| CI: pinned SDK via `global.json`, format/build/test/coverage/audit gates, benchmark compile, Docker image build, and a PostgreSQL service job that proves the migrations apply cleanly. Least-privilege `contents: read` permissions, concurrency cancellation. | `.github/workflows/ci.yml`, `global.json` |
++| Supply-chain hygiene: central package management (every version pinned in one file), NuGet restricted to nuget.org only, `dotnet-ef` pinned as a local tool, vulnerability audit in the gate (`dotnet list package --vulnerable --include-transitive`, currently clean for all six projects). | `Directory.Packages.props`, `nuget.config`, `.config/dotnet-tools.json`, `runquality.sh` |
++| Note: `BenchmarkDotNet` is pinned to `0.16.0-preview.2` because the 0.15 line does not recognize the net11.0 runtime; bump to the first stable 0.16 release when available. | `Directory.Packages.props` |
++
++## Quick reference
++
++```bash
++./runquality.sh                                  # B3 gate: format + build + tests/coverage + audit
++./runbenchmarks.sh --job dry                     # B5 smoke pass
++docker compose up --build                        # B7 local stack (PostgreSQL + API)
++dotnet ef migrations add <Name> \
++  --project src/Infrastructure --startup-project src/Api   # B2 schema changes
++curl http://localhost:8080/health/ready          # B4
++```
+diff --git a/global.json b/global.json
+new file mode 100644
+index 0000000..e7109fe
+--- /dev/null
++++ b/global.json
+@@ -0,0 +1,7 @@
++{
++  "sdk": {
++    "version": "11.0.101",
++    "rollForward": "latestFeature",
++    "allowPrerelease": false
++  }
++}
+diff --git a/nuget.config b/nuget.config
+new file mode 100644
+index 0000000..4d736c1
+--- /dev/null
++++ b/nuget.config
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<configuration>
++  <packageSources>
++    <clear />
++    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
++  </packageSources>
++</configuration>
+diff --git a/runbenchmarks.sh b/runbenchmarks.sh
+new file mode 100755
+index 0000000..ddedbb6
+--- /dev/null
++++ b/runbenchmarks.sh
+@@ -0,0 +1,13 @@
++#!/usr/bin/env bash
++# B5 measurement-first performance: run the BenchmarkDotNet suite in Release.
++# Usage: ./runbenchmarks.sh [--job dry]   (pass --job dry for a 1-iteration smoke run)
++set -euo pipefail
++cd "$(dirname "$0")"
++export DOTNET_CLI_TELEMETRY_OPTOUT="${DOTNET_CLI_TELEMETRY_OPTOUT:-1}"
++
++# BenchmarkSwitcher prompts interactively without a filter; default to the whole suite.
++if [[ "$*" != *"--filter"* ]]; then
++  set -- --filter '*' "$@"
++fi
++
++dotnet run -c Release --project benchmarks/Api.Benchmarks/Api.Benchmarks.csproj -- "$@"
+diff --git a/runquality.sh b/runquality.sh
+new file mode 100755
+index 0000000..609625a
+--- /dev/null
++++ b/runquality.sh
+@@ -0,0 +1,22 @@
++#!/usr/bin/env bash
++# B3 quality gate: formatting, analyzer-clean build, tests with a coverage threshold, vulnerability audit.
++set -euo pipefail
++cd "$(dirname "$0")"
++export DOTNET_CLI_TELEMETRY_OPTOUT="${DOTNET_CLI_TELEMETRY_OPTOUT:-1}"
++
++echo "==> Verifying formatting"
++dotnet format App.sln --verify-no-changes
++
++echo "==> Building (warnings as errors)"
++dotnet build App.sln -c Release --warnaserror
++
++echo "==> Running tests with coverage threshold (coverlet.runsettings)"
++dotnet test App.sln -c Release --no-build \
++  --settings coverlet.runsettings \
++  --results-directory artifacts/test-results \
++  --collect:"XPlat Code Coverage"
++
++echo "==> Auditing packages for known vulnerabilities"
++dotnet list App.sln package --vulnerable --include-transitive
++
++echo "Quality gate passed."
+diff --git a/src/Api/Api.csproj b/src/Api/Api.csproj
+new file mode 100644
+index 0000000..efd6590
+--- /dev/null
++++ b/src/Api/Api.csproj
+@@ -0,0 +1,23 @@
++<Project Sdk="Microsoft.NET.Sdk.Web">
++  <!-- B1: the API project is the composition root; it references every inner layer and nothing references it. -->
++  <PropertyGroup>
++    <RootNamespace>Api</RootNamespace>
++  </PropertyGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\Application\Application.csproj" />
++    <ProjectReference Include="..\Infrastructure\Infrastructure.csproj" />
++  </ItemGroup>
++  <ItemGroup>
++    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
++    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
++      <PrivateAssets>all</PrivateAssets>
++      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
++    </PackageReference>
++    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
++    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
++    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
++    <PackageReference Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" />
++    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
++    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
++  </ItemGroup>
++</Project>
+diff --git a/src/Api/Endpoints/WidgetEndpoints.cs b/src/Api/Endpoints/WidgetEndpoints.cs
+new file mode 100644
+index 0000000..3c4bbc0
+--- /dev/null
++++ b/src/Api/Endpoints/WidgetEndpoints.cs
+@@ -0,0 +1,69 @@
++using Api.Observability;
++using Application.Common;
++using Application.Widgets;
++
++namespace Api.Endpoints;
++
++/// <summary>HTTP surface for widgets. Thin handlers: binding, status codes, and delegation to WidgetService.</summary>
++public static class WidgetEndpoints
++{
++    public static IEndpointRouteBuilder MapWidgetEndpoints(this IEndpointRouteBuilder endpoints)
++    {
++        var widgets = endpoints.MapGroup("/api/widgets").WithTags("Widgets");
++
++        widgets.MapPost("/", async (
++                CreateWidgetRequest request,
++                WidgetService widgetService,
++                AppMetrics metrics,
++                CancellationToken cancellationToken) =>
++            {
++                var created = await widgetService.CreateAsync(request, cancellationToken);
++                metrics.RecordWidgetCreated();
++                return Results.Created($"/api/widgets/{created.Id}", created);
++            })
++            .WithName("CreateWidget")
++            .Produces<WidgetResponse>(StatusCodes.Status201Created)
++            .ProducesProblem(StatusCodes.Status400BadRequest);
++
++        widgets.MapGet("/", async (
++                int? page,
++                int? pageSize,
++                WidgetService widgetService,
++                CancellationToken cancellationToken) =>
++            {
++                var result = await widgetService.ListAsync(PageRequest.Create(page, pageSize), cancellationToken);
++                return Results.Ok(result);
++            })
++            .WithName("ListWidgets")
++            .Produces<PagedResult<WidgetResponse>>();
++
++        widgets.MapGet("/{id:guid}", async (
++                Guid id,
++                WidgetService widgetService,
++                CancellationToken cancellationToken) =>
++            {
++                var widget = await widgetService.GetAsync(id, cancellationToken);
++                return Results.Ok(widget);
++            })
++            .WithName("GetWidget")
++            .Produces<WidgetResponse>()
++            .ProducesProblem(StatusCodes.Status404NotFound);
++
++        widgets.MapPut("/{id:guid}", async (
++                Guid id,
++                UpdateWidgetRequest request,
++                WidgetService widgetService,
++                CancellationToken cancellationToken) =>
++            {
++                var updated = await widgetService.UpdateAsync(id, request, cancellationToken);
++                return Results.Ok(updated);
++            })
++            .WithName("UpdateWidget")
++            .Produces<WidgetResponse>()
++            .ProducesProblem(StatusCodes.Status400BadRequest)
++            .ProducesProblem(StatusCodes.Status404NotFound)
++            .ProducesProblem(StatusCodes.Status409Conflict);
++
++        return endpoints;
++    }
++}
+diff --git a/src/Api/Errors/GlobalExceptionHandler.cs b/src/Api/Errors/GlobalExceptionHandler.cs
+new file mode 100644
+index 0000000..cea7d06
+--- /dev/null
++++ b/src/Api/Errors/GlobalExceptionHandler.cs
+@@ -0,0 +1,79 @@
++using System.Diagnostics;
++using System.Text.Json;
++using Application.Common;
++using Domain;
++using Domain.Widgets;
++using Microsoft.AspNetCore.Diagnostics;
++using Microsoft.AspNetCore.Mvc;
++
++namespace Api.Errors;
++
++/// <summary>
++/// Maps application/domain outcomes to RFC 7807 ProblemDetails (B4):
++/// validation 400 (with field errors), not-found 404, concurrency conflict 409,
++/// other domain violations 400, and anything unexpected 500 without leaking internals.
++/// </summary>
++public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
++{
++    private static readonly JsonSerializerOptions ProblemJsonOptions = new(JsonSerializerDefaults.Web);
++    public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
++    {
++        var (statusCode, title, detail, errors) = exception switch
++        {
++            RequestValidationException validation => (
++                StatusCodes.Status400BadRequest,
++                "Validation failed",
++                "One or more fields are invalid.",
++                validation.Errors),
++            NotFoundException notFound => (
++                StatusCodes.Status404NotFound,
++                "Not found",
++                notFound.Message,
++                (IReadOnlyDictionary<string, string[]>?)null),
++            ConcurrencyConflictException conflict => (
++                StatusCodes.Status409Conflict,
++                "Concurrency conflict",
++                conflict.Message,
++                null),
++            DomainException domain => (
++                StatusCodes.Status400BadRequest,
++                "Domain rule violated",
++                domain.Message,
++                null),
++            _ => (
++                StatusCodes.Status500InternalServerError,
++                "Internal server error",
++                "An unexpected error occurred.",
++                null),
++        };
++
++        if (statusCode == StatusCodes.Status500InternalServerError)
++        {
++            LogUnhandled(logger, exception, httpContext.TraceIdentifier);
++        }
++
++        var problem = new ProblemDetails
++        {
++            Status = statusCode,
++            Title = title,
++            Detail = detail,
++            Type = $"https://httpstatuses.com/{statusCode}",
++            Instance = httpContext.Request.Path,
++        };
++        problem.Extensions["traceId"] = Activity.Current?.Id ?? httpContext.TraceIdentifier;
++        if (errors is not null)
++        {
++            problem.Extensions["errors"] = errors;
++        }
++
++        httpContext.Response.StatusCode = statusCode;
++        httpContext.Response.ContentType = "application/problem+json";
++        // Serialize manually: WriteAsJsonAsync would reset the content type to application/json.
++        var payload = JsonSerializer.Serialize(problem, ProblemJsonOptions);
++        await httpContext.Response.WriteAsync(payload, cancellationToken);
++        return true;
++    }
++
++    [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled exception for request {TraceId}.")]
++    private static partial void LogUnhandled(ILogger logger, Exception exception, string traceId);
++}
+diff --git a/src/Api/Observability/AppMetrics.cs b/src/Api/Observability/AppMetrics.cs
+new file mode 100644
+index 0000000..0cc05ff
+--- /dev/null
++++ b/src/Api/Observability/AppMetrics.cs
+@@ -0,0 +1,23 @@
++using System.Diagnostics.Metrics;
++
++namespace Api.Observability;
++
++/// <summary>Application metrics (B4/B5). Exported through the OpenTelemetry meter named "App.Api".</summary>
++public sealed class AppMetrics : IDisposable
++{
++    public const string MeterName = "App.Api";
++
++    private readonly Meter _meter = new(MeterName, "1.0.0");
++    private readonly Counter<long> _widgetsCreated;
++
++    public AppMetrics()
++    {
++        _widgetsCreated = _meter.CreateCounter<long>(
++            "app.widgets.created",
++            description: "Number of widgets created through the API.");
++    }
++
++    public void RecordWidgetCreated() => _widgetsCreated.Add(1);
++
++    public void Dispose() => _meter.Dispose();
++}
+diff --git a/src/Api/Observability/CorrelationIdMiddleware.cs b/src/Api/Observability/CorrelationIdMiddleware.cs
+new file mode 100644
+index 0000000..e73d143
+--- /dev/null
++++ b/src/Api/Observability/CorrelationIdMiddleware.cs
+@@ -0,0 +1,29 @@
++namespace Api.Observability;
++
++/// <summary>
++/// Propagates a correlation id per request: echoes the caller's X-Correlation-Id header
++/// or generates one, returns it on the response, and puts it into every log scope (B4).
++/// </summary>
++public sealed class CorrelationIdMiddleware(RequestDelegate next, ILogger<CorrelationIdMiddleware> logger)
++{
++    public const string HeaderName = "X-Correlation-Id";
++
++    public async Task InvokeAsync(HttpContext context)
++    {
++        var correlationId = context.Request.Headers.TryGetValue(HeaderName, out var incoming)
++            && !string.IsNullOrWhiteSpace(incoming.FirstOrDefault())
++                ? incoming.First()!
++                : Guid.NewGuid().ToString("N");
++
++        context.Items[nameof(CorrelationIdMiddleware)] = correlationId;
++        context.Response.OnStarting(() =>
++        {
++            context.Response.Headers[HeaderName] = correlationId;
++            return Task.CompletedTask;
++        });
++
++        using var scope = logger.BeginScope(
++            new Dictionary<string, object>(StringComparer.Ordinal) { ["CorrelationId"] = correlationId });
++        await next(context);
++    }
++}
+diff --git a/src/Api/Observability/ObservabilityExtensions.cs b/src/Api/Observability/ObservabilityExtensions.cs
+new file mode 100644
+index 0000000..a436739
+--- /dev/null
++++ b/src/Api/Observability/ObservabilityExtensions.cs
+@@ -0,0 +1,44 @@
++using System.Reflection;
++using OpenTelemetry;
++using OpenTelemetry.Metrics;
++using OpenTelemetry.Resources;
++using OpenTelemetry.Trace;
++
++namespace Api.Observability;
++
++/// <summary>
++/// OpenTelemetry wiring (B4): traces for ASP.NET Core, outgoing HTTP and EF Core;
++/// metrics for ASP.NET Core, HTTP client, runtime and the App.Api meter.
++/// Exporter endpoint comes from "Otlp:Endpoint" (env: Otlp__Endpoint), defaulting to a local collector.
++/// </summary>
++public static class ObservabilityExtensions
++{
++    public static IServiceCollection AddObservability(this IServiceCollection services, IConfiguration configuration)
++    {
++        ArgumentNullException.ThrowIfNull(configuration);
++        var serviceVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.0";
++        var otlpEndpoint = configuration["Otlp:Endpoint"] ?? "http://localhost:4317";
++
++        services.AddSingleton<AppMetrics>();
++        services.AddOpenTelemetry()
++            .ConfigureResource(resource => resource.AddService("App.Api", serviceVersion: serviceVersion))
++            .WithMetrics(metrics =>
++            {
++                metrics.AddAspNetCoreInstrumentation();
++                metrics.AddHttpClientInstrumentation();
++                metrics.AddRuntimeInstrumentation();
++                metrics.AddMeter(AppMetrics.MeterName);
++                metrics.AddOtlpExporter(options => options.Endpoint = new Uri(otlpEndpoint));
++            })
++            .WithTracing(tracing =>
++            {
++                tracing.AddAspNetCoreInstrumentation();
++                tracing.AddHttpClientInstrumentation();
++                tracing.AddEntityFrameworkCoreInstrumentation();
++                tracing.AddSource(AppMetrics.MeterName);
++                tracing.AddOtlpExporter(options => options.Endpoint = new Uri(otlpEndpoint));
++            });
++
++        return services;
++    }
++}
+diff --git a/src/Api/Program.cs b/src/Api/Program.cs
+new file mode 100644
+index 0000000..a5e0719
+--- /dev/null
++++ b/src/Api/Program.cs
+@@ -0,0 +1,54 @@
++using Api.Endpoints;
++using Api.Errors;
++using Api.Observability;
++using Application;
++using Infrastructure;
++using Infrastructure.Persistence;
++using Microsoft.AspNetCore.Diagnostics.HealthChecks;
++using Microsoft.EntityFrameworkCore;
++
++var builder = WebApplication.CreateBuilder(args);
++
++// B1 composition root: each layer registers itself behind its own boundary.
++builder.Services.AddApplication();
++builder.Services.AddInfrastructure(builder.Configuration);
++builder.Services.AddObservability(builder.Configuration);
++
++builder.Services.AddOpenApi();
++builder.Services.AddProblemDetails();
++builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
++
++var app = builder.Build();
++
++// Apply EF Core migrations against PostgreSQL at startup; create the schema directly
++// for non-relational providers (the in-memory database used by integration tests).
++using (var scope = app.Services.CreateScope())
++{
++    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
++    if (dbContext.Database.IsRelational())
++    {
++        await dbContext.Database.MigrateAsync();
++    }
++    else
++    {
++        await dbContext.Database.EnsureCreatedAsync();
++    }
++}
++
++// B4: exceptions become ProblemDetails, and every request carries a correlation id into log scopes.
++app.UseExceptionHandler();
++app.UseMiddleware<CorrelationIdMiddleware>();
++
++app.MapOpenApi();
++app.MapWidgetEndpoints();
++
++// B4 health endpoints: liveness never touches dependencies; readiness runs tagged checks (the database).
++app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
++app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
++
++app.Run();
++
++// Exposes the implicit Program class to WebApplicationFactory<Program> in the tests (B6).
++public partial class Program
++{
++}
+diff --git a/src/Api/Properties/launchSettings.json b/src/Api/Properties/launchSettings.json
+new file mode 100644
+index 0000000..799fd87
+--- /dev/null
++++ b/src/Api/Properties/launchSettings.json
+@@ -0,0 +1,23 @@
++{
++  "$schema": "https://json.schemastore.org/launchsettings.json",
++  "profiles": {
++    "http": {
++      "commandName": "Project",
++      "dotnetRunMessages": true,
++      "launchBrowser": true,
++      "applicationUrl": "http://localhost:5223",
++      "environmentVariables": {
++        "ASPNETCORE_ENVIRONMENT": "Development"
++      }
++    },
++    "https": {
++      "commandName": "Project",
++      "dotnetRunMessages": true,
++      "launchBrowser": true,
++      "applicationUrl": "https://localhost:7252;http://localhost:5223",
++      "environmentVariables": {
++        "ASPNETCORE_ENVIRONMENT": "Development"
++      }
++    }
++  }
++}
+diff --git a/src/Api/appsettings.Development.json b/src/Api/appsettings.Development.json
+new file mode 100644
+index 0000000..f730730
+--- /dev/null
++++ b/src/Api/appsettings.Development.json
+@@ -0,0 +1,9 @@
++{
++  "Logging": {
++    "LogLevel": {
++      "Default": "Debug",
++      "Microsoft.AspNetCore": "Information",
++      "Microsoft.EntityFrameworkCore": "Information"
++    }
++  }
++}
+diff --git a/src/Api/appsettings.json b/src/Api/appsettings.json
+new file mode 100644
+index 0000000..2ca2869
+--- /dev/null
++++ b/src/Api/appsettings.json
+@@ -0,0 +1,19 @@
++{
++  "Database": {
++    "ConnectionString": "Host=localhost;Port=5432;Database=app;Username=app;Password=change-me-dev-only"
++  },
++  "Otlp": {
++    "Endpoint": "http://localhost:4317"
++  },
++  "Logging": {
++    "LogLevel": {
++      "Default": "Information",
++      "Microsoft.AspNetCore": "Warning",
++      "Microsoft.EntityFrameworkCore": "Warning"
++    },
++    "Console": {
++      "FormatterName": "json"
++    }
++  },
++  "AllowedHosts": "*"
++}
+diff --git a/src/Application/Application.csproj b/src/Application/Application.csproj
+new file mode 100644
+index 0000000..5adf0b8
+--- /dev/null
++++ b/src/Application/Application.csproj
+@@ -0,0 +1,9 @@
++﻿<Project Sdk="Microsoft.NET.Sdk">
++  <!-- B1: Application depends only on Domain. EF Core / Npgsql / ASP.NET Core types cannot leak in here. -->
++  <PropertyGroup>
++    <RootNamespace>Application</RootNamespace>
++  </PropertyGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\Domain\Domain.csproj" />
++  </ItemGroup>
++</Project>
+diff --git a/src/Application/Common/AppExceptions.cs b/src/Application/Common/AppExceptions.cs
+new file mode 100644
+index 0000000..d98b89e
+--- /dev/null
++++ b/src/Application/Common/AppExceptions.cs
+@@ -0,0 +1,17 @@
++namespace Application.Common;
++
++/// <summary>Thrown when a requested aggregate does not exist. Mapped to HTTP 404.</summary>
++public sealed class NotFoundException(string resource, Guid id)
++    : Exception($"{resource} {id} was not found.")
++{
++    public string Resource { get; } = resource;
++
++    public Guid Id { get; } = id;
++}
++
++/// <summary>Thrown when a request fails validation. Carries field errors for ProblemDetails (HTTP 400).</summary>
++public sealed class RequestValidationException(IReadOnlyDictionary<string, string[]> errors)
++    : Exception("The request is invalid.")
++{
++    public IReadOnlyDictionary<string, string[]> Errors { get; } = errors;
++}
+diff --git a/src/Application/Common/IClock.cs b/src/Application/Common/IClock.cs
+new file mode 100644
+index 0000000..95d3507
+--- /dev/null
++++ b/src/Application/Common/IClock.cs
+@@ -0,0 +1,7 @@
++namespace Application.Common;
++
++/// <summary>Time source abstraction so domain timestamps are deterministic in tests.</summary>
++public interface IClock
++{
++    DateTimeOffset UtcNow { get; }
++}
+diff --git a/src/Application/Common/Pagination.cs b/src/Application/Common/Pagination.cs
+new file mode 100644
+index 0000000..3c97573
+--- /dev/null
++++ b/src/Application/Common/Pagination.cs
+@@ -0,0 +1,22 @@
++namespace Application.Common;
++
++/// <summary>Clamped paging parameters. Pure logic, covered directly by benchmarks (B5).</summary>
++public sealed record PageRequest(int Page, int PageSize)
++{
++    public const int DefaultPageSize = 20;
++    public const int MaxPageSize = 100;
++
++    public int Skip => (Page - 1) * PageSize;
++
++    public static PageRequest Create(int? page, int? pageSize)
++    {
++        var effectivePage = Math.Max(1, page ?? 1);
++        var effectivePageSize = Math.Clamp(pageSize ?? DefaultPageSize, 1, MaxPageSize);
++        return new PageRequest(effectivePage, effectivePageSize);
++    }
++}
++
++public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount)
++{
++    public int TotalPages => TotalCount == 0 ? 1 : (int)Math.Ceiling(TotalCount / (double)PageSize);
++}
+diff --git a/src/Application/DependencyInjection.cs b/src/Application/DependencyInjection.cs
+new file mode 100644
+index 0000000..74d830b
+--- /dev/null
++++ b/src/Application/DependencyInjection.cs
+@@ -0,0 +1,14 @@
++using Application.Widgets;
++using Microsoft.Extensions.DependencyInjection;
++
++namespace Application;
++
++/// <summary>Composition root for the Application layer. Registers use cases only (B1).</summary>
++public static class DependencyInjection
++{
++    public static IServiceCollection AddApplication(this IServiceCollection services)
++    {
++        services.AddScoped<WidgetService>();
++        return services;
++    }
++}
+diff --git a/src/Application/Widgets/IWidgetRepository.cs b/src/Application/Widgets/IWidgetRepository.cs
+new file mode 100644
+index 0000000..aea12c1
+--- /dev/null
++++ b/src/Application/Widgets/IWidgetRepository.cs
+@@ -0,0 +1,27 @@
++using Application.Common;
++using Domain.Widgets;
++
++namespace Application.Widgets;
++
++/// <summary>
++/// Persistence port for widgets. The EF Core implementation lives in Infrastructure (B1);
++/// every operation is async and cancellable, and no implementation detail (DbContext,
++/// connections) crosses this boundary (B2).
++/// </summary>
++public interface IWidgetRepository
++{
++    /// <summary>Returns a tracked widget suitable for mutation via <see cref="UpdateAsync"/>.</summary>
++    Task<Widget?> GetByIdAsync(WidgetId id, CancellationToken cancellationToken);
++
++    Task<IReadOnlyList<Widget>> ListAsync(PageRequest page, CancellationToken cancellationToken);
++
++    Task<int> CountAsync(CancellationToken cancellationToken);
++
++    Task AddAsync(Widget widget, CancellationToken cancellationToken);
++
++    /// <summary>
++    /// Saves changes to a tracked widget. Throws the domain
++    /// <see cref="ConcurrencyConflictException"/> if the stored version changed since it was read.
++    /// </summary>
++    Task UpdateAsync(Widget widget, CancellationToken cancellationToken);
++}
+diff --git a/src/Application/Widgets/WidgetDtos.cs b/src/Application/Widgets/WidgetDtos.cs
+new file mode 100644
+index 0000000..a5ad8a8
+--- /dev/null
++++ b/src/Application/Widgets/WidgetDtos.cs
+@@ -0,0 +1,16 @@
++namespace Application.Widgets;
++
++public sealed record CreateWidgetRequest(string? Name, string? Description);
++
++/// <param name="ExpectedVersion">
++/// Optimistic-concurrency token the caller read. The update fails with HTTP 409 if it is stale (B2).
++/// </param>
++public sealed record UpdateWidgetRequest(string? Name, string? Description, int ExpectedVersion);
++
++public sealed record WidgetResponse(
++    Guid Id,
++    string Name,
++    string? Description,
++    DateTimeOffset CreatedAtUtc,
++    DateTimeOffset UpdatedAtUtc,
++    int Version);
+diff --git a/src/Application/Widgets/WidgetMapper.cs b/src/Application/Widgets/WidgetMapper.cs
+new file mode 100644
+index 0000000..5e930b6
+--- /dev/null
++++ b/src/Application/Widgets/WidgetMapper.cs
+@@ -0,0 +1,18 @@
++using Domain.Widgets;
++
++namespace Application.Widgets;
++
++/// <summary>Pure domain-to-DTO mapping. Benchmarked directly (B5).</summary>
++public static class WidgetMapper
++{
++    public static WidgetResponse ToResponse(Widget widget) => new(
++        widget.Id.Value,
++        widget.Name,
++        widget.Description,
++        widget.CreatedAtUtc,
++        widget.UpdatedAtUtc,
++        widget.Version);
++
++    public static IReadOnlyList<WidgetResponse> ToResponses(IEnumerable<Widget> widgets) =>
++        widgets.Select(ToResponse).ToArray();
++}
+diff --git a/src/Application/Widgets/WidgetService.cs b/src/Application/Widgets/WidgetService.cs
+new file mode 100644
+index 0000000..a4ed3b5
+--- /dev/null
++++ b/src/Application/Widgets/WidgetService.cs
+@@ -0,0 +1,107 @@
++using Application.Common;
++using Domain;
++using Domain.Widgets;
++using Microsoft.Extensions.Logging;
++
++namespace Application.Widgets;
++
++/// <summary>
++/// Widget use cases. Validates requests into field errors, applies the domain invariants,
++/// and translates outcomes into the exceptions the API layer maps to ProblemDetails.
++/// Concurrency is explicit: updates must carry the version the caller observed (B2).
++/// </summary>
++public sealed partial class WidgetService(
++    IWidgetRepository repository,
++    IClock clock,
++    ILogger<WidgetService> logger)
++{
++    public async Task<WidgetResponse> CreateAsync(CreateWidgetRequest request, CancellationToken cancellationToken)
++    {
++        ArgumentNullException.ThrowIfNull(request);
++        ValidateNameAndDescription(request.Name, request.Description);
++
++        var widget = Widget.Create(WidgetId.NewId(), request.Name, request.Description, clock.UtcNow);
++        await repository.AddAsync(widget, cancellationToken);
++        LogWidgetCreated(logger, widget.Id);
++        return WidgetMapper.ToResponse(widget);
++    }
++
++    public async Task<WidgetResponse> GetAsync(Guid id, CancellationToken cancellationToken)
++    {
++        var widget = await repository.GetByIdAsync(WidgetId.Parse(id), cancellationToken)
++            ?? throw new NotFoundException("Widget", id);
++        return WidgetMapper.ToResponse(widget);
++    }
++
++    public async Task<PagedResult<WidgetResponse>> ListAsync(PageRequest page, CancellationToken cancellationToken)
++    {
++        ArgumentNullException.ThrowIfNull(page);
++        // Sequential awaits on purpose: a scoped DbContext must never serve two operations at once (B2).
++        var widgets = await repository.ListAsync(page, cancellationToken);
++        var totalCount = await repository.CountAsync(cancellationToken);
++        return new PagedResult<WidgetResponse>(
++            WidgetMapper.ToResponses(widgets),
++            page.Page,
++            page.PageSize,
++            totalCount);
++    }
++
++    public async Task<WidgetResponse> UpdateAsync(Guid id, UpdateWidgetRequest request, CancellationToken cancellationToken)
++    {
++        ArgumentNullException.ThrowIfNull(request);
++        var widget = await repository.GetByIdAsync(WidgetId.Parse(id), cancellationToken)
++            ?? throw new NotFoundException("Widget", id);
++
++        var errors = ValidateNameAndDescription(request.Name, request.Description);
++        if (request.ExpectedVersion < 1)
++        {
++            errors["expectedVersion"] = ["ExpectedVersion must be at least 1."];
++        }
++
++        if (errors.Count > 0)
++        {
++            throw new RequestValidationException(errors);
++        }
++
++        // Throws ConcurrencyConflictException when ExpectedVersion is stale, before anything is saved.
++        // A race lost between read and save surfaces the same domain exception from the
++        // repository; no EF Core type ever reaches this layer (B1).
++        widget.Update(request.Name, request.Description, request.ExpectedVersion, clock.UtcNow);
++        await repository.UpdateAsync(widget, cancellationToken);
++
++        LogWidgetUpdated(logger, widget.Id, widget.Version);
++        return WidgetMapper.ToResponse(widget);
++    }
++
++    private static Dictionary<string, string[]> ValidateNameAndDescription(string? name, string? description)
++    {
++        var errors = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
++        var trimmedName = name?.Trim() ?? string.Empty;
++        if (trimmedName.Length == 0)
++        {
++            errors["name"] = ["Name is required."];
++        }
++        else if (trimmedName.Length > Widget.MaxNameLength)
++        {
++            errors["name"] = [$"Name must be at most {Widget.MaxNameLength} characters."];
++        }
++
++        if (description?.Length > Widget.MaxDescriptionLength)
++        {
++            errors["description"] = [$"Description must be at most {Widget.MaxDescriptionLength} characters."];
++        }
++
++        if (errors.Count > 0)
++        {
++            throw new RequestValidationException(errors);
++        }
++
++        return errors;
++    }
++
++    [LoggerMessage(Level = LogLevel.Information, Message = "Widget {WidgetId} created.")]
++    private static partial void LogWidgetCreated(ILogger logger, WidgetId widgetId);
++
++    [LoggerMessage(Level = LogLevel.Information, Message = "Widget {WidgetId} updated to version {Version}.")]
++    private static partial void LogWidgetUpdated(ILogger logger, WidgetId widgetId, int version);
++}
+diff --git a/src/Domain/Domain.csproj b/src/Domain/Domain.csproj
+new file mode 100644
+index 0000000..eb2539c
+--- /dev/null
++++ b/src/Domain/Domain.csproj
+@@ -0,0 +1,6 @@
++﻿<Project Sdk="Microsoft.NET.Sdk">
++  <!-- B1: Domain has no package or project references. It cannot depend on EF Core or ASP.NET Core. -->
++  <PropertyGroup>
++    <RootNamespace>Domain</RootNamespace>
++  </PropertyGroup>
++</Project>
+diff --git a/src/Domain/DomainException.cs b/src/Domain/DomainException.cs
+new file mode 100644
+index 0000000..7a5c742
+--- /dev/null
++++ b/src/Domain/DomainException.cs
+@@ -0,0 +1,6 @@
++namespace Domain;
++
++/// <summary>Base type for invariant violations raised inside the domain.</summary>
++public class DomainException(string message) : Exception(message)
++{
++}
+diff --git a/src/Domain/Widgets/ConcurrencyConflictException.cs b/src/Domain/Widgets/ConcurrencyConflictException.cs
+new file mode 100644
+index 0000000..e5d1811
+--- /dev/null
++++ b/src/Domain/Widgets/ConcurrencyConflictException.cs
+@@ -0,0 +1,17 @@
++namespace Domain.Widgets;
++
++/// <summary>
++/// Raised when the caller's expected version no longer matches the stored version (optimistic concurrency, B2).
++/// </summary>
++public sealed class ConcurrencyConflictException(
++    Guid widgetId,
++    int expectedVersion,
++    int actualVersion) : DomainException(
++        $"Widget {widgetId} was modified concurrently. Expected version {expectedVersion}, but the stored version is {actualVersion}. Re-read the widget and retry.")
++{
++    public Guid WidgetId { get; } = widgetId;
++
++    public int ExpectedVersion { get; } = expectedVersion;
++
++    public int ActualVersion { get; } = actualVersion;
++}
+diff --git a/src/Domain/Widgets/Widget.cs b/src/Domain/Widgets/Widget.cs
+new file mode 100644
+index 0000000..e679e29
+--- /dev/null
++++ b/src/Domain/Widgets/Widget.cs
+@@ -0,0 +1,82 @@
++namespace Domain.Widgets;
++
++/// <summary>
++/// Widget aggregate. All state changes go through <see cref="Create"/> / <see cref="Update"/>,
++/// which enforce the invariants and the optimistic-concurrency version check (B2).
++/// </summary>
++public sealed class Widget
++{
++    public const int MaxNameLength = 100;
++    public const int MaxDescriptionLength = 500;
++
++    // Parameterless constructor for EF Core materialization only; not part of the public API.
++    private Widget()
++    {
++        Name = string.Empty;
++    }
++
++    private Widget(WidgetId id, string name, string? description, DateTimeOffset nowUtc)
++    {
++        Id = id;
++        Name = name;
++        Description = description;
++        CreatedAtUtc = nowUtc;
++        UpdatedAtUtc = nowUtc;
++        Version = 1;
++    }
++
++    public WidgetId Id { get; private set; }
++
++    public string Name { get; private set; }
++
++    public string? Description { get; private set; }
++
++    public DateTimeOffset CreatedAtUtc { get; private set; }
++
++    public DateTimeOffset UpdatedAtUtc { get; private set; }
++
++    /// <summary>Optimistic-concurrency token. Starts at 1 and increments on every update.</summary>
++    public int Version { get; private set; }
++
++    public static Widget Create(WidgetId id, string? name, string? description, DateTimeOffset nowUtc)
++    {
++        var (trimmedName, trimmedDescription) = Validate(name, description);
++        return new Widget(id, trimmedName, trimmedDescription, nowUtc);
++    }
++
++    public void Update(string? name, string? description, int expectedVersion, DateTimeOffset nowUtc)
++    {
++        if (expectedVersion != Version)
++        {
++            throw new ConcurrencyConflictException(Id.Value, expectedVersion, Version);
++        }
++
++        var (trimmedName, trimmedDescription) = Validate(name, description);
++        Name = trimmedName;
++        Description = trimmedDescription;
++        UpdatedAtUtc = nowUtc;
++        Version++;
++    }
++
++    private static (string Name, string? Description) Validate(string? name, string? description)
++    {
++        var trimmedName = name?.Trim() ?? string.Empty;
++        if (trimmedName.Length == 0)
++        {
++            throw new DomainException("Widget name is required.");
++        }
++
++        if (trimmedName.Length > MaxNameLength)
++        {
++            throw new DomainException($"Widget name must be at most {MaxNameLength} characters.");
++        }
++
++        var trimmedDescription = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
++        if (trimmedDescription?.Length > MaxDescriptionLength)
++        {
++            throw new DomainException($"Widget description must be at most {MaxDescriptionLength} characters.");
++        }
++
++        return (trimmedName, trimmedDescription);
++    }
++}
+diff --git a/src/Domain/Widgets/WidgetId.cs b/src/Domain/Widgets/WidgetId.cs
+new file mode 100644
+index 0000000..43f72ec
+--- /dev/null
++++ b/src/Domain/Widgets/WidgetId.cs
+@@ -0,0 +1,14 @@
++namespace Domain.Widgets;
++
++/// <summary>Strongly typed identifier so an id for another aggregate cannot be passed by accident.</summary>
++public readonly record struct WidgetId(Guid Value)
++{
++    public static WidgetId NewId() => new(Guid.NewGuid());
++
++    public static WidgetId Parse(Guid value) =>
++        value == Guid.Empty
++            ? throw new DomainException("Widget id must not be empty.")
++            : new WidgetId(value);
++
++    public override string ToString() => Value.ToString("D");
++}
+diff --git a/src/Infrastructure/DependencyInjection.cs b/src/Infrastructure/DependencyInjection.cs
+new file mode 100644
+index 0000000..6265e02
+--- /dev/null
++++ b/src/Infrastructure/DependencyInjection.cs
+@@ -0,0 +1,39 @@
++using Application.Common;
++using Application.Widgets;
++using Infrastructure.Persistence;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.Extensions.Configuration;
++using Microsoft.Extensions.DependencyInjection;
++
++namespace Infrastructure;
++
++/// <summary>Composition root for Infrastructure: PostgreSQL via EF Core, clock, repository, readiness check (B1/B4).</summary>
++public static class DependencyInjection
++{
++    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
++    {
++        ArgumentNullException.ThrowIfNull(configuration);
++
++        services.AddOptions<DatabaseOptions>()
++            .BindConfiguration(DatabaseOptions.SectionName)
++            .Validate(
++                options => !string.IsNullOrWhiteSpace(options.ConnectionString),
++                "Database:ConnectionString must be configured (env: Database__ConnectionString).")
++            .ValidateOnStart();
++
++        services.AddDbContext<AppDbContext>((serviceProvider, options) =>
++        {
++            var databaseOptions = serviceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<DatabaseOptions>>().Value;
++            options.UseNpgsql(databaseOptions.ConnectionString);
++        });
++
++        services.AddScoped<IWidgetRepository, WidgetRepository>();
++        services.AddSingleton<IClock, SystemClock>();
++
++        // Readiness: tagged "ready" so /health/ready runs it and /health/live does not (B4).
++        services.AddHealthChecks()
++            .AddDbContextCheck<AppDbContext>("database", tags: ["ready"]);
++
++        return services;
++    }
++}
+diff --git a/src/Infrastructure/Infrastructure.csproj b/src/Infrastructure/Infrastructure.csproj
+new file mode 100644
+index 0000000..c86249f
+--- /dev/null
++++ b/src/Infrastructure/Infrastructure.csproj
+@@ -0,0 +1,20 @@
++﻿<Project Sdk="Microsoft.NET.Sdk">
++  <!-- B1: Infrastructure is the only project that references EF Core / Npgsql. -->
++  <PropertyGroup>
++    <RootNamespace>Infrastructure</RootNamespace>
++  </PropertyGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\Application\Application.csproj" />
++    <ProjectReference Include="..\Domain\Domain.csproj" />
++  </ItemGroup>
++  <ItemGroup>
++    <PackageReference Include="Microsoft.EntityFrameworkCore" />
++    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
++    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
++    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
++    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
++      <PrivateAssets>all</PrivateAssets>
++      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
++    </PackageReference>
++  </ItemGroup>
++</Project>
+diff --git a/src/Infrastructure/Migrations/20261216192524_InitialCreate.Designer.cs b/src/Infrastructure/Migrations/20261216192524_InitialCreate.Designer.cs
+new file mode 100644
+index 0000000..398a0e3
+--- /dev/null
++++ b/src/Infrastructure/Migrations/20261216192524_InitialCreate.Designer.cs
+@@ -0,0 +1,60 @@
++// <auto-generated />
++using System;
++using Infrastructure.Persistence;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Infrastructure;
++using Microsoft.EntityFrameworkCore.Migrations;
++using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
++using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
++
++#nullable disable
++
++namespace Infrastructure.Migrations;
++
++[DbContext(typeof(AppDbContext))]
++[Migration("20261216192524_InitialCreate")]
++partial class _20261216192524_InitialCreate
++{
++    /// <inheritdoc />
++    protected override void BuildTargetModel(ModelBuilder modelBuilder)
++    {
++#pragma warning disable 612, 618
++        modelBuilder
++            .HasAnnotation("ProductVersion", "11.0.0")
++            .HasAnnotation("Relational:MaxIdentifierLength", 63);
++
++        NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
++
++        modelBuilder.Entity("Domain.Widgets.Widget", b =>
++            {
++                b.Property<Guid>("Id")
++                    .HasColumnType("uuid");
++
++                b.Property<DateTimeOffset>("CreatedAtUtc")
++                    .HasColumnType("timestamp with time zone");
++
++                b.Property<string>("Description")
++                    .HasMaxLength(500)
++                    .HasColumnType("character varying(500)");
++
++                b.Property<string>("Name")
++                    .IsRequired()
++                    .HasMaxLength(100)
++                    .HasColumnType("character varying(100)");
++
++                b.Property<DateTimeOffset>("UpdatedAtUtc")
++                    .HasColumnType("timestamp with time zone");
++
++                b.Property<int>("Version")
++                    .IsConcurrencyToken()
++                    .HasColumnType("integer");
++
++                b.HasKey("Id");
++
++                b.HasIndex("Name");
++
++                b.ToTable("widgets");
++            });
++#pragma warning restore 612, 618
++    }
++}
+diff --git a/src/Infrastructure/Migrations/20261216192524_InitialCreate.cs b/src/Infrastructure/Migrations/20261216192524_InitialCreate.cs
+new file mode 100644
+index 0000000..feca98c
+--- /dev/null
++++ b/src/Infrastructure/Migrations/20261216192524_InitialCreate.cs
+@@ -0,0 +1,42 @@
++using System;
++using Microsoft.EntityFrameworkCore.Migrations;
++
++#nullable disable
++
++namespace Infrastructure.Migrations;
++
++/// <inheritdoc />
++public partial class _20261216192524_InitialCreate : Migration
++{
++    /// <inheritdoc />
++    protected override void Up(MigrationBuilder migrationBuilder)
++    {
++        migrationBuilder.CreateTable(
++            name: "widgets",
++            columns: table => new
++            {
++                Id = table.Column<Guid>(type: "uuid", nullable: false),
++                Name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
++                Description = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
++                CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
++                UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
++                Version = table.Column<int>(type: "integer", nullable: false)
++            },
++            constraints: table =>
++            {
++                table.PrimaryKey("PK_widgets", x => x.Id);
++            });
++
++        migrationBuilder.CreateIndex(
++            name: "IX_widgets_Name",
++            table: "widgets",
++            column: "Name");
++    }
++
++    /// <inheritdoc />
++    protected override void Down(MigrationBuilder migrationBuilder)
++    {
++        migrationBuilder.DropTable(
++            name: "widgets");
++    }
++}
+diff --git a/src/Infrastructure/Migrations/AppDbContextModelSnapshot.cs b/src/Infrastructure/Migrations/AppDbContextModelSnapshot.cs
+new file mode 100644
+index 0000000..c7a2c0e
+--- /dev/null
++++ b/src/Infrastructure/Migrations/AppDbContextModelSnapshot.cs
+@@ -0,0 +1,62 @@
++// <auto-generated />
++using System;
++using Infrastructure.Persistence;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Infrastructure;
++using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
++using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
++
++#nullable disable
++
++namespace Infrastructure.Migrations;
++
++[DbContext(typeof(AppDbContext))]
++partial class AppDbContextModelSnapshot : ModelSnapshot
++{
++    // If you encounter a merge conflict in the line below, it means you need to
++    // discard one of the migration branches and recreate its migrations on top of
++    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
++    public override string LastMigrationId => "20261216192524_InitialCreate";
++
++    protected override void BuildModel(ModelBuilder modelBuilder)
++    {
++#pragma warning disable 612, 618
++        modelBuilder
++            .HasAnnotation("ProductVersion", "11.0.0")
++            .HasAnnotation("Relational:MaxIdentifierLength", 63);
++
++        NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
++
++        modelBuilder.Entity("Domain.Widgets.Widget", b =>
++            {
++                b.Property<Guid>("Id")
++                    .HasColumnType("uuid");
++
++                b.Property<DateTimeOffset>("CreatedAtUtc")
++                    .HasColumnType("timestamp with time zone");
++
++                b.Property<string>("Description")
++                    .HasMaxLength(500)
++                    .HasColumnType("character varying(500)");
++
++                b.Property<string>("Name")
++                    .IsRequired()
++                    .HasMaxLength(100)
++                    .HasColumnType("character varying(100)");
++
++                b.Property<DateTimeOffset>("UpdatedAtUtc")
++                    .HasColumnType("timestamp with time zone");
++
++                b.Property<int>("Version")
++                    .IsConcurrencyToken()
++                    .HasColumnType("integer");
++
++                b.HasKey("Id");
++
++                b.HasIndex("Name");
++
++                b.ToTable("widgets");
++            });
++#pragma warning restore 612, 618
++    }
++}
+diff --git a/src/Infrastructure/Persistence/AppDbContext.cs b/src/Infrastructure/Persistence/AppDbContext.cs
+new file mode 100644
+index 0000000..06ddd4e
+--- /dev/null
++++ b/src/Infrastructure/Persistence/AppDbContext.cs
+@@ -0,0 +1,19 @@
++using Domain.Widgets;
++using Microsoft.EntityFrameworkCore;
++
++namespace Infrastructure.Persistence;
++
++/// <summary>
++/// EF Core context. Registered scoped: one context instance serves exactly one request,
++/// never shared across concurrent operations (B2). All querying goes through this type only.
++/// </summary>
++public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
++{
++    public DbSet<Widget> Widgets => Set<Widget>();
++
++    protected override void OnModelCreating(ModelBuilder modelBuilder)
++    {
++        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
++        base.OnModelCreating(modelBuilder);
++    }
++}
+diff --git a/src/Infrastructure/Persistence/AppDbContextFactory.cs b/src/Infrastructure/Persistence/AppDbContextFactory.cs
+new file mode 100644
+index 0000000..03c9d58
+--- /dev/null
++++ b/src/Infrastructure/Persistence/AppDbContextFactory.cs
+@@ -0,0 +1,25 @@
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Design;
++
++namespace Infrastructure.Persistence;
++
++/// <summary>
++/// Design-time factory used by `dotnet ef` migrations. Reads Database__ConnectionString
++/// (or ConnectionStrings__Postgres) from the environment and falls back to the local
++/// development connection string documented in docker-compose.yml.
++/// </summary>
++public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
++{
++    public AppDbContext CreateDbContext(string[] args)
++    {
++        var connectionString =
++            Environment.GetEnvironmentVariable("Database__ConnectionString")
++            ?? Environment.GetEnvironmentVariable("ConnectionStrings__Postgres")
++            ?? "Host=localhost;Port=5432;Database=app;Username=app;Password=change-me-dev-only";
++
++        var options = new DbContextOptionsBuilder<AppDbContext>()
++            .UseNpgsql(connectionString)
++            .Options;
++        return new AppDbContext(options);
++    }
++}
+diff --git a/src/Infrastructure/Persistence/DatabaseOptions.cs b/src/Infrastructure/Persistence/DatabaseOptions.cs
+new file mode 100644
+index 0000000..60bad74
+--- /dev/null
++++ b/src/Infrastructure/Persistence/DatabaseOptions.cs
+@@ -0,0 +1,13 @@
++namespace Infrastructure.Persistence;
++
++/// <summary>
++/// PostgreSQL settings bound from the "Database" section (env override:
++/// Database__ConnectionString). Validated at startup so a misconfigured deployment
++/// fails fast instead of failing on the first request (B4/B7).
++/// </summary>
++public sealed class DatabaseOptions
++{
++    public const string SectionName = "Database";
++
++    public string ConnectionString { get; init; } = string.Empty;
++}
+diff --git a/src/Infrastructure/Persistence/WidgetConfiguration.cs b/src/Infrastructure/Persistence/WidgetConfiguration.cs
+new file mode 100644
+index 0000000..6e920d4
+--- /dev/null
++++ b/src/Infrastructure/Persistence/WidgetConfiguration.cs
+@@ -0,0 +1,34 @@
++using Domain.Widgets;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Metadata.Builders;
++
++namespace Infrastructure.Persistence;
++
++/// <summary>
++/// EF mapping for <see cref="Widget"/>: strongly typed id, length-checked columns,
++/// and <see cref="Widget.Version"/> as the optimistic-concurrency token (B2).
++/// </summary>
++public sealed class WidgetConfiguration : IEntityTypeConfiguration<Widget>
++{
++    public void Configure(EntityTypeBuilder<Widget> builder)
++    {
++        builder.ToTable("widgets");
++        builder.HasKey(widget => widget.Id);
++        builder.Property(widget => widget.Id)
++            .HasConversion(
++                id => id.Value,
++                value => new WidgetId(value))
++            .ValueGeneratedNever();
++        builder.Property(widget => widget.Name)
++            .IsRequired()
++            .HasMaxLength(Widget.MaxNameLength);
++        builder.Property(widget => widget.Description)
++            .HasMaxLength(Widget.MaxDescriptionLength);
++        builder.Property(widget => widget.CreatedAtUtc).IsRequired();
++        builder.Property(widget => widget.UpdatedAtUtc).IsRequired();
++        builder.Property(widget => widget.Version)
++            .IsConcurrencyToken()
++            .ValueGeneratedNever();
++        builder.HasIndex(widget => widget.Name);
++    }
++}
+diff --git a/src/Infrastructure/Persistence/WidgetRepository.cs b/src/Infrastructure/Persistence/WidgetRepository.cs
+new file mode 100644
+index 0000000..ffe3c7b
+--- /dev/null
++++ b/src/Infrastructure/Persistence/WidgetRepository.cs
+@@ -0,0 +1,65 @@
++using Application.Common;
++using Application.Widgets;
++using Domain.Widgets;
++using Microsoft.EntityFrameworkCore;
++
++namespace Infrastructure.Persistence;
++
++/// <summary>
++/// EF Core implementation of <see cref="IWidgetRepository"/>.
++/// Threading/concurrency rules (B2): this class is scoped with its DbContext, so it serves
++/// one request at a time; reads that do not need change tracking use AsNoTracking;
++/// <see cref="UpdateAsync"/> translates a lost optimistic-concurrency race into the domain
++/// exception so no EF type escapes Infrastructure.
++/// </summary>
++public sealed class WidgetRepository(AppDbContext dbContext) : IWidgetRepository
++{
++    public Task<Widget?> GetByIdAsync(WidgetId id, CancellationToken cancellationToken) =>
++        // Tracked on purpose: WidgetService mutates the instance and UpdateAsync saves it.
++        dbContext.Widgets.FirstOrDefaultAsync(widget => widget.Id == id, cancellationToken);
++
++    public async Task<IReadOnlyList<Widget>> ListAsync(PageRequest page, CancellationToken cancellationToken)
++    {
++        ArgumentNullException.ThrowIfNull(page);
++        return await dbContext.Widgets
++            .AsNoTracking()
++            .OrderBy(widget => widget.CreatedAtUtc)
++            .ThenBy(widget => widget.Id)
++            .Skip(page.Skip)
++            .Take(page.PageSize)
++            .ToListAsync(cancellationToken);
++    }
++
++    public Task<int> CountAsync(CancellationToken cancellationToken) =>
++        dbContext.Widgets.AsNoTracking().CountAsync(cancellationToken);
++
++    public async Task AddAsync(Widget widget, CancellationToken cancellationToken)
++    {
++        dbContext.Widgets.Add(widget);
++        await dbContext.SaveChangesAsync(cancellationToken);
++    }
++
++    public async Task UpdateAsync(Widget widget, CancellationToken cancellationToken)
++    {
++        // Capture the version the caller observed before SaveChanges overwrites the snapshot.
++        var expectedVersion = (int)dbContext.Entry(widget).Property(candidate => candidate.Version).OriginalValue;
++        try
++        {
++            await dbContext.SaveChangesAsync(cancellationToken);
++        }
++        catch (DbUpdateConcurrencyException)
++        {
++            // Re-read the stored version so the conflict reports the value that actually won the race.
++            // The tracked instance still holds the losing change; this AsNoTracking query hits the database.
++            var currentVersion = await dbContext.Widgets
++                .AsNoTracking()
++                .Where(candidate => candidate.Id == widget.Id)
++                .Select(candidate => candidate.Version)
++                .FirstOrDefaultAsync(cancellationToken);
++            throw new ConcurrencyConflictException(
++                widget.Id.Value,
++                expectedVersion,
++                currentVersion == 0 ? expectedVersion : currentVersion);
++        }
++    }
++}
+diff --git a/src/Infrastructure/SystemClock.cs b/src/Infrastructure/SystemClock.cs
+new file mode 100644
+index 0000000..9e1d6b5
+--- /dev/null
++++ b/src/Infrastructure/SystemClock.cs
+@@ -0,0 +1,9 @@
++using Application.Common;
++
++namespace Infrastructure;
++
++/// <summary>Production clock. Expression shorthand benefits from the B5 allocation measurements.</summary>
++public sealed class SystemClock : IClock
++{
++    public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
++}
+diff --git a/tests/Api.Tests/Api.Tests.csproj b/tests/Api.Tests/Api.Tests.csproj
+new file mode 100644
+index 0000000..7f4801d
+--- /dev/null
++++ b/tests/Api.Tests/Api.Tests.csproj
+@@ -0,0 +1,25 @@
++﻿<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <IsPackable>false</IsPackable>
++  </PropertyGroup>
++  <ItemGroup>
++    <PackageReference Include="coverlet.collector">
++      <PrivateAssets>all</PrivateAssets>
++      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
++    </PackageReference>
++    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
++    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
++    <PackageReference Include="Microsoft.NET.Test.Sdk" />
++    <PackageReference Include="xunit" />
++    <PackageReference Include="xunit.runner.visualstudio" />
++  </ItemGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\..\src\Api\Api.csproj" />
++    <ProjectReference Include="..\..\src\Application\Application.csproj" />
++    <ProjectReference Include="..\..\src\Domain\Domain.csproj" />
++    <ProjectReference Include="..\..\src\Infrastructure\Infrastructure.csproj" />
++  </ItemGroup>
++  <ItemGroup>
++    <Using Include="Xunit" />
++  </ItemGroup>
++</Project>
+diff --git a/tests/Api.Tests/Application/FakeWidgetRepository.cs b/tests/Api.Tests/Application/FakeWidgetRepository.cs
+new file mode 100644
+index 0000000..18eb226
+--- /dev/null
++++ b/tests/Api.Tests/Application/FakeWidgetRepository.cs
+@@ -0,0 +1,64 @@
++using Application.Common;
++using Application.Widgets;
++using Domain.Widgets;
++
++namespace Api.Tests.Application;
++
++/// <summary>
++/// Hand-written in-memory repository double. Mirrors the contract of the EF repository,
++/// including the domain concurrency exception on a stale update (B6 without a mocking framework).
++/// </summary>
++internal sealed class FakeWidgetRepository : IWidgetRepository
++{
++    private readonly Dictionary<WidgetId, Widget> _widgets = [];
++
++    public Task<Widget?> GetByIdAsync(WidgetId id, CancellationToken cancellationToken)
++    {
++        cancellationToken.ThrowIfCancellationRequested();
++        _widgets.TryGetValue(id, out var widget);
++        return Task.FromResult(widget);
++    }
++
++    public Task<IReadOnlyList<Widget>> ListAsync(PageRequest page, CancellationToken cancellationToken)
++    {
++        cancellationToken.ThrowIfCancellationRequested();
++        IReadOnlyList<Widget> items = _widgets.Values
++            .OrderBy(widget => widget.CreatedAtUtc)
++            .ThenBy(widget => widget.Id)
++            .Skip(page.Skip)
++            .Take(page.PageSize)
++            .ToList();
++        return Task.FromResult(items);
++    }
++
++    public Task<int> CountAsync(CancellationToken cancellationToken)
++    {
++        cancellationToken.ThrowIfCancellationRequested();
++        return Task.FromResult(_widgets.Count);
++    }
++
++    public Task AddAsync(Widget widget, CancellationToken cancellationToken)
++    {
++        cancellationToken.ThrowIfCancellationRequested();
++        _widgets[widget.Id] = widget;
++        return Task.CompletedTask;
++    }
++
++    public Task UpdateAsync(Widget widget, CancellationToken cancellationToken)
++    {
++        cancellationToken.ThrowIfCancellationRequested();
++        if (!_widgets.ContainsKey(widget.Id))
++        {
++            throw new InvalidOperationException("Cannot update a widget that was never added.");
++        }
++
++        _widgets[widget.Id] = widget;
++        return Task.CompletedTask;
++    }
++}
++
++/// <summary>Settable clock so service tests assert deterministic timestamps.</summary>
++internal sealed class FakeClock(DateTimeOffset now) : IClock
++{
++    public DateTimeOffset UtcNow { get; set; } = now;
++}
+diff --git a/tests/Api.Tests/Application/WidgetServiceTests.cs b/tests/Api.Tests/Application/WidgetServiceTests.cs
+new file mode 100644
+index 0000000..e31e161
+--- /dev/null
++++ b/tests/Api.Tests/Application/WidgetServiceTests.cs
+@@ -0,0 +1,122 @@
++using Application.Common;
++using Application.Widgets;
++using Domain.Widgets;
++using Microsoft.Extensions.Logging.Abstractions;
++
++namespace Api.Tests.Application;
++
++public sealed class WidgetServiceTests
++{
++    private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
++
++    private readonly FakeClock _clock = new(Now);
++    private readonly WidgetService _service;
++
++    public WidgetServiceTests()
++    {
++        _service = new WidgetService(new FakeWidgetRepository(), _clock, NullLogger<WidgetService>.Instance);
++    }
++
++    [Fact]
++    public async Task CreateAsync_ValidRequest_ReturnsVersion1Response()
++    {
++        var created = await _service.CreateAsync(new CreateWidgetRequest(" alpha ", "desc"), CancellationToken.None);
++
++        Assert.NotEqual(Guid.Empty, created.Id);
++        Assert.Equal("alpha", created.Name);
++        Assert.Equal("desc", created.Description);
++        Assert.Equal(1, created.Version);
++        Assert.Equal(Now, created.CreatedAtUtc);
++    }
++
++    [Fact]
++    public async Task CreateAsync_MissingName_ThrowsValidationWithFieldError()
++    {
++        var exception = await Assert.ThrowsAsync<RequestValidationException>(
++            () => _service.CreateAsync(new CreateWidgetRequest(" ", null), CancellationToken.None));
++
++        Assert.True(exception.Errors.ContainsKey("name"));
++    }
++
++    [Fact]
++    public async Task CreateAsync_NameTooLong_ThrowsValidationWithFieldError()
++    {
++        var exception = await Assert.ThrowsAsync<RequestValidationException>(
++            () => _service.CreateAsync(new CreateWidgetRequest(new string('x', Widget.MaxNameLength + 1), null), CancellationToken.None));
++
++        Assert.True(exception.Errors.ContainsKey("name"));
++    }
++
++    [Fact]
++    public async Task GetAsync_UnknownId_ThrowsNotFound()
++    {
++        await Assert.ThrowsAsync<NotFoundException>(
++            () => _service.GetAsync(Guid.NewGuid(), CancellationToken.None));
++    }
++
++    [Fact]
++    public async Task UpdateAsync_WithCurrentVersion_SucceedsAndIncrementsVersion()
++    {
++        var created = await _service.CreateAsync(new CreateWidgetRequest("alpha", null), CancellationToken.None);
++        _clock.UtcNow = Now.AddMinutes(10);
++
++        var updated = await _service.UpdateAsync(
++            created.Id,
++            new UpdateWidgetRequest("beta", "v2", created.Version),
++            CancellationToken.None);
++
++        Assert.Equal("beta", updated.Name);
++        Assert.Equal(2, updated.Version);
++        Assert.Equal(Now.AddMinutes(10), updated.UpdatedAtUtc);
++    }
++
++    [Fact]
++    public async Task UpdateAsync_WithStaleVersion_ThrowsConcurrencyConflict()
++    {
++        var created = await _service.CreateAsync(new CreateWidgetRequest("alpha", null), CancellationToken.None);
++        await _service.UpdateAsync(created.Id, new UpdateWidgetRequest("beta", null, 1), CancellationToken.None);
++
++        var conflict = await Assert.ThrowsAsync<ConcurrencyConflictException>(
++            () => _service.UpdateAsync(created.Id, new UpdateWidgetRequest("gamma", null, 1), CancellationToken.None));
++
++        Assert.Equal(1, conflict.ExpectedVersion);
++        Assert.Equal(2, conflict.ActualVersion);
++    }
++
++    [Fact]
++    public async Task UpdateAsync_MissingExpectedVersion_ThrowsValidation()
++    {
++        var created = await _service.CreateAsync(new CreateWidgetRequest("alpha", null), CancellationToken.None);
++
++        var exception = await Assert.ThrowsAsync<RequestValidationException>(
++            () => _service.UpdateAsync(created.Id, new UpdateWidgetRequest("beta", null, 0), CancellationToken.None));
++
++        Assert.True(exception.Errors.ContainsKey("expectedVersion"));
++    }
++
++    [Fact]
++    public async Task ListAsync_ReturnsPagedResultsOrderedByCreation()
++    {
++        for (var i = 0; i < 5; i++)
++        {
++            _clock.UtcNow = Now.AddMinutes(i);
++            await _service.CreateAsync(new CreateWidgetRequest($"widget-{i}", null), CancellationToken.None);
++        }
++
++        var page = await _service.ListAsync(PageRequest.Create(page: 2, pageSize: 2), CancellationToken.None);
++
++        Assert.Equal(5, page.TotalCount);
++        Assert.Equal(3, page.TotalPages);
++        Assert.Equal(2, page.Items.Count);
++        Assert.Equal("widget-2", page.Items[0].Name);
++        Assert.Equal("widget-3", page.Items[1].Name);
++    }
++
++    [Fact]
++    public void PageRequest_Create_ClampsPageAndPageSize()
++    {
++        Assert.Equal(new PageRequest(1, PageRequest.DefaultPageSize), PageRequest.Create(null, null));
++        Assert.Equal(new PageRequest(1, 1), PageRequest.Create(page: -3, pageSize: 0));
++        Assert.Equal(new PageRequest(4, PageRequest.MaxPageSize), PageRequest.Create(page: 4, pageSize: 10_000));
++    }
++}
+diff --git a/tests/Api.Tests/Architecture/ArchitectureTests.cs b/tests/Api.Tests/Architecture/ArchitectureTests.cs
+new file mode 100644
+index 0000000..667db2b
+--- /dev/null
++++ b/tests/Api.Tests/Architecture/ArchitectureTests.cs
+@@ -0,0 +1,66 @@
++using System.Reflection;
++using Domain.Widgets;
++using Infrastructure.Persistence;
++using AppWidgetRepository = global::Application.Widgets.IWidgetRepository;
++using AppWidgetService = global::Application.Widgets.WidgetService;
++
++namespace Api.Tests.Architecture;
++
++/// <summary>
++/// B1 guardrails: the layering is enforced by project references AND pinned by these tests,
++/// so a future reference that breaks a boundary fails the build instead of silently eroding it.
++/// </summary>
++public sealed class ArchitectureTests
++{
++    private static string[] ReferencedAssemblyNames(Assembly assembly) =>
++        assembly.GetReferencedAssemblies()
++            .Select(reference => reference.Name ?? string.Empty)
++            .ToArray();
++
++    [Fact]
++    public void Domain_HasNoDependencies_OnFrameworksOrInfrastructure()
++    {
++        var references = ReferencedAssemblyNames(typeof(Widget).Assembly);
++
++        Assert.DoesNotContain(references, name => name.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal));
++        Assert.DoesNotContain(references, name => name.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal));
++        Assert.DoesNotContain(references, name => name.StartsWith("Npgsql", StringComparison.Ordinal));
++        Assert.DoesNotContain(references, name => name.StartsWith("OpenTelemetry", StringComparison.Ordinal));
++    }
++
++    [Fact]
++    public void Application_DependsOnDomain_ButNotOnInfrastructureOrApi()
++    {
++        var applicationAssembly = typeof(AppWidgetService).Assembly;
++        var references = ReferencedAssemblyNames(applicationAssembly);
++
++        Assert.Contains(typeof(Widget).Assembly.GetName().Name, references);
++        Assert.DoesNotContain(references, name => name.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal));
++        Assert.DoesNotContain(references, name => name.StartsWith("Npgsql", StringComparison.Ordinal));
++        Assert.DoesNotContain(references, name => name.Contains("Infrastructure", StringComparison.Ordinal));
++        Assert.DoesNotContain(references, name => name.Contains("Api", StringComparison.Ordinal));
++    }
++
++    [Fact]
++    public void Infrastructure_IsTheOnlyLayerThatKnowsEfCoreAndPostgres()
++    {
++        var infrastructureAssembly = typeof(AppDbContext).Assembly;
++        var references = ReferencedAssemblyNames(infrastructureAssembly);
++
++        Assert.Contains(references, name => name.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal));
++        Assert.Contains(references, name => name.StartsWith("Npgsql", StringComparison.Ordinal));
++
++        // And no DbContext type leaks into the Application or Domain assemblies.
++        var dbContextFullName = typeof(AppDbContext).FullName;
++        Assert.NotNull(dbContextFullName);
++        Assert.Null(typeof(AppWidgetService).Assembly.GetType(dbContextFullName));
++        Assert.Null(typeof(Widget).Assembly.GetType(dbContextFullName));
++    }
++
++    [Fact]
++    public void RepositoryAbstraction_LivesInApplication_ImplementationInInfrastructure()
++    {
++        Assert.Equal(typeof(AppWidgetService).Assembly, typeof(AppWidgetRepository).Assembly);
++        Assert.Equal(typeof(AppDbContext).Assembly, typeof(Infrastructure.Persistence.WidgetRepository).Assembly);
++    }
++}
+diff --git a/tests/Api.Tests/Domain/WidgetTests.cs b/tests/Api.Tests/Domain/WidgetTests.cs
+new file mode 100644
+index 0000000..2bf1dbd
+--- /dev/null
++++ b/tests/Api.Tests/Domain/WidgetTests.cs
+@@ -0,0 +1,81 @@
++using Domain;
++using Domain.Widgets;
++
++namespace Api.Tests.Domain;
++
++public sealed class WidgetTests
++{
++    private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
++
++    [Fact]
++    public void Create_TrimsNameAndDescription_AndStartsAtVersion1()
++    {
++        var widget = Widget.Create(WidgetId.NewId(), "  alpha  ", "  first  ", Now);
++
++        Assert.Equal("alpha", widget.Name);
++        Assert.Equal("first", widget.Description);
++        Assert.Equal(1, widget.Version);
++        Assert.Equal(Now, widget.CreatedAtUtc);
++        Assert.Equal(Now, widget.UpdatedAtUtc);
++    }
++
++    [Theory]
++    [InlineData("")]
++    [InlineData("   ")]
++    [InlineData(null)]
++    public void Create_EmptyName_ThrowsDomainException(string? name)
++    {
++        Assert.Throws<DomainException>(() => Widget.Create(WidgetId.NewId(), name, "d", Now));
++    }
++
++    [Fact]
++    public void Create_NameTooLong_ThrowsDomainException()
++    {
++        var tooLong = new string('x', Widget.MaxNameLength + 1);
++        Assert.Throws<DomainException>(() => Widget.Create(WidgetId.NewId(), tooLong, null, Now));
++    }
++
++    [Fact]
++    public void Create_DescriptionTooLong_ThrowsDomainException()
++    {
++        var tooLong = new string('x', Widget.MaxDescriptionLength + 1);
++        Assert.Throws<DomainException>(() => Widget.Create(WidgetId.NewId(), "ok", tooLong, Now));
++    }
++
++    [Fact]
++    public void Update_WithCurrentVersion_IncrementsVersionAndTouchesUpdatedAt()
++    {
++        var widget = Widget.Create(WidgetId.NewId(), "alpha", null, Now);
++        var later = Now.AddMinutes(5);
++
++        widget.Update("beta", "changed", expectedVersion: 1, later);
++
++        Assert.Equal("beta", widget.Name);
++        Assert.Equal("changed", widget.Description);
++        Assert.Equal(2, widget.Version);
++        Assert.Equal(later, widget.UpdatedAtUtc);
++        Assert.Equal(Now, widget.CreatedAtUtc);
++    }
++
++    [Fact]
++    public void Update_WithStaleVersion_ThrowsConcurrencyConflictWithVersions()
++    {
++        var widget = Widget.Create(WidgetId.NewId(), "alpha", null, Now);
++        widget.Update("beta", null, expectedVersion: 1, Now.AddMinutes(1));
++
++        var conflict = Assert.Throws<ConcurrencyConflictException>(
++            () => widget.Update("gamma", null, expectedVersion: 1, Now.AddMinutes(2)));
++
++        Assert.Equal(1, conflict.ExpectedVersion);
++        Assert.Equal(2, conflict.ActualVersion);
++        Assert.Equal("beta", widget.Name);
++        Assert.Equal(2, widget.Version);
++    }
++
++    [Fact]
++    public void WidgetId_ParseRejectsEmptyGuid()
++    {
++        Assert.Throws<DomainException>(() => WidgetId.Parse(Guid.Empty));
++        Assert.Equal(Guid.Empty, default(WidgetId).Value);
++    }
++}
+diff --git a/tests/Api.Tests/Integration/TestAppFactory.cs b/tests/Api.Tests/Integration/TestAppFactory.cs
+new file mode 100644
+index 0000000..5cfee49
+--- /dev/null
++++ b/tests/Api.Tests/Integration/TestAppFactory.cs
+@@ -0,0 +1,39 @@
++using Infrastructure.Persistence;
++using Microsoft.AspNetCore.Hosting;
++using Microsoft.AspNetCore.Mvc.Testing;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.Extensions.DependencyInjection;
++
++namespace Api.Tests.Integration;
++
++/// <summary>
++/// Hosts the real API pipeline with the PostgreSQL DbContext swapped for an isolated
++/// EF Core in-memory database (B6). Production composition is untouched apart from that swap.
++/// </summary>
++public sealed class TestAppFactory : WebApplicationFactory<Program>
++{
++    private readonly string _databaseName = $"widgets-{Guid.NewGuid():N}";
++
++    protected override void ConfigureWebHost(IWebHostBuilder builder)
++    {
++        builder.UseEnvironment("Testing");
++        builder.ConfigureServices(services =>
++        {
++            // Remove every EF registration, not just DbContextOptions<T>: the options-factory
++            // resolves all IDbContextOptionsConfiguration<T> services, so a leftover Npgsql
++            // configuration would register two providers and EF Core would refuse to start.
++            var efDescriptors = services.Where(descriptor =>
++                    descriptor.ServiceType == typeof(AppDbContext)
++                    || descriptor.ServiceType == typeof(DbContextOptions<AppDbContext>)
++                    || descriptor.ServiceType == typeof(DbContextOptions)
++                    || (descriptor.ServiceType.FullName?.Contains("DbContextOptionsConfiguration", StringComparison.Ordinal) ?? false))
++                .ToArray();
++            foreach (var descriptor in efDescriptors)
++            {
++                services.Remove(descriptor);
++            }
++
++            services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(_databaseName));
++        });
++    }
++}
+diff --git a/tests/Api.Tests/Integration/WidgetApiTests.cs b/tests/Api.Tests/Integration/WidgetApiTests.cs
+new file mode 100644
+index 0000000..29b9655
+--- /dev/null
++++ b/tests/Api.Tests/Integration/WidgetApiTests.cs
+@@ -0,0 +1,133 @@
++using System.Net;
++using System.Net.Http.Json;
++using Application.Common;
++using Application.Widgets;
++
++namespace Api.Tests.Integration;
++
++public sealed class WidgetApiTests(TestAppFactory factory) : IClassFixture<TestAppFactory>
++{
++    private HttpClient CreateClient() => factory.CreateClient();
++
++    private static string UniqueName(string prefix) => $"{prefix}-{Guid.NewGuid():N}";
++
++    [Fact]
++    public async Task Post_ValidWidget_Returns201WithLocationAndBody()
++    {
++        using var client = CreateClient();
++        var name = UniqueName("created");
++
++        using var response = await client.PostAsJsonAsync("/api/widgets", new CreateWidgetRequest(name, "desc"));
++
++        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
++        var created = await response.Content.ReadFromJsonAsync<WidgetResponse>();
++        Assert.NotNull(created);
++        Assert.Equal(name, created.Name);
++        Assert.Equal(1, created.Version);
++        Assert.NotNull(response.Headers.Location);
++        Assert.Contains(created.Id.ToString(), response.Headers.Location.ToString());
++    }
++
++    [Fact]
++    public async Task Post_InvalidWidget_Returns400ProblemDetailsWithErrors()
++    {
++        using var client = CreateClient();
++
++        using var response = await client.PostAsJsonAsync("/api/widgets", new CreateWidgetRequest(string.Empty, null));
++
++        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
++        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
++        var body = await response.Content.ReadAsStringAsync();
++        Assert.Contains("\"errors\"", body);
++        Assert.Contains("\"status\":400", body);
++    }
++
++    [Fact]
++    public async Task Get_MissingWidget_Returns404ProblemDetails()
++    {
++        using var client = CreateClient();
++
++        using var response = await client.GetAsync($"/api/widgets/{Guid.NewGuid()}");
++
++        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
++        var body = await response.Content.ReadAsStringAsync();
++        Assert.Contains("was not found", body);
++    }
++
++    [Fact]
++    public async Task RoundTrip_CreateGetUpdate_WithStaleVersionConflict()
++    {
++        using var client = CreateClient();
++        var name = UniqueName("roundtrip");
++        using var createResponse = await client.PostAsJsonAsync("/api/widgets", new CreateWidgetRequest(name, null));
++        var created = await createResponse.Content.ReadFromJsonAsync<WidgetResponse>();
++        Assert.NotNull(created);
++
++        using var getResponse = await client.GetAsync($"/api/widgets/{created.Id}");
++        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
++        var fetched = await getResponse.Content.ReadFromJsonAsync<WidgetResponse>();
++        Assert.NotNull(fetched);
++        Assert.Equal(name, fetched.Name);
++
++        using var updateResponse = await client.PutAsJsonAsync(
++            $"/api/widgets/{created.Id}",
++            new UpdateWidgetRequest("renamed", null, fetched.Version));
++        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
++        var updated = await updateResponse.Content.ReadFromJsonAsync<WidgetResponse>();
++        Assert.NotNull(updated);
++        Assert.Equal("renamed", updated.Name);
++        Assert.Equal(2, updated.Version);
++
++        using var staleResponse = await client.PutAsJsonAsync(
++            $"/api/widgets/{created.Id}",
++            new UpdateWidgetRequest("stale-write", null, ExpectedVersion: 1));
++        Assert.Equal(HttpStatusCode.Conflict, staleResponse.StatusCode);
++        var conflictBody = await staleResponse.Content.ReadAsStringAsync();
++        Assert.Contains("Concurrency conflict", conflictBody);
++    }
++
++    [Fact]
++    public async Task GetList_ReturnsPagedEnvelopeContainingCreatedWidget()
++    {
++        using var client = CreateClient();
++        var name = UniqueName("listed");
++        using var createResponse = await client.PostAsJsonAsync("/api/widgets", new CreateWidgetRequest(name, null));
++        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
++
++        using var response = await client.GetAsync("/api/widgets?page=1&pageSize=100");
++
++        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
++        var page = await response.Content.ReadFromJsonAsync<PagedResult<WidgetResponse>>();
++        Assert.NotNull(page);
++        Assert.Contains(page.Items, item => item.Name == name);
++        Assert.Equal(1, page.Page);
++    }
++
++    [Fact]
++    public async Task Health_Live_ReturnsHealthyWithoutTouchingDatabase()
++    {
++        using var client = CreateClient();
++
++        using var response = await client.GetAsync("/health/live");
++
++        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
++        Assert.Contains("Healthy", await response.Content.ReadAsStringAsync());
++    }
++
++    [Fact]
++    public async Task CorrelationId_EchoesIncomingHeader_AndGeneratesOneWhenAbsent()
++    {
++        using var client = CreateClient();
++        using var request = new HttpRequestMessage(HttpMethod.Get, "/health/live");
++        request.Headers.Add("X-Correlation-Id", "test-correlation-123");
++
++        using var response = await client.SendAsync(request);
++
++        Assert.True(response.Headers.TryGetValues("X-Correlation-Id", out var values));
++        Assert.Equal("test-correlation-123", Assert.Single(values));
++
++        using var generatedResponse = await client.GetAsync("/health/live");
++        Assert.True(generatedResponse.Headers.TryGetValues("X-Correlation-Id", out var generated));
++        Assert.False(string.IsNullOrWhiteSpace(Assert.Single(generated)));
++    }
++}

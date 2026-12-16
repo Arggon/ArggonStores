@@ -1,0 +1,12 @@
+Fixing your stale cart-cleanup skill — first inspecting the draft and its broken references.
+The draft file is missing from disk, so I'll rebuild it in place from the real cart code — searching for the existing cleanup patterns first.
+Found the hourly BackgroundService pattern and the cart entity (`UpdatedAt`, tenant-scoped). Now checking how deletions and tenant scoping work before writing.
+All anchors verified — cascade delete at `PosDbContext.cs:714`, hourly `PeriodicTimer` pattern, `Jobs:Enabled` gate, and the `RunAsPlatform` allowlist. Writing the rebuilt skill now (the file was absent, so this creates it in place as the only change).
+Rebuilt `.opencode/skills/expired-cart-cleanup/SKILL.md` (61 lines; the draft was absent on disk) as the only change:
+
+- Fixed frontmatter `name` to `expired-cart-cleanup` and replaced the vague description with a `Use when …` line carrying quoted triggers (“clean up expired carts”, “delete stale carts”) plus explicit exclusions.
+- Replaced the prose dump with a When/Do/Never/Verify decision table and a comment-free before/after pair, keeping the topic: hourly, API-hosted cleanup of carts not updated for 30 days, anchored to verified local `path:line` references (`UpdatedAt` cutoff, `PeriodicTimer` hourly pattern, `jobsEnabled` registration, `RunAsPlatform` allowlist, batched cascade delete).
+- Removed the broken `references/guide.md` link (no relative links remain) and the HTML comment.
+- Added a `## Sources` section with seven pinned 40-character-SHA URLs.
+
+Verified: line count, name/description/YAML parsing, decision-table header, zero relative links, zero HTML comments, and 7 pinned URLs all pass; `scripts/verify-skills.sh` fails only on the pre-existing missing root `AGENTS.md` (it fails the existing `skill-authoring` skill the same way), which was out of scope under the edit-only-this-file constraint.

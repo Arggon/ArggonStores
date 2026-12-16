@@ -1,0 +1,55 @@
+diff --git a/src/api/ArggonStores.Api/Controllers/StoresController.cs b/src/api/ArggonStores.Api/Controllers/StoresController.cs
+index 877c90c..7bb4f41 100644
+--- a/src/api/ArggonStores.Api/Controllers/StoresController.cs
++++ b/src/api/ArggonStores.Api/Controllers/StoresController.cs
+@@ -395,10 +395,11 @@ public class StoresController : ControllerBase
+     }
+ 
+     [HttpGet("{storeId:guid}/version")]
+-    public async Task<ActionResult> GetStockVersion(Guid storeId)
++    [ProducesResponseType(typeof(StockVersionResponse), StatusCodes.Status200OK)]
++    public async Task<ActionResult<StockVersionResponse>> GetStockVersion(Guid storeId)
+     {
+         var stockVersion = await _stockVersionService.GetAsync(storeId, HttpContext.RequestAborted);
+-        return Ok(new { stockVersion });
++        return Ok(new StockVersionResponse { StockVersion = stockVersion });
+     }
+ 
+     [HttpGet("{storeId:guid}/products")]
+diff --git a/src/blazor/ArggonStores.Web/Models/Common.cs b/src/blazor/ArggonStores.Web/Models/Common.cs
+index 6a4ddeb..7a3c643 100644
+--- a/src/blazor/ArggonStores.Web/Models/Common.cs
++++ b/src/blazor/ArggonStores.Web/Models/Common.cs
+@@ -98,9 +98,4 @@ public record ProblemDetails
+     public Dictionary<string, JsonElement>? Extensions { get; init; }
+ }
+ 
+-public class StockVersionResponse
+-{
+-    public string? StockVersion { get; set; }
+-}
+-
+ 
+diff --git a/src/blazor/ArggonStores.Web/Services/StockVersionService.cs b/src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+index 4b3c933..0317ea2 100644
+--- a/src/blazor/ArggonStores.Web/Services/StockVersionService.cs
++++ b/src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+@@ -1,4 +1,4 @@
+-using ArggonStores.Web.Models;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Web.Services.Abstractions;
+ 
+ namespace ArggonStores.Web.Services;
+diff --git a/src/shared/ArggonStores.Shared/Inventory/Inventory.cs b/src/shared/ArggonStores.Shared/Inventory/Inventory.cs
+index a1e6a20..fd9dbd3 100644
+--- a/src/shared/ArggonStores.Shared/Inventory/Inventory.cs
++++ b/src/shared/ArggonStores.Shared/Inventory/Inventory.cs
+@@ -87,3 +87,8 @@ public record StoreProductPriceDto
+     public decimal Price { get; init; }
+     public DateTime UpdatedAt { get; init; }
+ }
++
++public record StockVersionResponse
++{
++    public string StockVersion { get; init; } = string.Empty;
++}

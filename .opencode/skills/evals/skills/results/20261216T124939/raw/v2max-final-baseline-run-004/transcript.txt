@@ -1,0 +1,9 @@
+Fixing the 409 conflict path for CreateProduct — mapping the coded ProblemDetails shape the client already understands.
+Categories build coded 409s with `Conflict(problem)` — now checking other controllers for the exact Title, code key, and phrasing pattern.
+No barcode pre-check in ProductService, so the unique-violation race surfaces as `DbUpdateException`. Checking existing reload-and-retry wording next.
+Existing tests assert the shared code constant literally, but no product code constant exists yet — checking inline code conventions in other controllers.
+Title is rarely asserted in this repo's tests. Now weighing the exact code strings against existing duplicate naming patterns.
+EF Core is already referenced by the Api project. Checking the API docs' description of the unified shape before deciding Title.
+Decided: two inline catches (concurrency first), `Conflict(problem)` with `Title="Bad Request"`, `Type="about:blank"`, `Status=409`, `Extensions["code"]` distinct per exception, warning logs. Applying now.
+Build succeeded. Running the existing controller unit tests as a sanity check.
+Changed only `src/api/ArggonStores.Api/Controllers/ProductsController.cs`: added inline 409 coded `ProblemDetails` handling (with warning logging and distinct codes) for `DbUpdateConcurrencyException` and `DbUpdateException` in `CreateProduct`, leaving the 201 and validation paths unchanged. Verified with a successful API build and the existing `ProductsCatalogControllerTests` (2 passed).

@@ -1,0 +1,17 @@
+Adding Categories integration tests for cross-store and duplicate-name behaviour — first reusing your existing Postgres fixture to pin the real pipeline responses.
+The existing harness scopes by store via tenant filters — now checking whether a same-named category in another store is treated as a duplicate or stays isolated.
+Categories don't appear tenant-filtered — they may be a shared catalog — so I'm verifying how other tests treat cross-store visibility before writing assertions that would fail.
+An existing test explicitly pins that a store token reads both stores' categories — so the cross-store bullet conflicts with the real pipeline. I'll probe the actual responses first, then write tests that pass against observed behaviour while documenting the discrepancy.
+Second-store tokens require an active store row or they're rejected at token validation. Checking the catalog-ownership docs to confirm categories are a shared taxonomy for reads but owned for writes.
+Baseline passed (22/22). Now adding the four scenarios to `CategoriesControllerTests`, seeding a second active store with its own category so cross-store tokens validate.
+Tests are in — now wiring the anonymous/other-store client helpers reusing the existing JWT token generator and rate-limit partition.
+Added 5 integration tests to `tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs`, reusing the existing `PostgreSqlDatabaseFixture`/`IntegrationTestFactory` harness, `X-Test-Partition` headers, and JWT token generator (plus a seeded second active store with its own `OtherStorePantry` category):
+
+- Manager list: 200 with seeded `Food` category present.
+- Unauthenticated request: 401, seeded category id absent from body.
+- Second-store duplicate creates (its own `OtherStorePantry`, and first-store name `Food`): both observed as **409** with code `duplicate-category-name`; response body contains neither category ids nor the first store id, and category counts are unchanged.
+- Cross-store write: other-store manager PUT on the first-store category returns 403 and leaves it unchanged.
+
+Discrepancy found: the “different store token cannot see the first-store category” bullet does not hold in the real pipeline — `GET /api/categories` is a shared catalog across stores (also pinned by the existing `StoreScopePolicyTests`). I pinned the observed read behaviour and the real write isolation (403) instead of asserting a failing visibility claim.
+
+Result: `CategoriesControllerTests` filtered run — **27 passed, 0 failed** (22 baseline + 5 new). TRX evidence: `TestResults/categories-new/_omarchy_2026-12-15_13_25_53_net11.0.trx` (trx-guard PASS).

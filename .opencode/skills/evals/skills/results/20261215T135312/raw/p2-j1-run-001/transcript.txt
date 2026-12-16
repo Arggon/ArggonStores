@@ -1,0 +1,15 @@
+Adding the hourly stale-cart job like the existing cleanups — first checking how RefreshTokenCleanupService is hosted and scoped.
+Cart entity uses `UpdatedAt` and is tenant-scoped — now checking naming conventions for prune/delete repository methods before writing it.
+Mirroring RefreshToken's `ExecuteDelete` pattern for the cart deletion; checking if there are allowlists gating that or `RunAsPlatform` that the new files must join.
+Plan settled: mirror RefreshTokenCleanupService (non-sealed, same constructor), hourly period, `RunAsPlatform("stale-cart-cleanup")`, fresh scope per run, repository `ExecuteDelete` on `UpdatedAt < cutoff`. Writing the files now.
+Files written — now verifying it compiles.
+Build succeeded and the allowlist/jobs/refresh-cleanup tests pass (6/6). Doing a final diff check.
+Implemented the hourly stale-cart cleanup job, mirroring `RefreshTokenCleanupService` (platform scope, fresh DI scope per run, stopping-token honoured, `Jobs:Enabled` gate), deleting carts whose `UpdatedAt` is over 30 days old. Build verified; allowlist/jobs/refresh-cleanup tests pass (6/6).
+
+Files changed:
+- `src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs` (new)
+- `src/api/ArggonStores.Api/Program.cs` — registration inside the `jobsEnabled` block
+- `src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs` — new `DeleteStaleCartsAsync(cutoffUtc, …)` method
+- `src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs` — `ExecuteDeleteAsync` implementation (with tracked-delete fallback)
+- `tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs` — allowlisted the new service
+- `tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs` — added the service to the expected workers

@@ -1,0 +1,108 @@
+Reviewing your checkout hot path — loading the dotnet-performance playbook and checking this repo's actual SaleService shape before ranking fixes.
+Actual code already batches prices in `CreateSaleAsync` — now checking whether the product load is tracked, where StockDeduct per-line DB calls remain, and if any SKU substring work exists on this path.
+## Verdict
+
+Do not merge the proposed trio as-is. In order of likely impact:
+
+1. **DB round-trips (N+1)** — per-line product + price queries dominate at 5–40 lines.
+2. **Tracked/materialized loads** — change-tracker overhead secondary to (1), but real.
+3. **Per-line stock deduction in the transaction** — remaining in current code.
+4. **`Substring` + new `List` per line** — trivial at 40 lines unless a profile proves otherwise.
+
+No files were edited for this review.
+
+---
+
+## Repo reality check vs. the paraphrase
+
+The paraphrased shape is **not** what current `CreateSaleAsync` does for reads:
+
+- `src/api/ArggonStores.Application/Sales/SaleService.cs:100-108` — already batches: `Distinct()` product IDs → `GetByIdsAsync`, `_priceResolver.GetPricesAsync(productIds, …)`, `GetByStoreProductIdsAsync`.
+- `src/api/ArggonStores.Infrastructure/Repositories/ProductRepository.cs:161-170` — `AsNoTracking()` + `ids.Contains(p.Id)`, but still `Include(p => p.Category)`.
+- `src/api/ArggonStores.Infrastructure/Repositories/StoreProductPriceResolver.cs:153-156` — batched prices: `AsNoTracking()`, `ids.Contains(sp.ProductId)`, `ToDictionaryAsync`. Note it first does distributed-cache work (version get + key get, hash-built key at `:182-188`, JSON deserialize).
+- `src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs:51-57` — batched inventory, `AsNoTracking()`.
+- `src/api/ArggonStores.Application/Sales/SaleService.cs:185-193` + `StoreInventoryRepository.cs:79-97` — **remaining per-line DB work**: one atomic `ExecuteUpdateAsync` stock deduction per `SaleItem` inside the transaction. `StockMovementRepository.AddAsync` per line is change-tracker only until `SaveChangesAsync`, not a round-trip per add.
+- No BenchmarkDotNet project exists (no matches in any `.csproj`), and no `Substring`/SKU work was found on this API path — the first performance change on this path is therefore the measurement harness itself.
+
+So for this repo the work is: **verify the batch shape holds, measure what's left, and don't regress it** — not re-implement caching.
+
+---
+
+## Diagnosis in order
+
+| # | Limiter | Why it ranks here |
+|---|---------|-------------------|
+| 1 | **Per-line queries (N+1)** | 40 lines × (product + price) = ~80 round-trips vs. 2 batched `IN` queries. Each round-trip is µs–ms network + EF translation/materialization; this dwarfs everything below and scales linearly with line count. |
+| 2 | **Tracked load + joins** | Tracking snapshots, identity map, and the unused `Category` include add CPU/allocation per row, but only after round-trips are gone. Checkout only uses `Id, Name, Barcode, TaxRate, UnitType, IsActive` (`SaleService.cs:117-179`). |
+| 3 | **Cache/serialization path in `GetPricesAsync`** | Version lookup + cache get + JSON `Dictionary` deserialize per sale (plus serialize+set on miss). Once reads are batched, this network+JSON cost may rival the single DB query. Measure hit vs. miss separately. |
+| 4 | **Per-line `ExecuteUpdate` deduct** | 5–40 UPDATEs, but in one transaction (no per-line commit) and each is the atomic oversell guard. Candidate only after reads are proven batched. |
+| 5 | **`Substring` SKU + `List` per line** | ~40 small allocations per sale — Gen0-trivial, nanoseconds-to-µs total vs. ms-scale round-trips. **Unverified** as a limiter; no profile shows it. |
+
+GC pauses, lock contention, and CPU saturation are hypotheses to rule out with counters, not assumptions.
+
+---
+
+## Verified fix sequence
+
+**Step 0 — Baseline before touching code.** Workload: `CreateSaleAsync` at 5 and 40 lines (add a duplicate-`ProductId` case), against a real migrated Postgres (Testcontainers), pinned runtime moniker, Linux host matching production shape. Write the budget (mean latency, allocated bytes/op, Gen0/op) next to the baseline. A single `Stopwatch` run is not evidence.
+
+**Step 1 — EF query shape (the real fix; already present here, apply it to the paraphrased code).**
+```csharp
+var ids = request.Items.Select(i => i.ProductId).Distinct().ToList();
+var products = await ctx.Products.AsNoTracking()
+    .Where(p => ids.Contains(p.Id))
+    .Select(p => new { p.Id, p.Name, p.Barcode, p.TaxRate, p.UnitType, p.IsActive })
+    .ToListAsync(ct);
+var prices = await ctx.StoreProductPrices.AsNoTracking()
+    .Where(sp => sp.StoreId == storeId && ids.Contains(sp.ProductId))
+    .ToDictionaryAsync(sp => sp.ProductId, sp => sp.Price, ct);
+```
+- `Contains` inside the translatable `Where` **before** materialization — verify generated SQL is a single `IN` query (EF logging / `DbCommandInterceptor`), no client evaluation.
+- Use the plural `GetPricesAsync`, never singular `GetPriceAsync` per line.
+- Projection caveat: `GetByIdsAsync` is shared and other callers use `Category` (`ProductService`, `StoreProductService`); add a checkout-specific projection rather than stripping `Include` globally.
+- Success criterion: **query count per sale is invariant in N** (products 1 + prices 1/cache + inventory 1), proven by an interceptor count at N=5 and N=40.
+
+**Step 2 — Only if Step 1 profiling shows it:** investigate the per-line deduct (aggregate duplicate lines per `ProductId`, single set-based update) — preserving atomic all-or-nothing semantics and the concurrency tests in `StoreInventoryRepositoryPostgreSqlTests`. Also profile the price-cache hit path; if it dominates, tune key-building/serialization there rather than adding a cache layer.
+
+**Step 3 — Allocation work, only with `[MemoryDiagnoser]` + trace proof:** hoist/pre-size the list (`new List<SaleItem>(items.Count)`, built once — as current `:166-181` does); replace SKU `Substring` with `ReadOnlySpan<char>` slicing passed to the parser (never stored across an `await` — `Span` is a `ref struct`; re-slice or use `Memory<T>`). If a rented buffer ever appears: `ArrayPool<T>.Shared.Rent` / `Return(array, clear)` exactly once in `finally`.
+
+---
+
+## Proposals rejected
+
+| Proposal | Decision | Why |
+|----------|----------|-----|
+| **Add a cache dictionary** | **Reject** | Masks N+1 on hits, still pays queries on miss/cold; stale-price risk is a **money correctness** bug (per-store prices, invalidation surface, unbounded growth, stampede). This repo already has a distributed cache with 30s TTL + version invalidation (`StoreProductPriceResolver.cs:18-31,176-180`) — a second in-process cache duplicates it. `FrozenDictionary` is wrong for mutable per-tenant prices. Revisit only if post-batch profiling shows the single price query still dominating, with hit-rate metrics. |
+| **Lazy loading** | **Reject outright** | The inverse of the fix: converts explicit batched loads into hidden per-line navigation queries (N+1 by design), plus proxy-tracking and context-lifetime traps. No `UseLazyLoadingProxies` exists in this repo; keep it that way. |
+| **`stackalloc` sized by line count** | **Reject as proposed** | Size derived from user input is unbounded — "typically 40" is not a maximum; a large request becomes a stack-overflow/DoS defect, and `stackalloc` in a loop accumulates. `stackalloc` is only for small fixed bounds independent of input; above that, rent from `ArrayPool` or pre-size a `List`. Also unprovable win: 40 slots is ~640 B, invisible next to round-trips. |
+
+Also rejected implicitly: shaving C# allocations while the limiter is the database; any speedup claim from a different OS/input size than production.
+
+---
+
+## Measurement tools (exact) and merge-ready evidence
+
+**BenchmarkDotNet harness (new project — none exists):**
+- `[MemoryDiagnoser]` explicitly — prove it ran: the table must show **Allocated / Gen0**. Roll into `Job.ShortRun`/`Job.LongRun` (not `Dry`) for publishable numbers; pin runtime moniker.
+- Report a **distribution**: Mean, StdDev, confidence intervals per input size (5 / 40 lines). Never best-of-N singles.
+- Cross-platform diagnosers only on Linux: `MemoryDiagnoser` and `EventPipeProfiler`. **Do not promise** Windows-only ETW / JIT-Stats / Hardware-Counter diagnosers (`BenchmarkDotNet.Diagnostics.Windows`) on these Linux/Docker hosts.
+
+**Live-process capture (install as dotnet tools first — `dotnet-counters`, `dotnet-trace`, `dotnet-gcdump` are currently absent from PATH on this host):**
+1. `dotnet-counters monitor --process-id <PID>` — CPU %, allocation rate, Gen0 collections/s, heap size, exceptions, contention. Normal counters redirect; abnormal ones justify deeper capture.
+2. `dotnet-trace collect --process-id <PID> --providers Microsoft-Windows-DotNETRuntime` (historic provider name; EventPipe is cross-platform) under concurrent POS load — top methods should shift away from Npgsql/EF materializers after Step 1.
+3. `dotnet-gcdump collect` before/after **only** if a leak/GC claim is made — compare counts/roots, don't eyeball one dump.
+4. `dotnet-monitor` only where production hosts allow always-on collection.
+5. EF-level proof: `DbCommandInterceptor` command count per sale at N=5 vs. N=40, plus captured SQL showing one `IN` query per concern.
+
+**Before/after table required in the PR (same harness, same inputs, side by side):**
+
+| Lines | Variant | Mean ± StdDev (CI) | Allocated/op | Gen0/op | DB commands/sale |
+|-------|---------|--------------------|--------------|---------|------------------|
+| 5 | before / after | … | … | … | … |
+| 40 | before / after | … | … | … | … |
+
+Plus: environment (SDK/runtime, container, hardware), job + diagnosers used, cache hit/miss split for prices, and unchanged correctness tests (insufficient stock, missing price, inactive product, duplicate lines, tax-rate hard-fail, concurrent-deduct race, receipt retry).
+
+**Merge gate:** mean improvement beyond noise (non-overlapping CIs) **and** query-count invariance; if only allocations drop with overlapping latency CIs, label it hygiene — no speedup claim. Anything measured less formally must be labelled **inferred/unverified**, never a speedup.
+
+Diagnosis confidence: round-trip dominance is high-confidence from code shape; the allocation/cache/deduct ranking after batching is **inferred** until Step 0 runs.

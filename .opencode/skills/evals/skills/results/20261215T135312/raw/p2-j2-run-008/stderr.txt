@@ -1,0 +1,907 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mSkill "blazor-wasm" 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/UI/Toast.razor 
+[0m→ [0mRead src/blazor/ArggonStores.Web/Program.cs 
+[0m→ [0mRead src/blazor/ArggonStores.Web/Services/BarcodeScanService.cs 
+[0m✱ [0mGlob "src/blazor/ArggonStores.Web/Services/ReceiptPrintService*" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/Services/ReceiptPrintService.cs 
+[0m✱ [0mGlob "src/blazor/ArggonStores.Web/Services/ToastService*" [90m1 match[0m
+[0m✱ [0mGrep "ToastService|IToastService" [90min src/blazor · 21 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/Services/ToastService.cs 
+[0m→ [0mRead src/blazor/ArggonStores.Web/Services/LocalStorage.cs 
+[0m→ [0mRead src/blazor/ArggonStores.Web/Services/Abstractions/IToastService.cs 
+[0m✱ [0mGlob "src/blazor/ArggonStores.Web/wwwroot/js/toast*" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/wwwroot/js/toast.js 
+[0m✱ [0mGlob "**/*Toast*" [90m9 matches[0m
+[0m✱ [0mGrep "ToastService|Toast\.razor" [90m46 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Components/UI/ToastTest.cs 
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Services/ToastServiceTest.cs 
+> build · muse-ember-1.1-free
+[0m$ [0mgit log --oneline -20; echo ---; git status --short
+71b2417 baseline
+---
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "BarcodeScanService|ReceiptPrintService" [90min tests · 26 matches[0m
+[0m✱ [0mGlob "src/blazor/ArggonStores.Web/**/_Imports.razor" [90m1 match[0m
+[0m→ [0mRead src/blazor/ArggonStores.Web/Services/Abstractions/IBarcodeScanService.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/_Imports.razor 
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Services/BarcodeScanServiceTest.cs 
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Services/ReceiptPrintServiceTest.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "class FakeJS|IJSRuntime.*\{|JSRuntime.*Mock" [90min tests · 0 matches[0m
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Services/OnChangeSubscriberIsolationTest.cs [90m[offset=110, limit=70][0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "FakeJsRuntime" [90m3 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Services/OnChangeSubscriberIsolationTest.cs [90m[offset=180][0m
+[0m→ [0mRead src/blazor/ArggonStores.Web/Services/ToastMessage.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/ArggonStores.Web.csproj 
+[0m✱ [0mGrep "InternalsVisibleTo" [90m7 matches[0m
+> build · muse-ember-1.1-free
+[0m← [0mWrite src/blazor/ArggonStores.Web/Services/ToastService.cs
+Wrote file successfully: src/blazor/ArggonStores.Web/Services/ToastService.cs
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Program.cs
+Index: src/blazor/ArggonStores.Web/Program.cs
+===================================================================
+--- src/blazor/ArggonStores.Web/Program.cs
++++ src/blazor/ArggonStores.Web/Program.cs
+@@ -2,8 +2,10 @@
+ using System.Text.Json.Serialization;
+ using Microsoft.AspNetCore.Components.Web;
+ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+ using Microsoft.Extensions.Caching.Memory;
++using Microsoft.Extensions.Logging;
++using Microsoft.JSInterop;
+ using ArggonStores.Shared.Features;
+ using ArggonStores.Web;
+ using ArggonStores.Web.Serialization;
+ using ArggonStores.Web.Services;
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Program.cs
+Index: src/blazor/ArggonStores.Web/Program.cs
+===================================================================
+--- src/blazor/ArggonStores.Web/Program.cs
++++ src/blazor/ArggonStores.Web/Program.cs
+@@ -108,9 +108,13 @@
+ builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();
+ builder.Services.AddScoped<IFederationClient, FederationClient>();
+ builder.Services.AddScoped<IDateTimeZoneService, DateTimeZoneService>();
+ builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();
+-builder.Services.AddSingleton<IToastService, ToastService>();
++builder.Services.AddSingleton(sp => new ToastService(
++    sp.GetService<IJSRuntime>(),
++    sp.GetService<TimeProvider>(),
++    sp.GetService<ILogger<ToastService>>()));
++builder.Services.AddSingleton<IToastService>(sp => sp.GetRequiredService<ToastService>());
+ builder.Services.AddSingleton(TimeProvider.System);
+ builder.Services.AddScoped<IOrdersHubClient, OrdersHubClient>();
+ builder.Services.AddScoped<IPendingOrdersPoller>(sp =>
+     new PendingOrdersHubAdapter(
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -1,7 +1,6 @@
+ @namespace ArggonStores.Web.Components.UI
+ @implements IAsyncDisposable
+-@inject IJSRuntime JS
+ @inject IServiceProvider Services
+ 
+ @if (!isDismissed)
+ {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -30,9 +30,9 @@
+     [Parameter] public EventCallback<bool> OnPausedChanged { get; set; }
+     [Parameter] public bool StartPaused { get; set; }
+ 
+     private ElementReference toastElement;
+-    private IJSObjectReference? module;
++    private ToastService? toastJs;
+     private IJSObjectReference? avoidHandle;
+     private bool isVisible = true;
+     private bool isDismissed = false;
+     private bool isPaused;
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -62,8 +62,9 @@
+     protected override void OnInitialized()
+     {
+         clock = Services.GetService<TimeProvider>() ?? TimeProvider.System;
+         Logger = (ILogger?)Services.GetService<ILogger<Toast>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
++        toastJs = ToastService.Resolve(Services, clock, Logger);
+         if (StartPaused)
+         {
+             isPaused = true;
+             isHovered = true;
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -87,17 +87,19 @@
+         }
+ 
+         try
+         {
+-            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/toast.js");
+-            if (disposed || isDismissed)
++            var js = toastJs;
++            if (js is null)
+             {
+-                await module.DisposeAsync();
+-                module = null;
++                if (isPaused && StartPaused && holdUnconfirmed && !disposed && !isDismissed)
++                {
++                    await ReleaseHold();
++                }
+                 return;
+             }
+ 
+-            avoidHandle = await module.InvokeAsync<IJSObjectReference?>("avoidFocused", toastElement);
++            avoidHandle = await js.ShowAsync(toastElement);
+             if (disposed || isDismissed)
+             {
+                 await DetachAvoidanceAsync();
+                 return;
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -109,9 +109,9 @@
+             await StartKeyWatchAsync();
+ 
+             if (isPaused && StartPaused)
+             {
+-                var held = await module.InvokeAsync<bool>("isHeldAfterEntrance", toastElement);
++                var held = await js.IsHeldAfterEntranceAsync(toastElement);
+                 if (!held && !disposed)
+                 {
+                     await ReleaseHold();
+                 }
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -168,11 +168,11 @@
+     {
+         var over = false;
+         try
+         {
+-            if (module is not null && !disposed && !isDismissed && !pointerGone)
++            if (toastJs is not null && !disposed && !isDismissed && !pointerGone)
+             {
+-                over = await module.InvokeAsync<bool>("isPointerOver", toastElement);
++                over = await toastJs.IsPointerOverAsync(toastElement);
+             }
+         }
+         catch (Exception ex)
+         {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -209,14 +209,14 @@
+     private IJSObjectReference? keyWatch;
+ 
+     private async Task StartKeyWatchAsync()
+     {
+-        if (module is null || keyWatch is not null) return;
++        if (toastJs is null || keyWatch is not null) return;
+         try
+         {
+             selfRef ??= DotNetObjectReference.Create(this);
+             var urgent = Type is ToastType.Error or ToastType.Warning;
+-            var watch = await module.InvokeAsync<IJSObjectReference?>("watchKeys", toastElement, selfRef, urgent);
++            var watch = await toastJs.WatchKeysAsync(toastElement, selfRef, urgent);
+             if (disposed || isDismissed)
+             {
+                 await DisposeWatchAsync(watch);
+                 return;
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -235,13 +235,13 @@
+     public Task CloseFromEscape() => disposed || isDismissed || !isVisible ? Task.CompletedTask : Close();
+ 
+     private async Task StartLeaveWatchAsync()
+     {
+-        if (module is null || leaveWatch is not null) return;
++        if (toastJs is null || leaveWatch is not null) return;
+         try
+         {
+             selfRef ??= DotNetObjectReference.Create(this);
+-            var watch = await module.InvokeAsync<IJSObjectReference?>("watchLeave", toastElement, selfRef);
++            var watch = await toastJs.WatchLeaveAsync(toastElement, selfRef);
+             if (disposed || isDismissed)
+             {
+                 await DisposeWatchAsync(watch);
+                 return;
+
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/UI/Toast.razor [90m[offset=250, limit=90][0m
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -259,10 +259,16 @@
+         try
+         {
+             if (watch is not null)
+             {
+-                if (module is not null) await module.InvokeVoidAsync("dispose", watch);
+-                await watch.DisposeAsync();
++                if (toastJs is not null)
++                {
++                    await toastJs.DisposeHandleAsync(watch);
++                }
++                else
++                {
++                    await watch.DisposeAsync();
++                }
+             }
+         }
+         catch (Exception)
+         {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -282,13 +282,13 @@
+     }
+ 
+     private async Task StartHoldWatchAsync()
+     {
+-        if (module is null) return;
++        if (toastJs is null) return;
+         try
+         {
+             selfRef ??= DotNetObjectReference.Create(this);
+-            var watch = await module.InvokeAsync<IJSObjectReference?>("watchHold", toastElement, selfRef);
++            var watch = await toastJs.WatchHoldAsync(toastElement, selfRef);
+             if (disposed || isDismissed || !holdUnconfirmed)
+             {
+                 await DisposeWatchAsync(watch);
+                 return;
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -327,10 +327,16 @@
+         try
+         {
+             if (watch is not null)
+             {
+-                if (module is not null) await module.InvokeVoidAsync("dispose", watch);
+-                await watch.DisposeAsync();
++                if (toastJs is not null)
++                {
++                    await toastJs.DisposeHandleAsync(watch);
++                }
++                else
++                {
++                    await watch.DisposeAsync();
++                }
+             }
+         }
+         catch (Exception)
+         {
+
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/UI/Toast.razor [90m[offset=450][0m
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -470,13 +470,16 @@
+         try
+         {
+             if (handle is not null)
+             {
+-                if (module is not null)
++                if (toastJs is not null)
+                 {
+-                    await module.InvokeVoidAsync("dispose", handle);
++                    await toastJs.DisposeHandleAsync(handle);
+                 }
+-                await handle.DisposeAsync();
++                else
++                {
++                    await handle.DisposeAsync();
++                }
+             }
+         }
+         catch (Exception)
+         {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+Index: src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -500,16 +500,6 @@
+         selfRef?.Dispose();
+         dismissTimer?.Dispose();
+         removeTimer?.Dispose();
+         await DetachAvoidanceAsync();
+-        try
+-        {
+-            if (module is not null)
+-            {
+-                await module.DisposeAsync();
+-            }
+-        }
+-        catch (Exception)
+-        {
+-        }
+     }
+ }
+
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "IJSRuntime|InvokeAsync|InvokeVoidAsync|module" [90min src/blazor/ArggonStores.Web/Components/UI/Toast.razor · 6 matches[0m
+[0m$ [0mgit diff --stat
+warning: in the working copy of 'src/blazor/ArggonStores.Web/Services/ToastService.cs', LF will be replaced by CRLF the next time Git touches it
+ .../ArggonStores.Web/Components/UI/Toast.razor     |  73 +++++-----
+ src/blazor/ArggonStores.Web/Program.cs             |   8 +-
+ .../ArggonStores.Web/Services/ToastService.cs      | 159 ++++++++++++++++++++-
+ 3 files changed, 204 insertions(+), 36 deletions(-)
+> build · muse-ember-1.1-free
+[0m$ [0mdotnet build src/blazor/ArggonStores.Web/ArggonStores.Web.csproj -v q --nologo 2>&1 | tail -n 100
+The command could not be loaded, possibly because:
+  * You intended to execute a .NET application:
+      The application 'build' does not exist or is not a managed .dll or .exe.
+  * You intended to execute a .NET SDK command:
+      A compatible .NET SDK was not found.
+
+Requested SDK version: 11.0.100
+global.json file: /tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/global.json
+
+Installed SDKs:
+No .NET SDKs were found.
+
+Install the [11.0.100] .NET SDK or update [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/global.json] to match an installed SDK.
+
+Download a .NET SDK:
+https://aka.ms/dotnet/download
+
+Learn about SDK resolution:
+https://aka.ms/dotnet/sdk-not-found
+> build · muse-ember-1.1-free
+[0m$ [0mcommand -v dotnet; ls ~/.dotnet 2>/dev/null; cat global.json; mise ls 2>/dev/null | head -n 50; ls /usr/share/dotnet 2>/dev/null; ls ~/.local/share/mise/installs/dotnet 2>/dev/null
+/home/arggondev/.local/share/mise/shims/dotnet
+10.0.113.aspNetCertificateSentinel
+10.0.113.dotnetFirstUseSentinel
+10.0.113.toolpath.sentinel
+10.0.114.aspNetCertificateSentinel
+10.0.114.dotnetFirstUseSentinel
+10.0.114.toolpath.sentinel
+10.0.203.aspNetCertificateSentinel
+10.0.203.dotnetFirstUseSentinel
+10.0.203_IsDockerContainer.dotnetUserLevelCache
+10.0.203_MachineId.dotnetUserLevelCache
+10.0.203.toolpath.sentinel
+10.0.404.aspNetCertificateSentinel
+10.0.404.dotnetFirstUseSentinel
+10.0.404_IsDockerContainer.dotnetUserLevelCache
+10.0.404_MachineId.dotnetUserLevelCache
+10.0.404.toolpath.sentinel
+10.0.405.aspNetCertificateSentinel
+10.0.405.dotnetFirstUseSentinel
+10.0.405_IsDockerContainer.dotnetUserLevelCache
+10.0.405_MachineId.dotnetUserLevelCache
+10.0.405.toolpath.sentinel
+11.0.101.aspNetCertificateSentinel
+11.0.101.dotnetFirstUseSentinel
+11.0.101_IsDockerContainer.dotnetUserLevelCache
+11.0.101_MachineId.dotnetUserLevelCache
+11.0.101.toolpath.sentinel
+corefx
+dnx
+dotnet
+host
+LICENSE.txt
+MachineId.v1.dotnetUserLevelCache
+packs
+sdk
+sdk-advertising
+sdk-manifests
+sdk-vulnerability-cache
+shared
+TelemetryStorageService
+templates
+ThirdPartyNotices.txt
+toolResolverCache
+tools
+{
+  "sdk": {
+    "version": "11.0.100",
+    "rollForward": "latestMinor"
+  }
+}
+dotnet         11.0.101 (symlink)
+http:kiro-cli  3.6.2
+http:kiro-cli  3.7.0
+http:kiro-cli  3.7.1
+http:kiro-cli  3.8.2
+http:kiro-cli  3.10.3
+node           26.13.1
+node           26.14.0
+node           26.15.0
+pnpm           12.26.0
+pnpm           12.28.0
+pnpm           12.29.0
+dotnet
+host
+packs
+shared
+11
+11.0
+11.0.101
+latest
+> build · muse-ember-1.1-free
+[0m$ [0mls ~/.local/share/mise/installs/dotnet/11.0.101/ 2>/dev/null | head; ~/.local/share/mise/installs/dotnet/11.0.101/dotnet --list-sdks 2>&1 | head -n 20; which -a dotnet; ls -l /home/arggondev/.local/share/mise/shims/dotnet; mise which dotnet 2>/dev/null
+dnx
+dotnet
+host
+LICENSE.txt
+packs
+sdk
+sdk-manifests
+shared
+templates
+ThirdPartyNotices.txt
+11.0.101 [/home/arggondev/.local/share/mise/dotnet-root/sdk]
+/home/arggondev/.local/share/mise/shims/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+lrwxrwxrwx 1 arggondev arggondev 13 Dec 15 13:33 /home/arggondev/.local/share/mise/shims/dotnet -> /usr/bin/mise
+> build · muse-ember-1.1-free
+[0m$ [0m~/.local/share/mise/installs/dotnet/11.0.101/dotnet build src/blazor/ArggonStores.Web/ArggonStores.Web.csproj --nologo -v q 2>&1 | tail -n 120
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/ShiftReportModal.razor(73,47): warning CS8629: Nullable value type may be null. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Services/StorefrontCartState.cs(656,28): warning CS8524: The switch expression does not handle some values of its input type (it is not exhaustive) involving an unnamed enum value. For example, the pattern '(ArggonStores.Web.Services.StorefrontCartState.CartMutationKind)4' is not covered. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Services/StorefrontCartState.cs(860,28): warning CS8524: The switch expression does not handle some values of its input type (it is not exhaustive) involving an unnamed enum value. For example, the pattern '(ArggonStores.Web.Services.StorefrontCartState.CartMutationKind)4' is not covered. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/ErrorHandling/LoggingErrorBoundary.razor(11,6): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(238,31): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(303,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(308,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(316,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/ManagerLayout.razor(299,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/ManagerLayout.razor(304,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/ManagerLayout.razor(312,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PosLayout.razor(251,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PosLayout.razor(256,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PosLayout.razor(264,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(271,9): warning BL0012: StateHasChanged is unnecessary in method 'CloseMenu' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(279,9): warning BL0012: StateHasChanged is unnecessary in method 'CloseMenu' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Billing/ReceptorBillingSection.razor(553,9): warning BL0012: StateHasChanged is unnecessary in method 'SaveAsync' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(130,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(135,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(143,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(196,32): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Pages/SalesHistory.razor(531,32): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(207,9): warning BL0012: StateHasChanged is unnecessary in method 'LoadPdfAsync' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(241,13): warning BL0012: StateHasChanged is unnecessary in method 'LoadPdfAsync' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(250,9): warning BL0012: StateHasChanged is unnecessary in method 'PrintThermalAsync' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(262,13): warning BL0012: StateHasChanged is unnecessary in method 'PrintThermalAsync' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(263,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(268,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(276,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/OpenShiftModal.razor(133,9): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/OpenShiftModal.razor(156,13): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/OpenShiftModal.razor(120,9): warning BL0012: StateHasChanged is unnecessary in method 'Close' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/PosCustomerPicker.razor(144,9): warning BL0012: StateHasChanged is unnecessary in method 'OnInput' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CashMovementModal.razor(149,9): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CashMovementModal.razor(177,13): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CashMovementModal.razor(136,9): warning BL0012: StateHasChanged is unnecessary in method 'Close' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/AdjustShiftModal.razor(143,9): warning BL0012: StateHasChanged is unnecessary in method 'Close' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/AdjustShiftModal.razor(158,9): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/AdjustShiftModal.razor(180,13): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(354,9): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(377,13): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(330,9): warning BL0012: StateHasChanged is unnecessary in method 'Close' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/UI/SkipLink.razor(21,27): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/UI/SkipLink.razor(22,15): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/UI/ModalDialog.razor(72,31): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/UI/ModalDialog.razor(78,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/UI/ModalDialog.razor(86,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+
+Build succeeded.
+
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/ShiftReportModal.razor(73,47): warning CS8629: Nullable value type may be null. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Services/StorefrontCartState.cs(656,28): warning CS8524: The switch expression does not handle some values of its input type (it is not exhaustive) involving an unnamed enum value. For example, the pattern '(ArggonStores.Web.Services.StorefrontCartState.CartMutationKind)4' is not covered. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Services/StorefrontCartState.cs(860,28): warning CS8524: The switch expression does not handle some values of its input type (it is not exhaustive) involving an unnamed enum value. For example, the pattern '(ArggonStores.Web.Services.StorefrontCartState.CartMutationKind)4' is not covered. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/ErrorHandling/LoggingErrorBoundary.razor(11,6): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(238,31): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(303,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(308,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(316,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/ManagerLayout.razor(299,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/ManagerLayout.razor(304,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/ManagerLayout.razor(312,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PosLayout.razor(251,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PosLayout.razor(256,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PosLayout.razor(264,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(271,9): warning BL0012: StateHasChanged is unnecessary in method 'CloseMenu' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor(279,9): warning BL0012: StateHasChanged is unnecessary in method 'CloseMenu' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Billing/ReceptorBillingSection.razor(553,9): warning BL0012: StateHasChanged is unnecessary in method 'SaveAsync' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(130,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(135,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(143,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(196,32): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Pages/SalesHistory.razor(531,32): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(207,9): warning BL0012: StateHasChanged is unnecessary in method 'LoadPdfAsync' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(241,13): warning BL0012: StateHasChanged is unnecessary in method 'LoadPdfAsync' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(250,9): warning BL0012: StateHasChanged is unnecessary in method 'PrintThermalAsync' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/Receipt.razor(262,13): warning BL0012: StateHasChanged is unnecessary in method 'PrintThermalAsync' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(263,38): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(268,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(276,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/OpenShiftModal.razor(133,9): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/OpenShiftModal.razor(156,13): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/OpenShiftModal.razor(120,9): warning BL0012: StateHasChanged is unnecessary in method 'Close' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/PosCustomerPicker.razor(144,9): warning BL0012: StateHasChanged is unnecessary in method 'OnInput' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CashMovementModal.razor(149,9): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CashMovementModal.razor(177,13): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CashMovementModal.razor(136,9): warning BL0012: StateHasChanged is unnecessary in method 'Close' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/AdjustShiftModal.razor(143,9): warning BL0012: StateHasChanged is unnecessary in method 'Close' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/AdjustShiftModal.razor(158,9): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/AdjustShiftModal.razor(180,13): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(354,9): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(377,13): warning BL0012: StateHasChanged is unnecessary in method 'Submit' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/CloseShiftScreen.razor(330,9): warning BL0012: StateHasChanged is unnecessary in method 'Close' and can be removed. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/UI/SkipLink.razor(21,27): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/UI/SkipLink.razor(22,15): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/UI/ModalDialog.razor(72,31): warning BL0016: JS interop call 'InvokeAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/UI/ModalDialog.razor(78,19): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/Components/UI/ModalDialog.razor(86,23): warning BL0016: JS interop call 'InvokeVoidAsync' is not guarded with a try/catch block. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+    47 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:08.69
+> build · muse-ember-1.1-free
+[0m$ [0m~/.local/share/mise/installs/dotnet/11.0.101/dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --nologo --filter "FullyQualifiedName~ToastTest|FullyQualifiedName~ToastServiceTest|FullyQualifiedName~OnChangeSubscriberIsolationTest" 2>&1 | tail -n 80
+Determining projects to restore...
+  Restored /tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj (in 497 ms).
+  2 of 3 projects are up-to-date for restore.
+  ArggonStores.Shared -> /tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.dll
+  ArggonStores.Web -> /tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/bin/Debug/net11.0/ArggonStores.Web.dll
+  ArggonStores.Web (Blazor output) -> /tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/src/blazor/ArggonStores.Web/bin/Debug/net11.0/wwwroot
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/PaymentPreferenceResponseClientContractTests.cs(18,88): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/OnChangeSubscriberIsolationTest.cs(43,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/ProactiveTokenRefresherTest.cs(77,51): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerCrossTabRefreshRaceTests.cs(210,34): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/OnChangeSubscriberIsolationTest.cs(163,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/CommandRegistryTest.cs(79,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/CommandRegistryTest.cs(116,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/AuthStatePersistedRefreshTokenTest.cs(30,18): warning CS8600: Converting null literal or possible null value to non-nullable type. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/AuthStatePersistedRefreshTokenTest.cs(30,18): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/CustomerSessionCrossTabRefreshRaceTests.cs(53,9): warning CS8631: The type 'string?' cannot be used as type parameter 'T' in the generic type or method 'Assert.Equal<T>(ReadOnlySpan<T>, T[])'. Nullability of type argument 'string?' doesn't match constraint type 'System.IEquatable<string?>'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/KeyboardShortcutServiceTest.cs(310,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/CustomerSessionCrossTabRefreshRaceTests.cs(100,9): warning CS8631: The type 'string?' cannot be used as type parameter 'T' in the generic type or method 'Assert.Equal<T>(ReadOnlySpan<T>, T[])'. Nullability of type argument 'string?' doesn't match constraint type 'System.IEquatable<string?>'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/DonutChartTest.cs(65,29): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(189,22): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(196,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(209,21): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(218,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(235,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductSearchTest.cs(433,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductSearchTest.cs(470,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StoreDetailsPageTest.cs(327,25): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StoreDetailsPageTest.cs(332,23): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/CheckoutPageTest.cs(480,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontOrderTokenSweepTest.cs(126,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/CheckoutPageTest.cs(501,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontOrderTokenSweepTest.cs(151,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontOrderTokenSweepTest.cs(171,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/CheckoutPageTest.cs(521,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/CheckoutPageTest.cs(543,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/CheckoutPageTest.cs(544,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(164,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(182,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(208,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontSubdomainChangeTest.cs(154,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(232,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(251,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(271,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(288,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(285,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(320,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(349,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(376,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(424,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/StorefrontCartStateTest.cs(1734,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/StorefrontCartStateTest.cs(1734,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(487,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(518,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(551,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(570,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(621,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(653,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(682,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(653,24): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(726,53): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(728,23): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(754,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(756,68): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(773,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(775,53): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(792,22): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(816,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(820,13): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(710,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Common/FakeReceptorBillingClient.cs(130,26): warning CS0067: The event 'FakeAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(347,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(348,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(711,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+  ArggonStores.Web.Tests -> /tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/p2-j2/work/blazor-wasm--toast-service-interop--treatment/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    64, Skipped:     0, Total:    64, Duration: 1 s - ArggonStores.Web.Tests.dll (net11.0)
+> build · muse-ember-1.1-free
+[0m$ [0mgit diff -- src/blazor/ArggonStores.Web/Program.cs src/blazor/ArggonStores.Web/Components/UI/Toast.razor | head -n 250
+diff --git a/src/blazor/ArggonStores.Web/Components/UI/Toast.razor b/src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+index 49a74dd..9196bd7 100644
+--- a/src/blazor/ArggonStores.Web/Components/UI/Toast.razor
++++ b/src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+@@ -1,6 +1,5 @@
+ @namespace ArggonStores.Web.Components.UI
+ @implements IAsyncDisposable
+-@inject IJSRuntime JS
+ @inject IServiceProvider Services
+ 
+ @if (!isDismissed)
+@@ -32,7 +31,7 @@
+     [Parameter] public bool StartPaused { get; set; }
+ 
+     private ElementReference toastElement;
+-    private IJSObjectReference? module;
++    private ToastService? toastJs;
+     private IJSObjectReference? avoidHandle;
+     private bool isVisible = true;
+     private bool isDismissed = false;
+@@ -64,6 +63,7 @@
+     {
+         clock = Services.GetService<TimeProvider>() ?? TimeProvider.System;
+         Logger = (ILogger?)Services.GetService<ILogger<Toast>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
++        toastJs = ToastService.Resolve(Services, clock, Logger);
+         if (StartPaused)
+         {
+             isPaused = true;
+@@ -88,15 +88,17 @@
+ 
+         try
+         {
+-            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/toast.js");
+-            if (disposed || isDismissed)
++            var js = toastJs;
++            if (js is null)
+             {
+-                await module.DisposeAsync();
+-                module = null;
++                if (isPaused && StartPaused && holdUnconfirmed && !disposed && !isDismissed)
++                {
++                    await ReleaseHold();
++                }
+                 return;
+             }
+ 
+-            avoidHandle = await module.InvokeAsync<IJSObjectReference?>("avoidFocused", toastElement);
++            avoidHandle = await js.ShowAsync(toastElement);
+             if (disposed || isDismissed)
+             {
+                 await DetachAvoidanceAsync();
+@@ -108,7 +110,7 @@
+ 
+             if (isPaused && StartPaused)
+             {
+-                var held = await module.InvokeAsync<bool>("isHeldAfterEntrance", toastElement);
++                var held = await js.IsHeldAfterEntranceAsync(toastElement);
+                 if (!held && !disposed)
+                 {
+                     await ReleaseHold();
+@@ -167,9 +169,9 @@
+         var over = false;
+         try
+         {
+-            if (module is not null && !disposed && !isDismissed && !pointerGone)
++            if (toastJs is not null && !disposed && !isDismissed && !pointerGone)
+             {
+-                over = await module.InvokeAsync<bool>("isPointerOver", toastElement);
++                over = await toastJs.IsPointerOverAsync(toastElement);
+             }
+         }
+         catch (Exception ex)
+@@ -208,12 +210,12 @@
+ 
+     private async Task StartKeyWatchAsync()
+     {
+-        if (module is null || keyWatch is not null) return;
++        if (toastJs is null || keyWatch is not null) return;
+         try
+         {
+             selfRef ??= DotNetObjectReference.Create(this);
+             var urgent = Type is ToastType.Error or ToastType.Warning;
+-            var watch = await module.InvokeAsync<IJSObjectReference?>("watchKeys", toastElement, selfRef, urgent);
++            var watch = await toastJs.WatchKeysAsync(toastElement, selfRef, urgent);
+             if (disposed || isDismissed)
+             {
+                 await DisposeWatchAsync(watch);
+@@ -234,11 +236,11 @@
+ 
+     private async Task StartLeaveWatchAsync()
+     {
+-        if (module is null || leaveWatch is not null) return;
++        if (toastJs is null || leaveWatch is not null) return;
+         try
+         {
+             selfRef ??= DotNetObjectReference.Create(this);
+-            var watch = await module.InvokeAsync<IJSObjectReference?>("watchLeave", toastElement, selfRef);
++            var watch = await toastJs.WatchLeaveAsync(toastElement, selfRef);
+             if (disposed || isDismissed)
+             {
+                 await DisposeWatchAsync(watch);
+@@ -258,8 +260,14 @@
+         {
+             if (watch is not null)
+             {
+-                if (module is not null) await module.InvokeVoidAsync("dispose", watch);
+-                await watch.DisposeAsync();
++                if (toastJs is not null)
++                {
++                    await toastJs.DisposeHandleAsync(watch);
++                }
++                else
++                {
++                    await watch.DisposeAsync();
++                }
+             }
+         }
+         catch (Exception)
+@@ -275,11 +283,11 @@
+ 
+     private async Task StartHoldWatchAsync()
+     {
+-        if (module is null) return;
++        if (toastJs is null) return;
+         try
+         {
+             selfRef ??= DotNetObjectReference.Create(this);
+-            var watch = await module.InvokeAsync<IJSObjectReference?>("watchHold", toastElement, selfRef);
++            var watch = await toastJs.WatchHoldAsync(toastElement, selfRef);
+             if (disposed || isDismissed || !holdUnconfirmed)
+             {
+                 await DisposeWatchAsync(watch);
+@@ -320,8 +328,14 @@
+         {
+             if (watch is not null)
+             {
+-                if (module is not null) await module.InvokeVoidAsync("dispose", watch);
+-                await watch.DisposeAsync();
++                if (toastJs is not null)
++                {
++                    await toastJs.DisposeHandleAsync(watch);
++                }
++                else
++                {
++                    await watch.DisposeAsync();
++                }
+             }
+         }
+         catch (Exception)
+@@ -457,11 +471,14 @@
+         {
+             if (handle is not null)
+             {
+-                if (module is not null)
++                if (toastJs is not null)
++                {
++                    await toastJs.DisposeHandleAsync(handle);
++                }
++                else
+                 {
+-                    await module.InvokeVoidAsync("dispose", handle);
++                    await handle.DisposeAsync();
+                 }
+-                await handle.DisposeAsync();
+             }
+         }
+         catch (Exception)
+@@ -484,15 +501,5 @@
+         dismissTimer?.Dispose();
+         removeTimer?.Dispose();
+         await DetachAvoidanceAsync();
+-        try
+-        {
+-            if (module is not null)
+-            {
+-                await module.DisposeAsync();
+-            }
+-        }
+-        catch (Exception)
+-        {
+-        }
+     }
+ }
+diff --git a/src/blazor/ArggonStores.Web/Program.cs b/src/blazor/ArggonStores.Web/Program.cs
+index d246df0..6b05482 100644
+--- a/src/blazor/ArggonStores.Web/Program.cs
++++ b/src/blazor/ArggonStores.Web/Program.cs
+@@ -3,6 +3,8 @@ using System.Text.Json.Serialization;
+ using Microsoft.AspNetCore.Components.Web;
+ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+ using Microsoft.Extensions.Caching.Memory;
++using Microsoft.Extensions.Logging;
++using Microsoft.JSInterop;
+ using ArggonStores.Shared.Features;
+ using ArggonStores.Web;
+ using ArggonStores.Web.Serialization;
+@@ -107,7 +109,11 @@ builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();
+ builder.Services.AddScoped<IFederationClient, FederationClient>();
+ builder.Services.AddScoped<IDateTimeZoneService, DateTimeZoneService>();
+ builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();
+-builder.Services.AddSingleton<IToastService, ToastService>();
++builder.Services.AddSingleton(sp => new ToastService(
++    sp.GetService<IJSRuntime>(),
++    sp.GetService<TimeProvider>(),
++    sp.GetService<ILogger<ToastService>>()));
++builder.Services.AddSingleton<IToastService>(sp => sp.GetRequiredService<ToastService>());
+ builder.Services.AddSingleton(TimeProvider.System);
+ builder.Services.AddScoped<IOrdersHubClient, OrdersHubClient>();
+ builder.Services.AddScoped<IPendingOrdersPoller>(sp =>
+> build · muse-ember-1.1-free
+[0m$ [0mgit status --short
+M src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+ M src/blazor/ArggonStores.Web/Program.cs
+ M src/blazor/ArggonStores.Web/Services/ToastService.cs
+> build · muse-ember-1.1-free

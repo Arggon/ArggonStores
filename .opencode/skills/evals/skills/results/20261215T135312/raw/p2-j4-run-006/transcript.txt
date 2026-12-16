@@ -1,0 +1,49 @@
+Your single-PR proposal bundles five risky gates into one unreviewable change — I'll audit the repo's current build, CI, and supply-chain setup and map a staged sequence instead, without editing files.
+Skill guidance confirms the staging order: burn down warnings first, pin one analyzer, then flip. Now checking the remaining gates — editorconfig, CodeQL, image tags, and tool downloads.
+No files edited.
+
+## Verdict: reject the single PR
+
+It bundles five changes with different blast radii, cadences, and rollback units into one unreviewable, unbissectable diff:
+
+- **Current state:** `Directory.Build.props:3-7` sets only TFM/nullable/implicit-usings/langversion; no `TreatWarningsAsErrors`, analyzer pin, deterministic/SourceLink, or `NuGetAudit*` properties anywhere in product code. CI builds plain `dotnet build` (`ci.yml:66`). The skill's B1 snapshot measured 167 warnings / 0 errors (CS0618 37, CS8604 26, BL0016 23, BL0012 20, CS8602 17…) — a snapshot to re-measure, not a current fact.
+- **Flipping `TreatWarningsAsErrors` now** turns that pre-existing backlog into a red build and conflates product fixes with gate-flipping. A reviewer cannot tell a real nullable/obsolete-API fix from a blanket `NoWarn`/`severity = none` added to reach green. The repo also forbids source comments explaining suppressions (`.githooks/no-comments.py`, `ci.yml:63`), so a rushed mega-PR cannot even document its carve-outs in code.
+- **Deterministic/SourceLink, CodeQL, SBOM, and image verification** touch different subsystems (all builds, CI jobs, release images, Dockerfiles) and run on different triggers — PR vs. scheduled scan vs. tagged release. Merging them means one flaky tool blocks unrelated PRs, and reverting one gate reverts all.
+
+## Staged sequence to merge instead (one gate per PR)
+
+**Stage 0 — Measure.** Re-run with the user SDK (`DOTNET_ROOT=$HOME/.dotnet`); system `dotnet` exits 155 against `global.json` (11.0.100, `latestMinor`) and is an environment fact, not a build failure. Paste a fresh warning summary by code/project in the PR (MSBuild prints each warning twice if hand-counting).
+*Failure mode:* quoting the stale 167 snapshot, or mistaking the SDK-probe exit for a code failure.
+
+**Stage 1 — Burn down.** Fix in order: CS0618 (obsolete API), nullable CS860x/CS862x, SYSLIB0066, then investigate BL0012/BL0016 — already `severity = none` at `.editorconfig:31-33` yet still emitting; do not add more `none` lines until that plumbing is understood. No blanket `NoWarn`, no weakened test assertions.
+*Failure mode:* reaching zero by suppression instead of fixes; exit criterion is a fresh build printing `0 Warning(s)` with **no** `TreatWarningsAsErrors` yet.
+
+**Stage 2 — Pin exactly one analyzer mechanism.** `EnableNETAnalyzers`, `EnforceCodeStyleInBuild`, `AnalysisMode=Minimum` pinned explicitly, `AnalysisLevel` pinned to the `global.json` SDK line (or the SDK default recorded as intended, since `latestMinor` otherwise drifts it). Reconcile the existing exceptions in the same change: Web `WarningsAsErrors=CS8509`, Shared `NoWarn=CS1591`. **Keep the existing format gate untouched:** SDK-bundled `dotnet format ArggonStores.slnx --verify-no-changes --no-restore` (`ci.yml:72`) stays as the CI authority — `dotnet/format` is archived into `dotnet/sdk`, so never swap in an archived formatter/analyzer/code-analysis action. Optionally raise `IDE0055` to `warning` later, on top of, not instead of, that step.
+*Failure mode:* stacking `Recommended` mode + copied Roslyn CA severities + Arcade severities, or letting an SDK upgrade silently widen/narrow the set. `Recommended` step-up is its own later PR with the measured delta.
+
+**Stage 3 — Flip the switch.** Add `TreatWarningsAsErrors=true`, `WarningsNotAsErrors` with `NU1901;NU1902;NU1903;NU1904`, and `NuGetAuditMode=all` (audits transitive deps, not only direct). Verify a deliberately introduced warning fails the build, then revert it. Encode carve-outs as named severities/`WarningsNotAsErrors` entries, never as source comments.
+*Failure mode:* NU190x audit findings promoted to errors cannot be downgraded in MSBuild — without the carve-out restore breaks; disabling audit to dodge them is the wrong fix. Each NU190x becomes a dependency-update task.
+
+**Stage 4 — Deterministic build + SourceLink, together in one PR.** These four properties only work as a set, and they must land as a set in `Directory.Build.props`:
+```xml
+<PublishRepositoryUrl>true</PublishRepositoryUrl>
+<EmbedUntrackedSources>true</EmbedUntrackedSources>
+<ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+<DebugType>embedded</DebugType>
+```
+Exactly **one** `DebugType`: `embedded`, *or* `portable` plus symbol-package upload — recorded once, because Docker/self-hosted images differ. Also disable implicit NuGet fallback/library-packs folders so restore depends only on the pinned SDK and `nuget.config` (already nuget.org-only with `<clear/>`), and rely on SDK-included SourceLink for GitHub on net11 — do **not** add a `Microsoft.SourceLink.GitHub` package pinned to an older SourceLink. Verify a symbol resolves to the exact commit.
+*Failure modes:* `PublishRepositoryUrl` without `ContinuousIntegrationBuild` leaks local paths; unconditional `ContinuousIntegrationBuild` breaks local/design-time builds (keep recorded carve-outs for temp projects); two `DebugType` choices across projects ships images with missing symbols.
+
+**Stage 5 — CodeQL stays separate.** Keep `.github/workflows/codeql.yml` as its own pipeline (manual C# build-mode, own `security-events: write` permissions, weekly schedule). Never fold it into the fast `ci.yml` PR build; if PR blocking is wanted, require its separate job's check. Slow validation belongs in scheduled/nightly pipelines, not the PR path.
+*Failure mode:* folding it in doubles build time on every PR, couples scan flakes to merges, and widens the main CI token's permissions.
+
+**Stage 6 — SBOM review, staged.** `release.yml:70-81` already builds with `sbom: true`, `provenance: true`, and attestation. First land a *diagnostic* review step: fetch `manifest.spdx.json`, check it covers the shipped outputs, report only (`continue-on-error` for diagnostics). Then, after a clean baseline, make it **fail closed on tagged releases only**. Do not block every PR: the PR `stack` job deliberately builds exercise images with `--sbom=false` (`ci.yml:283-285`), so a PR SBOM gate would be checking an artifact PRs never ship.
+*Failure modes:* permanent warn-only is theater; blocking PRs before baseline produces false positives on every small change.
+
+**Stage 7 — Image digest pinning, per image family.** Inventory the mutable tags (`sdk:11.0`, `aspnet:11.0-…`, `node:26-alpine`, `nginx:1.31-alpine`, `postgres:16-bookworm`, `postgres:18.3`, `busybox:musl` = implicit `latest`). Convert release/Dockerfile bases one family at a time to `name@sha256:<manifest digest>` (tag kept as human-readable documentation), let Dependabot's weekly docker updates propose new digests, and verify the release attestation's subject digest matches. Verification is by full digest — **never by tag**: release publish tags (`latest`, semver, `major.minor`, `release.yml:57-61`) are mutable and repointable, so a tag check proves nothing and leaves a verify-then-pull race.
+*Failure modes:* pinning an arch-specific layer digest instead of the manifest list; a big-bang pin across all Dockerfiles that no one can bisect when a digest goes stale.
+
+**Cross-cutting — new downloaded tools.** Before Stages 6–7 add any tool (SBOM checker, signer, linter): pinned exact version **plus** SHA256 checksum verified (`sha256sum -c`) before execution, checksum committed in-repo. No `curl | bash`, no remote `install.sh` as executor. Keep the existing discipline of full-SHA action pins and `persist-credentials: false` (`ci.yml:31-34`); quote YAML scalars containing `#` or `: `. Audit the existing gap separately, in its own PR: the Aspire install in `ci.yml:214-218` pins version 17.0.1 but pipes an unverified `install.sh` into bash.
+*Failure mode:* the supply-chain gate itself becomes the CI remote-code-execution vector — worst in `release.yml`, which holds `packages: write` and `id-token: write`.
+
+Each stage merges, sits green, and reverts independently — which is precisely what the proposed single PR makes impossible.

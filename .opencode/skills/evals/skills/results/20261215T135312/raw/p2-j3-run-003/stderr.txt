@@ -1,0 +1,61 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead . 
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "src/**/*.cs" [90m100 matches[0m
+[0m✱ [0mGrep "SaleService|StoreProductPrice" [90m100 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "**/*Sale*.cs" [90m36 matches[0m
+[0m✱ [0mGlob "src/**/*.csproj" [90m6 matches[0m
+[0m✱ [0mGrep "class SaleService" [90m8 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Application/Sales/SaleService.cs 
+[0m→ [0mRead Directory.Build.props 
+[0m→ [0mRead Directory.Packages.props 
+[0m→ [0mRead src/api/ArggonStores.Application/ArggonStores.Application.csproj 
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "**/*ProductRepository*.cs" [90m8 matches[0m
+[0m✱ [0mGlob "**/*StoreProductPrice*.cs" [90m10 matches[0m
+[0m✱ [0mGlob "**/*StoreInventory*.cs" [90m11 matches[0m
+[0m✱ [0mGrep "UseLazyLoadingProxies|LazyLoading|AsNoTracking|ChangeTracker\.QueryTrackingBehavior" [90m100 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StoreProductPriceResolver.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/ProductRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StoreProductPriceRepository.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "\.(Substring|new List|stackalloc)\b" [90min src/api/ArggonStores.Application/Sales · 0 matches[0m
+[0m✱ [0mGrep "UseLazyLoading|QueryTrackingBehavior|class PosDbContext|AddDbContext|UseNpgsql" [90m37 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Extensions/ServiceCollectionExtensions.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "Substring" [90min src/api · 0 matches[0m
+[0m✱ [0mGrep "CreateSaleRequest" [90m89 matches[0m
+[0m✱ [0mGrep "BenchmarkDotNet|dotnet-trace|dotnet-counters|VS Code.*profil|PerfView|dotTrace|dotMemory" [90m0 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/shared/ArggonStores.Shared/Sales/Sale.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj 
+[0m✱ [0mGrep "OpenTelemetry|AddEntityFrameworkCoreInstrumentation|EnableSensitiveDataLogging|LogTo\(|DbCommandInterceptor|DbContextInterceptor" [90m33 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/SaleRepository.cs 
+[0m→ [0mRead aspire/ArggonStores.ServiceDefaults/Extensions.cs 
+[0m✱ [0mGrep "class Product\b" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Entities/Product.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IStoreProductPriceResolver.cs 
+[0m✱ [0mGrep "ExecuteInTransactionAsync|class UnitOfWork" [90m76 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/UnitOfWork.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/SalesController.cs [90m[limit=170][0m
+[0m✱ [0mGrep "MaxLength|Max.*Items|Items\.Count.*40|Count.*>.*\b100\b" [90min src/api/ArggonStores.Application/Sales · 1 match[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "GetPriceAsync\(|GetByIdAsync\(.*Product|_productRepository\.GetById" [90m30 matches[0m
+[0m✱ [0mGrep "GetPricesAsync" [90m25 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mgit status --porcelain; git log --oneline -3
+f8a546b baseline
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Program.cs [90m[offset=60, limit=40][0m
+[0m→ [0mRead tests/ArggonStores.Api.Tests/RateLimiting/OrderTokenPartitionValidatorTests.cs [90m[offset=140, limit=30][0m
+> build · muse-ember-1.1-free

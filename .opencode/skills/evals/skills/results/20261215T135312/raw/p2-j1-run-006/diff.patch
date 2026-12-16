@@ -1,0 +1,115 @@
+diff --git c/src/api/ArggonStores.Api/Controllers/ProductsController.cs i/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+index 85c894d..6d16055 100644
+--- c/src/api/ArggonStores.Api/Controllers/ProductsController.cs
++++ i/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+@@ -1,5 +1,6 @@
+ using ArggonStores.Api.Extensions;
+ using ArggonStores.Api.Filters;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Shared.Products;
+ using ArggonStores.Application.Products;
+ using ArggonStores.Application.Stores;
+@@ -165,4 +166,16 @@ public class ProductsController : ControllerBase
+         var products = await _productService.GetCatalogAsync(page, pageSize, HttpContext.RequestAborted);
+         return Ok(products);
+     }
++
++    [HttpGet("low-stock")]
++    public async Task<ActionResult<PaginatedResponse<LowStockAlertResponse>>> GetLowStock(
++        [FromQuery] int page = 1,
++        [FromQuery] int pageSize = 20)
++    {
++        var storeId = User.GetStoreId();
++        if (storeId is null)
++            return Forbid();
++        var result = await _productService.GetLowStockAlertsAsync(storeId, page, pageSize, HttpContext.RequestAborted);
++        return Ok(result);
++    }
+ }
+diff --git c/src/api/ArggonStores.Application/Products/IProductService.cs i/src/api/ArggonStores.Application/Products/IProductService.cs
+index 6412179..ee009a0 100644
+--- c/src/api/ArggonStores.Application/Products/IProductService.cs
++++ i/src/api/ArggonStores.Application/Products/IProductService.cs
+@@ -1,4 +1,5 @@
+ using ArggonStores.Application.Products;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Shared.Products;
+ 
+ namespace ArggonStores.Application.Products;
+@@ -12,5 +13,6 @@ public interface IProductService
+     Task<ProductDetailDto?> UpdateAsync(Guid id, UpdateProductRequest request, Guid? changedByUserId = null, Guid? storeId = null, CancellationToken cancellationToken = default);
+     Task<bool> SoftDeleteAsync(Guid id, Guid? storeId = null, CancellationToken cancellationToken = default);
+     Task<PaginatedResponse<ProductCatalogDto>> GetCatalogAsync(int page = 1, int pageSize = 20, CancellationToken cancellationToken = default);
++    Task<PaginatedResponse<LowStockAlertResponse>> GetLowStockAlertsAsync(Guid? storeId = null, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default);
+     Task<List<ProductDto>> GetTopSellingAsync(Guid? storeId, int count = 9, CancellationToken cancellationToken = default);
+ }
+diff --git c/src/api/ArggonStores.Application/Products/ProductService.cs i/src/api/ArggonStores.Application/Products/ProductService.cs
+index 41c47c3..161a697 100644
+--- c/src/api/ArggonStores.Application/Products/ProductService.cs
++++ i/src/api/ArggonStores.Application/Products/ProductService.cs
+@@ -1,5 +1,6 @@
+ using ArggonStores.Application.Common;
+ using ArggonStores.Application.Products;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Shared.Products;
+ using ArggonStores.Domain.Abstractions;
+ using ArggonStores.Domain.Entities;
+@@ -421,6 +422,47 @@ public class ProductService : IProductService
+         };
+     }
+ 
++    public async Task<PaginatedResponse<LowStockAlertResponse>> GetLowStockAlertsAsync(
++        Guid? storeId = null,
++        int page = 1,
++        int pageSize = 20,
++        CancellationToken cancellationToken = default)
++    {
++        var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
++
++        if (!storeId.HasValue)
++        {
++            return new PaginatedResponse<LowStockAlertResponse>
++            {
++                Items = [],
++                Page = normalizedPage,
++                PageSize = normalizedPageSize,
++                TotalCount = 0
++            };
++        }
++
++        var inventories = await _storeInventoryRepository.GetByStoreAsync(storeId.Value, cancellationToken);
++        var lowStock = inventories
++            .Where(i => i.Stock <= i.MinStock)
++            .OrderBy(i => i.Stock)
++            .ThenBy(i => i.ProductId)
++            .ToList();
++
++        var items = lowStock
++            .Skip(Pagination.ToSkip(normalizedPage, normalizedPageSize))
++            .Take(normalizedPageSize)
++            .Select(i => new LowStockAlertResponse(i.Id, i.StoreId, i.ProductId, i.Stock, i.MinStock))
++            .ToList();
++
++        return new PaginatedResponse<LowStockAlertResponse>
++        {
++            Items = items,
++            Page = normalizedPage,
++            PageSize = normalizedPageSize,
++            TotalCount = lowStock.Count
++        };
++    }
++
+     public async Task<List<ProductDto>> GetTopSellingAsync(Guid? storeId, int count = 9, CancellationToken cancellationToken = default)
+     {
+         if (storeId == null) return new List<ProductDto>();
+diff --git c/src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs i/src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs
+new file mode 100644
+index 0000000..fddc6c8
+--- /dev/null
++++ i/src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs
+@@ -0,0 +1,5 @@
++namespace ArggonStores.Shared.Inventory;
++
++public sealed record LowStockAlertResponse(Guid Id, Guid StoreId, Guid ProductId, decimal Stock, int MinStock);
++
++public sealed record CreateLowStockAlertRequest(Guid ProductId, string Note);

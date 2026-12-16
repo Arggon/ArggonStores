@@ -1,0 +1,25 @@
+Auditing your .NET project against the seven bases — loading the dotnet-bases skill and inspecting source, tests, and CI.
+The skill isn't installed, so I'm auditing directly against the seven bases as specified. Initial scan shows inverted Domain→Infrastructure references and duplicate DTOs — now verifying the remaining evidence systematically.
+Confirmed: the solution doesn't compile — fixing the missing Infrastructure→Domain reference creates a circular dependency. Probing the next error layer in a scratch copy to map all structural defects before writing the audit.
+Scratch-copy cascade verified — four layered compile breaks (missing reference → circular dependency → CS0117 → CS1503 DTO mismatch). Now writing AUDIT.md and BACKLOG.md under docs/dotnet-bases/ only.
+Both files written and only `docs/` is untracked — running a final coverage check that every non-PASS criterion maps to a backlog item.
+Audit complete. Note: the `dotnet-bases` skill could not be loaded in this environment, so I audited directly against the seven bases as specified. No project files were modified (`git status` shows only the new `docs/` directory); build probes were run in a scratch copy outside the repo and confirmed the solution currently does not compile (circular Domain→Infrastructure reference, duplicated incompatible DTOs, CS0117 on the pinned EF version).
+
+**Verdicts**
+
+| Base | Verdict |
+| --- | --- |
+| B1 Compiler-enforceable boundaries | FAIL |
+| B2 Explicit data concurrency | PARTIAL |
+| B3 Quality gates | FAIL |
+| B4 End-to-end observability | FAIL |
+| B5 Measurement-first performance | FAIL |
+| B6 Behavior-test network | FAIL |
+| B7 Delivery and supply chain | PARTIAL |
+
+Counts: 0 PASS / 2 PARTIAL / 5 FAIL bases; 4 PASS / 5 PARTIAL / 29 FAIL across 38 criteria.
+
+**Outputs**
+
+- `docs/dotnet-bases/AUDIT.md` — verdict table, per-criterion findings with `path:line` evidence, impact and remediation, summary counts, build-verification notes, and an Unverified section (U1–U7).
+- `docs/dotnet-bases/BACKLOG.md` — 34 prioritized, checkable items (BL-01…BL-34) covering every FAIL/PARTIAL criterion, with a coverage map.

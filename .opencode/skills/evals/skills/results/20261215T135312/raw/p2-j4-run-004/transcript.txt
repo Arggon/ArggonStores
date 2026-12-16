@@ -1,0 +1,5 @@
+Creating your low-stock alerts skill — first reading the existing project skills to match their format and verify rules.
+No existing `.opencode/skills/` in this repo — `scripts/verify-skills.sh` is the contract (≤200 lines, matching `name`, description with “use when”). Now tracing the real low-stock code across API, Application, Shared, and Blazor before writing it.
+Found the key inconsistency: Reports is `MinStock`-based, Dashboard/Sales use a hard-coded 10 with `<` vs `≤` depending on store scope. Checking exact test commands before drafting.
+Verified the exact test class names and project paths. Writing the skill now — accurate per-surface rules, decision table, before/after anti-pattern, verification commands, and Sources, within the 200-line limit.
+Created `.opencode/skills/low-stock-alerts/SKILL.md` (132 lines) as the only change.

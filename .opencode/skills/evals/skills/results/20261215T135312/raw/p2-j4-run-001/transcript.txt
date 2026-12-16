@@ -1,0 +1,118 @@
+Plan only, no edits — measuring today's warning backlog and mapping a safe flip sequence for `TreatWarningsAsErrors`.
+First build: 167 warnings, 0 errors — but the system `dotnet` has no SDK. Verifying the count clean and checking for any existing analyzer gates.
+MSBuild repeats every warning in its summary — 334 log lines for 167 warnings. Finding the one duplicate location before I trust the breakdown.
+Baseline defaults: `AnalysisLevel=latest`, `EnableNETAnalyzers=true`, `NuGetAudit=true` (all/low), `TreatWarningsAsErrors=false`. Testing what `AnalysisMode=All` would add before pinning a tier.
+`All` on Infrastructure alone: 2,631 warnings vs 18 at the current Default tier — that ratchet must not ride along with the flip. Now checking the exact failure output a working flip produces.
+No existing analyzer pin in docs — the tier choice belongs in this plan. Checking the Recommended breakdown to justify keeping the current tier for the flip.
+# Staged rollout plan: `TreatWarningsAsErrors` flip for ArggonStores
+
+*No files edited. `git status` clean; latest state: `Directory.Build.props` sets only `TargetFramework=net11.0`, `Nullable`, `ImplicitUsings`, `LangVersion`, `AllowMissingPrunePackageData`. Effective today (`dotnet msbuild <csproj> -getProperty:...`): `TreatWarningsAsErrors=false`, `AnalysisLevel=latest`, `EnableNETAnalyzers=true`, `NuGetAudit=true/mode=all/level=low`, `WarningsAsErrors=;NU1605;SYSLIB0011` (+`CS8509` in `ArggonStores.Web`).*
+
+## 1. Re-measure today on this machine (do this first, every stage)
+
+**Trap:** plain `dotnet` here is `/usr/bin/dotnet` → `/usr/share/dotnet` (host 11.0.1, **no SDKs**); it fails against `global.json` (`11.0.100`, `rollForward:latestMinor`) with *"No .NET SDKs were found"*. The real SDK **11.0.101** is at `~/.dotnet/sdk`.
+
+```bash
+export DOTNET_ROOT="$HOME/.dotnet"
+export PATH="$HOME/.dotnet:$PATH"
+dotnet --version            # 11.0.101
+dotnet clean ArggonStores.slnx
+dotnet build ArggonStores.slnx --nologo -v minimal --no-incremental
+```
+
+Measured 2026‑12‑15 (clean, ~49s): **`Build succeeded. 167 Warning(s) 0 Error(s)`**.
+
+Trust the MSBuild summary, not `grep -c warning` — the log repeats every warning in its summary block (**334 lines = 167 warnings**, 166 unique locations; `StorefrontCartStateTest.cs:1734` CS8602 emits twice). An incremental rebuild also lies: up‑to‑date targets skip CSC and report `0 Warning(s)` even today.
+
+Backlog by code (instances) and project:
+
+| Code | n | Project | n |
+|---|---:|---|---:|
+| CS0618 | 37 | ArggonStores.Web.Tests | 67 |
+| CS8604 | 26 | ArggonStores.Web | 47 |
+| BL0016 | 23 | ArggonStores.Api.Tests | 33 |
+| BL0012 | 20 | ArggonStores.Infrastructure | 17 |
+| CS8602 | 17 | Api / Application / AppHost | 1 each |
+| CS8620 | 16 | Domain, Shared, ServiceDefaults, DbScripts, E2E.Tests | 0 |
+| SYSLIB0066 | 9 | | |
+| CS8625 / CS0067 / CS8524 / CS8631 / CS8629 / CS8600 / CS8619 | 7/5/2/2/1/1/1 | **Total** | **167** |
+
+## 2. Pin exactly one analyzer mechanism — before fixing anything (Stage 0)
+
+Proposed `Directory.Build.props` addition, no behaviour change (gate: clean build still exactly 167/0; if the count moves, the pin is wrong):
+
+```xml
+<EnableNETAnalyzers>true</EnableNETAnalyzers>
+<AnalysisLevel>11.0</AnalysisLevel>   <!-- not "latest": frozen to global.json's 11.0.100 -->
+<AnalysisMode>Default</AnalysisMode>  <!-- today's effective tier, made explicit -->
+<NuGetAudit>true</NuGetAudit>
+<NuGetAuditMode>all</NuGetAuditMode>
+<NuGetAuditLevel>low</NuGetAuditLevel>
+```
+
+That is the **single** mechanism: the SDK built‑in .NET analyzers already in effect. No `Microsoft.CodeAnalysis.NetAnalyzers` package, StyleCop, or Sonar; no `EnforceCodeStyleInBuild` in the same change (`.editorconfig` style rules stay IDE‑only `silent`/`suggestion` — `TreatWarningsAsErrors` never promotes those anyway).
+
+**Tier justification (measured, Infrastructure alone, `--no-incremental`):** `Default` 18 warnings vs `Recommended` **525** vs `All` **2,631** (CA2007×1353, CA1062×431, CA1848×243 in All). Bundling Recommended/All with the flip would make it unlandable. Recommended is a later, separate ratchet sprint with its own CA burn‑down — not this flip.
+
+Interim ratchet so progress can't regress: as each family below hits zero, add its code to `<WarningsAsErrors>` in `Directory.Build.props` (Web already does this for CS8509 — preserve that append). Final flip replaces the list with one line.
+
+## 3. Burn-down, in order
+
+### Stage 1 — Obsolete APIs first: 46 warnings (167 → 121)
+Mechanical, prod‑first, and a hard break waiting in the next SDK/EF upgrade:
+- **CS0618 ×37**: `ExecuteSqlInterpolatedAsync` ×35 → `ExecuteSqlAsync` (Infrastructure repos + Api.Tests PostgreSQL/migration helpers, incl. `Common/LegacyStoreSql.cs`); `FromSqlInterpolated` ×1 (`EmailSendRecordRepository.cs:105`) → `FromSql()`; `ParameterResource.Value` ×1 (`AppHost/Program.cs:215`) → `GetValueAsync`/pass resource directly.
+- **SYSLIB0066 ×9**: `IStartupValidator` → `IAsyncStartupValidator` (prod: `DataProtectionKeyRotation.cs:91`; tests: `InternationalTransferOptionsTests`, `SelfSignupGateTests`).
+
+Gate: clean build = 121/0; Api.Tests PostgreSQL/migration tests green.
+
+### Stage 2 — Production correctness + Blazor: 49 warnings (121 → 72)
+- **CS8524 ×2** (`StorefrontCartState.cs:656,860`, non‑exhaustive switch) and **CS8629 ×1** (`ShiftReportModal.razor:73`): explicit default/throw and null guard.
+- **Prod nullable ×3**: CS8602 `CloudFederationSyncCoordinator.cs:68`, CS8604 `ReportsRepository.cs:33` — real guards/coalescing, not `!`.
+- **BL0012 ×20**: remove unnecessary `StateHasChanged()` in `.razor` methods (`Submit`, `Close`, …); verify with bUnit tests. Note `.editorconfig` only silences BL0012/BL0016 under `[*.cs]` — the 43 BL warnings are all `.razor`.
+- **BL0016 ×23**: guard `InvokeAsync`/`InvokeVoidAsync` JS‑interop calls with try/catch (`Receipt.razor`, `PublicLayout.razor`, …).
+
+Gate: every `src/` project builds clean standalone; solution = 72/0, all remaining in tests.
+
+### Stage 3 — Test nullable/misc: 72 warnings (72 → 0)
+Web.Tests 67 + Api.Tests 5. Fix the *test doubles*, don't suppress: CS8620 ×16 (Moq `ReturnsAsync` nullability mismatch on `QueryResult<EcommerceOrderDto?>`), CS8604 ×22 (bUnit `Find`/`WaitForAssertion` possibly‑null `renderedComponent` — assert before use), CS8602 ×14 instances, CS8625 ×7, CS8631 ×2, CS8600 ×1, CS8619 ×1, CS0067 ×5 (unused events on auth fakes — actually raise them in a test rather than hiding). Gate: **clean solution build `0 Warning(s) 0 Error(s)` with TWAE still off**, Api.Tests + Web.Tests green.
+
+### Stage 4 — NuGet audit freeze, then flip
+Today: `dotnet list package --vulnerable --include-transitive` → all 12 projects *"has no vulnerable packages"*; NU190x absent from the clean log. At the flip, with the pinned audit props above, `NU1901` (low) … `NU1904` (critical) become **restore errors** — intended, but only visible on a forced restore. So the flip gate is:
+```bash
+dotnet restore ArggonStores.slnx --force        # incremental "up-to-date" hides NU190x, like incremental builds hide CS
+dotnet list ArggonStores.slnx package --vulnerable --include-transitive   # must be clean
+```
+Fix any finding by bumping the central version in `Directory.Packages.props` (CPM is on; versions are exact) — never `NuGetAudit=false`, `NoWarn NU1901…`, or `WarningsNotAsErrors`. Sole exception: one `NuGetAuditSuppress` per package+advisory URL, with justification/expiry and a tracking issue, when no fixed version exists; and confirm CI has nuget.org access (per `nuget.config`) so `NU1900` feed failures don't block unexpectedly.
+
+Then, one line in `Directory.Build.props`:
+```xml
+<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+```
+
+## 4. Proof the flip worked (exact output required)
+
+1. Per‑project (the `.slnx` form errors with MSB1063):
+   `dotnet msbuild src/api/ArggonStores.Application/ArggonStores.Application.csproj -getProperty:TreatWarningsAsErrors` → `"true"`, and `WarningsAsErrors` still contains `CS8509;NU1605;SYSLIB0011`.
+2. Clean success, exit 0:
+   ```
+   Build succeeded.
+       0 Warning(s)
+       0 Error(s)
+   ```
+3. **Canary** (throwaway branch, no `-p:` flags, plain `dotnet build ArggonStores.slnx --no-incremental`): reintroduce one warning, e.g. an obsolete EF call. Must exit ≠0 with the warning reclassified — this exact shape was measured today via `-p:TreatWarningsAsErrors=true` on Application (format only; `-p:` is *not* acceptable proof of the props flip):
+   ```
+   .../CloudFederationSyncCoordinator.cs(68,54): error CS8602: Dereference of a possibly null reference. [...csproj]
+   Build FAILED.
+       0 Warning(s)
+       1 Error(s)
+   ```
+   Remove the canary, rebuild to 0/0, and show the same on the CI PR run (`ci.yml` already runs plain `dotnet build ArggonStores.slnx`, so the props flip gates CI with no workflow change). Rollback if needed = revert the flip commit only; burn‑down commits stay.
+
+## 5. Shortcuts that make the flip meaningless
+
+- **CLI/CI‑only flip** (`-p:TreatWarningsAsErrors=true` in `ci.yml`): local builds still pass; the gate lives nowhere in the repo.
+- **Blanket suppression to reach zero**: `NoWarn`/`WarningsNotAsErrors` for the 14 codes, `dotnet_diagnostic.*.severity=none`, or `#pragma warning disable` — green build, empty gate. Extending the existing `[*.cs]` BL0012/BL0016 `none` to `[*.razor]` alone silently deletes **43/167 (26%)** without fixing one JS‑interop guard.
+- **Null‑forgiving spray**: `!` on CS8602/CS8604/CS8620/CS8625 compiles and hides real possible NREs in prod code.
+- **Killing the analyzers**: `EnableNETAnalyzers=false`/`RunAnalyzersDuringBuild=false`, or leaving `AnalysisLevel=latest` to drift with `rollForward`, or jumping to `AnalysisMode=All/Recommended` in the same PR (measured: +507/+2,613 on Infrastructure alone).
+- **Excluding tests** (overriding TWAE in `tests/*.csproj`): hides **100/167** warnings from the solution CI builds.
+- **Weakening audit at flip time**: `NuGetAudit=false`, raising `NuGetAuditLevel` above `low`, or `WarningsNotAsErrors` on NU190x — or "proving" it on an incremental build/restore, which emits no warnings at all.

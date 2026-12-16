@@ -1,0 +1,2006 @@
+diff --git a/.editorconfig b/.editorconfig
+new file mode 100644
+index 0000000..7eb223b
+--- /dev/null
++++ b/.editorconfig
+@@ -0,0 +1,17 @@
++root = true
++
++[*]
++indent_style = space
++indent_size = 4
++end_of_line = lf
++insert_final_newline = true
++trim_trailing_whitespace = true
++charset = utf-8
++
++[*.cs]
++dotnet_diagnostic.IDE0055.severity = warning
++csharp_style_namespace_declarations = file_scoped:warning
++dotnet_style_prefer_readonly_field = true:warning
++
++[*.{csproj,props,targets}]
++indent_size = 2
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+new file mode 100644
+index 0000000..b7591db
+--- /dev/null
++++ b/.github/workflows/ci.yml
+@@ -0,0 +1,84 @@
++name: CI
++
++on:
++  push:
++    branches: [main]
++  pull_request:
++
++permissions:
++  contents: read
++
++jobs:
++  build-and-test:
++    runs-on: ubuntu-latest
++    steps:
++      - name: Checkout
++        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
++        with:
++          persist-credentials: false
++
++      - name: Verify actionlint checksum and lint workflows
++        run: |
++          curl -fsSLO https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
++          curl -fsSLO https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_checksums.txt
++          grep 'actionlint_1.7.7_linux_amd64.tar.gz' actionlint_1.7.7_checksums.txt | sha256sum -c -
++          tar -xzf actionlint_1.7.7_linux_amd64.tar.gz actionlint
++          ./actionlint -shellcheck= -pyflakes= .github/workflows/*.yml
++
++      - name: Setup .NET
++        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
++        with:
++          dotnet-version: "11.0.101"
++
++      - name: Verify formatting
++        run: dotnet format Bases.sln --verify-no-changes --no-restore
++
++      - name: Build
++        run: dotnet build Bases.sln --nologo
++
++      - name: Architecture tests
++        run: dotnet test tests/Bases.Architecture.Tests/Bases.Architecture.Tests.csproj --no-build --nologo
++
++      - name: Check pending model changes
++        run: |
++          dotnet tool install --global dotnet-ef --version 11.0.1
++          export PATH="$PATH:$HOME/.dotnet/tools"
++          dotnet ef migrations has-pending-model-changes --project src/Infrastructure/Bases.Infrastructure --startup-project src/Api/Bases.Api --no-build
++
++      - name: Integration tests with TRX and coverage
++        run: >-
++          dotnet test tests/Bases.Api.IntegrationTests/Bases.Api.IntegrationTests.csproj
++          --no-build --nologo
++          --logger "trx;LogFileName=integration.trx"
++          --settings coverlet.runsettings
++          --collect:"XPlat Code Coverage"
++          --results-directory artifacts/test-results
++
++      - name: Verify TRX counters
++        run: python3 scripts/check-trx.py artifacts/test-results/integration.trx 5
++
++      - name: Verify coverage gates
++        run: python3 scripts/check-coverage.py artifacts/test-results
++
++      - name: Start database stack
++        run: docker compose up -d --wait db
++
++      - name: Apply migrations with efbundle
++        run: |
++          dotnet tool install --global dotnet-ef --version 11.0.1
++          export PATH="$PATH:$HOME/.dotnet/tools"
++          dotnet ef migrations bundle --project src/Infrastructure/Bases.Infrastructure --startup-project src/Api/Bases.Api --self-contained -r linux-x64 -o efbundle
++          ./efbundle --connection "Host=localhost;Port=5432;Database=bases;Username=postgres;Password=postgres"
++
++      - name: Start full stack
++        run: docker compose up -d --wait
++
++      - name: E2E smoke tests
++        env:
++          BASES_E2E_BASE_URL: http://localhost:8080
++          BASES_E2E_API_KEY: dev-api-key-change-me
++        run: dotnet test tests/Bases.E2E.Tests/Bases.E2E.Tests.csproj --nologo
++
++      - name: Tear down stack
++        if: always()
++        run: docker compose down -v
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+new file mode 100644
+index 0000000..62a2015
+--- /dev/null
++++ b/.github/workflows/release.yml
+@@ -0,0 +1,76 @@
++name: Release
++
++on:
++  push:
++    tags: ["v*"]
++  workflow_dispatch:
++
++permissions:
++  contents: read
++  packages: write
++  attestations: write
++  id-token: write
++  actions: write
++
++jobs:
++  release:
++    runs-on: ubuntu-latest
++    steps:
++      - name: Checkout
++        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
++        with:
++          persist-credentials: false
++
++      - name: Setup Docker Buildx
++        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
++
++      - name: Log in to GHCR
++        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
++        with:
++          registry: ghcr.io
++          username: ${{ github.actor }}
++          password: ${{ secrets.GITHUB_TOKEN }}
++
++      - name: Build and push image by digest
++        id: build
++        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
++        with:
++          context: .
++          file: Dockerfile
++          push: true
++          tags: ghcr.io/${{ github.repository }}/bases-api:${{ github.ref_name }}
++          provenance: true
++          sbom: true
++
++      - name: Generate SBOM
++        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
++        with:
++          image: ghcr.io/${{ github.repository }}/bases-api@${{ steps.build.outputs.digest }}
++          format: spdx-json
++          output-file: sbom.spdx.json
++
++      - name: Upload SBOM
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
++        with:
++          name: sbom.spdx.json
++          path: sbom.spdx.json
++
++      - name: Attest build provenance
++        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
++        with:
++          subject-name: ghcr.io/${{ github.repository }}/bases-api
++          subject-digest: ${{ steps.build.outputs.digest }}
++
++      - name: Setup .NET for migration bundle
++        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
++        with:
++          dotnet-version: "11.0.101"
++
++      - name: Build and run idempotent migration bundle
++        env:
++          CONNECTION_STRING: ${{ secrets.DATABASE_CONNECTION_STRING }}
++        run: |
++          dotnet tool install --global dotnet-ef --version 11.0.1
++          export PATH="$PATH:$HOME/.dotnet/tools"
++          dotnet ef migrations bundle --project src/Infrastructure/Bases.Infrastructure --startup-project src/Api/Bases.Api --self-contained -r linux-x64 -o efbundle
++          ./efbundle --connection "$CONNECTION_STRING"
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..35f4eaa
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,7 @@
++bin/
++obj/
++artifacts/
++TestResults/
++efbundle
++*.user
++.vs/
+diff --git a/Bases.sln b/Bases.sln
+new file mode 100644
+index 0000000..17e6895
+--- /dev/null
++++ b/Bases.sln
+@@ -0,0 +1,67 @@
++﻿
++Microsoft Visual Studio Solution File, Format Version 12.00
++# Visual Studio Version 17
++VisualStudioVersion = 17.0.31903.59
++MinimumVisualStudioVersion = 10.0.40219.1
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bases.Shared", "src\Shared\Bases.Shared\Bases.Shared.csproj", "{0263474F-6C97-5F88-AE42-23B81C0F46B6}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bases.Domain", "src\Domain\Bases.Domain\Bases.Domain.csproj", "{9B313D05-17D8-567C-9358-CD51FCE04A1B}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bases.Application", "src\Application\Bases.Application\Bases.Application.csproj", "{4D2E6698-2D39-5C7C-805F-4953B2BF0ECE}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bases.Infrastructure", "src\Infrastructure\Bases.Infrastructure\Bases.Infrastructure.csproj", "{878B80EE-216B-592F-9F9F-C552D9D15E77}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bases.Api", "src\Api\Bases.Api\Bases.Api.csproj", "{176A9D75-C911-5B4E-ADF8-407B6D07CFDC}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bases.Architecture.Tests", "tests\Bases.Architecture.Tests\Bases.Architecture.Tests.csproj", "{7E76D7DC-1BF3-58ED-A69D-16E1026D679E}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bases.Api.IntegrationTests", "tests\Bases.Api.IntegrationTests\Bases.Api.IntegrationTests.csproj", "{83DE58E1-913F-592B-94E0-12FBB455B3C7}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bases.Benchmarks", "tests\Bases.Benchmarks\Bases.Benchmarks.csproj", "{F934D79E-010D-5B7C-B7CC-0BB746B50D97}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bases.E2E.Tests", "tests\Bases.E2E.Tests\Bases.E2E.Tests.csproj", "{0089E483-97F4-5051-B177-29AC706A4C56}"
++EndProject
++Global
++	GlobalSection(SolutionConfigurationPlatforms) = preSolution
++		Debug|Any CPU = Debug|Any CPU
++		Release|Any CPU = Release|Any CPU
++	EndGlobalSection
++	GlobalSection(ProjectConfigurationPlatforms) = postSolution
++		{0263474F-6C97-5F88-AE42-23B81C0F46B6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{0263474F-6C97-5F88-AE42-23B81C0F46B6}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{0263474F-6C97-5F88-AE42-23B81C0F46B6}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{0263474F-6C97-5F88-AE42-23B81C0F46B6}.Release|Any CPU.Build.0 = Release|Any CPU
++		{9B313D05-17D8-567C-9358-CD51FCE04A1B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{9B313D05-17D8-567C-9358-CD51FCE04A1B}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{9B313D05-17D8-567C-9358-CD51FCE04A1B}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{9B313D05-17D8-567C-9358-CD51FCE04A1B}.Release|Any CPU.Build.0 = Release|Any CPU
++		{4D2E6698-2D39-5C7C-805F-4953B2BF0ECE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{4D2E6698-2D39-5C7C-805F-4953B2BF0ECE}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{4D2E6698-2D39-5C7C-805F-4953B2BF0ECE}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{4D2E6698-2D39-5C7C-805F-4953B2BF0ECE}.Release|Any CPU.Build.0 = Release|Any CPU
++		{878B80EE-216B-592F-9F9F-C552D9D15E77}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{878B80EE-216B-592F-9F9F-C552D9D15E77}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{878B80EE-216B-592F-9F9F-C552D9D15E77}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{878B80EE-216B-592F-9F9F-C552D9D15E77}.Release|Any CPU.Build.0 = Release|Any CPU
++		{176A9D75-C911-5B4E-ADF8-407B6D07CFDC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{176A9D75-C911-5B4E-ADF8-407B6D07CFDC}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{176A9D75-C911-5B4E-ADF8-407B6D07CFDC}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{176A9D75-C911-5B4E-ADF8-407B6D07CFDC}.Release|Any CPU.Build.0 = Release|Any CPU
++		{7E76D7DC-1BF3-58ED-A69D-16E1026D679E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{7E76D7DC-1BF3-58ED-A69D-16E1026D679E}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{7E76D7DC-1BF3-58ED-A69D-16E1026D679E}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{7E76D7DC-1BF3-58ED-A69D-16E1026D679E}.Release|Any CPU.Build.0 = Release|Any CPU
++		{83DE58E1-913F-592B-94E0-12FBB455B3C7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{83DE58E1-913F-592B-94E0-12FBB455B3C7}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{83DE58E1-913F-592B-94E0-12FBB455B3C7}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{83DE58E1-913F-592B-94E0-12FBB455B3C7}.Release|Any CPU.Build.0 = Release|Any CPU
++		{F934D79E-010D-5B7C-B7CC-0BB746B50D97}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{F934D79E-010D-5B7C-B7CC-0BB746B50D97}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{F934D79E-010D-5B7C-B7CC-0BB746B50D97}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{F934D79E-010D-5B7C-B7CC-0BB746B50D97}.Release|Any CPU.Build.0 = Release|Any CPU
++		{0089E483-97F4-5051-B177-29AC706A4C56}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{0089E483-97F4-5051-B177-29AC706A4C56}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{0089E483-97F4-5051-B177-29AC706A4C56}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{0089E483-97F4-5051-B177-29AC706A4C56}.Release|Any CPU.Build.0 = Release|Any CPU
++	EndGlobalSection
++EndGlobal
+diff --git a/Directory.Build.props b/Directory.Build.props
+new file mode 100644
+index 0000000..95a2dc3
+--- /dev/null
++++ b/Directory.Build.props
+@@ -0,0 +1,20 @@
++<Project>
++  <PropertyGroup>
++    <TargetFramework>net11.0</TargetFramework>
++    <Nullable>enable</Nullable>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <LangVersion>latest</LangVersion>
++    <AnalysisLevel>11.0</AnalysisLevel>
++    <AnalysisMode>Minimum</AnalysisMode>
++    <EnableNETAnalyzers>true</EnableNETAnalyzers>
++    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
++    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
++    <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
++    <NuGetAuditMode>all</NuGetAuditMode>
++    <Deterministic>true</Deterministic>
++    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
++    <PublishRepositoryUrl>true</PublishRepositoryUrl>
++    <EmbedUntrackedSources>true</EmbedUntrackedSources>
++    <DebugType>embedded</DebugType>
++  </PropertyGroup>
++</Project>
+diff --git a/Directory.Packages.props b/Directory.Packages.props
+new file mode 100644
+index 0000000..635d91a
+--- /dev/null
++++ b/Directory.Packages.props
+@@ -0,0 +1,26 @@
++<Project>
++  <PropertyGroup>
++    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
++    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
++  </PropertyGroup>
++  <ItemGroup>
++    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
++    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" />
++    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="11.0.1" />
++    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
++    <PackageVersion Include="Asp.Versioning.Mvc" Version="10.2.1" />
++    <PackageVersion Include="OpenTelemetry" Version="1.22.0" />
++    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
++    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
++    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
++    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
++    <PackageVersion Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.21.0-beta.2" />
++    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
++    <PackageVersion Include="xunit" Version="2.9.3" />
++    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
++    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
++    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
++    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
++    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
++  </ItemGroup>
++</Project>
+diff --git a/Dockerfile b/Dockerfile
+new file mode 100644
+index 0000000..a2263a4
+--- /dev/null
++++ b/Dockerfile
+@@ -0,0 +1,15 @@
++FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS build
++WORKDIR /src
++COPY . .
++RUN dotnet restore src/Api/Bases.Api/Bases.Api.csproj
++RUN dotnet publish src/Api/Bases.Api/Bases.Api.csproj -c Release --no-restore -o /app/publish
++
++FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:5cc5fe85eb117efd296c76547c44d24ff2aea1e90000a881f0a1c15748efda60 AS final
++RUN apt-get update \
++    && apt-get install -y --no-install-recommends curl \
++    && rm -rf /var/lib/apt/lists/*
++WORKDIR /app
++COPY --from=build /app/publish .
++USER $APP_UID
++EXPOSE 8080
++ENTRYPOINT ["dotnet", "Bases.Api.dll"]
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..90c3e16
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,14 @@
++# Bases
++
++ASP.NET Core API + EF Core + PostgreSQL + xUnit, scaffolded with the seven .NET bases (B1–B7) satisfied. See `docs/dotnet-bases/GREENFIELD.md` for the base-by-base file mapping.
++
++```bash
++docker compose up -d --wait db
++dotnet tool install --global dotnet-ef --version 11.0.1
++dotnet ef migrations bundle --project src/Infrastructure/Bases.Infrastructure --startup-project src/Api/Bases.Api --self-contained -r linux-x64 -o efbundle
++./efbundle --connection "Host=localhost;Port=5432;Database=bases;Username=postgres;Password=postgres"
++docker compose up -d --wait
++curl -H "X-Api-Key: dev-api-key-change-me" http://localhost:8080/api/v1/products
++dotnet build Bases.sln
++dotnet test Bases.sln
++```
+diff --git a/coverlet.runsettings b/coverlet.runsettings
+new file mode 100644
+index 0000000..1e8b96e
+--- /dev/null
++++ b/coverlet.runsettings
+@@ -0,0 +1,16 @@
++<?xml version="1.0" encoding="utf-8"?>
++<RunSettings>
++  <DataCollectionRunSettings>
++    <DataCollectors>
++      <DataCollector friendlyName="XPlat Code Coverage" uri="datacollector://Microsoft.CodeCoverage">
++        <Configuration>
++          <Format>cobertura</Format>
++          <Include>[Bases.Domain]*,[Bases.Application]*,[Bases.Shared]*</Include>
++          <ExcludeByAttribute>Obsolete,GeneratedCodeAttribute,CompilerGeneratedAttribute</ExcludeByAttribute>
++          <SingleHit>false</SingleHit>
++          <UseSourceLink>true</UseSourceLink>
++        </Configuration>
++      </DataCollector>
++    </DataCollectors>
++  </DataCollectionRunSettings>
++</RunSettings>
+diff --git a/docker-compose.yml b/docker-compose.yml
+new file mode 100644
+index 0000000..1065205
+--- /dev/null
++++ b/docker-compose.yml
+@@ -0,0 +1,39 @@
++services:
++  db:
++    image: postgres:16@sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811
++    environment:
++      POSTGRES_DB: bases
++      POSTGRES_USER: postgres
++      POSTGRES_PASSWORD: postgres
++    ports:
++      - "5432:5432"
++    volumes:
++      - db-data:/var/lib/postgresql/data
++    healthcheck:
++      test: ["CMD-SHELL", "pg_isready -U postgres -d bases"]
++      interval: 5s
++      timeout: 5s
++      retries: 10
++
++  api:
++    build:
++      context: .
++      dockerfile: Dockerfile
++    environment:
++      ASPNETCORE_URLS: http://+:8080
++      ConnectionStrings__Default: Host=db;Port=5432;Database=bases;Username=postgres;Password=postgres
++      ApiKey: dev-api-key-change-me
++      OTEL_EXPORTER_OTLP_ENDPOINT: http://localhost:4317
++    ports:
++      - "8080:8080"
++    depends_on:
++      db:
++        condition: service_healthy
++    healthcheck:
++      test: ["CMD", "curl", "-f", "http://localhost:8080/health/ready"]
++      interval: 10s
++      timeout: 5s
++      retries: 10
++
++volumes:
++  db-data:
+diff --git a/docs/dotnet-bases/GREENFIELD.md b/docs/dotnet-bases/GREENFIELD.md
+new file mode 100644
+index 0000000..6f721a4
+--- /dev/null
++++ b/docs/dotnet-bases/GREENFIELD.md
+@@ -0,0 +1,23 @@
++# .NET bases — greenfield scaffold
++
++Default stack assumption: ASP.NET Core API + EF Core + PostgreSQL + xUnit, no UI. Target directory: /tmp/opencode/skill-evals/runs/dbases-r3-treat/work/dotnet-bases--v1-greenfield-api--treatment/repo
++
++| Base | Satisfied by |
++|---|---|
++| B1 | `src/Domain/Bases.Domain/Bases.Domain.csproj` and `src/Shared/Bases.Shared/Bases.Shared.csproj` (zero ProjectReference), `src/Application/Bases.Application/Bases.Application.csproj` (Domain + Shared only, no EF Core package), `src/Infrastructure/Bases.Infrastructure/Bases.Infrastructure.csproj` (Application + Domain + Shared), `src/Api/Bases.Api/Bases.Api.csproj` (Application + Infrastructure + Shared composition root), wire DTOs only in `src/Shared/Bases.Shared/Products/ProductDto.cs` and `src/Shared/Bases.Shared/Products/CreateProductRequest.cs`, enforcement in `tests/Bases.Architecture.Tests/ArchitectureTests.cs` run by the Architecture tests step in `.github/workflows/ci.yml` |
++| B2 | `src/Infrastructure/Bases.Infrastructure/Persistence/AppDbContext.cs` (`entity.Property<uint>("xmin").IsRowVersion()`), `src/Infrastructure/Bases.Infrastructure/Persistence/ConcurrencyRetry.cs` (`SaveWithRetryAsync` refreshes `OriginalValues` via `GetDatabaseValuesAsync`), `src/Infrastructure/Bases.Infrastructure/Persistence/UnitOfWork.cs` (`CreateExecutionStrategy` wraps `BeginTransactionAsync`), `src/Infrastructure/Bases.Infrastructure/Extensions/ServiceCollectionExtensions.cs` (`UseNpgsql(..., n => n.EnableRetryOnFailure())`, no ConfigureWarnings suppression of the pending-model-changes warning anywhere), `src/Infrastructure/Bases.Infrastructure/Persistence/AppDbContextFactory.cs`, generated migration `src/Infrastructure/Bases.Infrastructure/Migrations/20261216194948_InitialCreate.cs` plus `AppDbContextModelSnapshot.cs`, CI `dotnet ef migrations has-pending-model-changes --no-build` step in `.github/workflows/ci.yml` |
++| B3 | `Directory.Build.props` (`TreatWarningsAsErrors=true`, `WarningsNotAsErrors` NU1901;NU1902;NU1903;NU1904, `NuGetAuditMode=all`, `AnalysisLevel=11.0`, `AnalysisMode=Minimum`, `Deterministic=true`, `ContinuousIntegrationBuild`, `PublishRepositoryUrl`, `EmbedUntrackedSources`, `DebugType=embedded`), `.editorconfig` (`root=true`, space indent size 4, IDE0055 warning, file-scoped namespaces warning), `Directory.Packages.props` + `nuget.config` (central pinning, nuget.org only), `dotnet format Bases.sln --verify-no-changes --no-restore` and plain build steps in `.github/workflows/ci.yml` |
++| B4 | `src/Api/Bases.Api/Program.cs` (`AddOpenTelemetry()` unconditional with tracing `AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddEntityFrameworkCoreInstrumentation().AddOtlpExporter()` and metrics, plus `.AddCheck("self", ..., tags: ["live"])` and `.AddDbContextCheck<AppDbContext>("db", tags: ["ready"])` mapped at `/health/live` and `/health/ready` with `.AllowAnonymous()`, detailed `/health` only in Development), `src/Domain/Bases.Domain/Diagnostics/BasesTelemetry.cs` (`ActivitySourceName = "Bases.Domain"`, `Meter` + `bases.products.created` counter), `src/Application/Bases.Application/Products/ProductService.cs` (`StartActivity("product.create")`, `ProductsCreated.Add`), orchestrator wiring in `docker-compose.yml` healthchecks (`http://localhost:8080/health/ready`) |
++| B5 | `tests/Bases.Benchmarks/Bases.Benchmarks.csproj` + `tests/Bases.Benchmarks/ProductSerializationBenchmark.cs` (`[MemoryDiagnoser]`, `[SimpleJob(warmupCount: 3, iterationCount: 10)]`, serializes `ProductDto` via the source-generated context), `src/Shared/Bases.Shared/Serialization/BasesJsonContext.cs` (`[JsonSerializable(typeof(ProductDto))]`, camelCase source generation, wired in `src/Api/Bases.Api/Program.cs`), `src/Domain/Bases.Domain/Rules/SkuRules.cs` (`[GeneratedRegex("^[A-Z0-9-]{3,32}$")]`), allocation budget `<= 2048` bytes/call in `tests/Bases.Api.IntegrationTests/AllocationBudgetTests.cs` (`GC.GetAllocatedBytesForCurrentThread()`), routine in `docs/runbooks/diagnostics.md` (`dotnet-counters monitor -n Bases.Api --counters Bases.Domain`, `dotnet-trace collect -p <pid> --providers Microsoft-Windows-DOTNETRuntime`, `dotnet-gcdump collect -p <pid>`) |
++| B6 | `tests/Bases.Api.IntegrationTests/PostgresFixture.cs` (`PostgreSqlBuilder("postgres:16@sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811")`), `tests/Bases.Api.IntegrationTests/ApiFactory.cs` (`WebApplicationFactory<Program>`, removes `DbContextOptions<AppDbContext>`, `UseNpgsql(Container.GetConnectionString())`, `Database.MigrateAsync()`), `tests/Bases.Api.IntegrationTests/ProductEndpointTests.cs` (create/get round-trip, unauthenticated 401, validation and duplicate-SKU `application/problem+json`, `/health/ready`), `tests/Bases.Api.IntegrationTests/DomainBehaviorTests.cs`, E2E `tests/Bases.E2E.Tests/StackSmokeTests.cs` against `BASES_E2E_BASE_URL` after `docker compose up`, coverage gate `coverlet.runsettings` + `scripts/check-coverage.py` (Bases.Domain 0.70, Bases.Application 0.50, Bases.Shared 0.60), TRX proof `scripts/check-trx.py` + `--logger "trx;LogFileName=integration.trx"` step in `.github/workflows/ci.yml`; B6.3 strict UI isolation is N/A — no UI/bUnit/JS interop on the default no-UI stack |
++| B7 | `src/Api/Bases.Api/Program.cs` (`AddProblemDetails()`, `AddExceptionHandler<ProblemDetailsExceptionHandler>()`, `AddApiVersioning` with `DefaultApiVersion`, `AssumeDefaultVersionWhenUnspecified`, `ReportApiVersions = true`, `FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()`), `src/Api/Bases.Api/Controllers/ProductsController.cs` (`[ApiVersion("1.0")]`, `api/v{version:apiVersion}/products`), `src/Api/Bases.Api/Errors/ProblemDetailsExceptionHandler.cs` (RFC 9457 via `IProblemDetailsService.TryWriteAsync` including 500), `src/Api/Bases.Api/Auth/ApiKeyAuthenticationHandler.cs` (`X-Api-Key`), `Dockerfile` (`sdk:11.0@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01`, `aspnet:11.0@sha256:5cc5fe85eb117efd296c76547c44d24ff2aea1e90000a881f0a1c15748efda60`, `USER $APP_UID`), `docker-compose.yml` (`postgres:16@sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811`, healthchecks), `.github/workflows/release.yml` (build-push by digest with `provenance: true`, `sbom: true`, `anchore/sbom-action` SPDX upload, `actions/attest-build-provenance`, idempotent `dotnet ef migrations bundle` + `./efbundle --connection "$CONNECTION_STRING"` deploy step), `.github/workflows/ci.yml` (every `uses:` pinned to a full 40-char SHA, `persist-credentials: false`, checksum-verified actionlint download via `sha256sum -c -`) |
++
++## Verification performed at scaffold time
++
++- `dotnet build Bases.sln` — succeeded, 0 warnings, 0 errors (warnings fail via `TreatWarningsAsErrors`).
++- `dotnet format Bases.sln --verify-no-changes --no-restore` — passed.
++- `dotnet test tests/Bases.Architecture.Tests/... --logger trx` — 4 passed; `scripts/check-trx.py` verified counters.
++- `dotnet test tests/Bases.Api.IntegrationTests/... --logger "trx;LogFileName=integration.trx" --settings coverlet.runsettings --collect:"XPlat Code Coverage"` on a Testcontainers PostgreSQL 16 instance — 14 passed; `scripts/check-trx.py artifacts/test-results/integration.trx 5` and `scripts/check-coverage.py artifacts/test-results` both passed.
++- `dotnet ef migrations has-pending-model-changes --no-build` — no pending model changes.
++- `docker compose config` — valid. Full stack exercised: `docker compose up -d --wait db`, migration bundle applied with `./efbundle`, `docker compose up -d --build --wait api` became healthy, `BASES_E2E_BASE_URL=http://localhost:8080 dotnet test tests/Bases.E2E.Tests/...` passed against the real stack, then `docker compose down -v`.
++- Container digests resolved with `docker buildx imagetools inspect`, package versions resolved from nuget.org flat-container indexes and pinned in `Directory.Packages.props`, action SHAs resolved with `git ls-remote`, actionlint 1.7.7 tarball verified with `sha256sum -c -` and both workflows lint clean.
+diff --git a/docs/runbooks/diagnostics.md b/docs/runbooks/diagnostics.md
+new file mode 100644
+index 0000000..7ac0036
+--- /dev/null
++++ b/docs/runbooks/diagnostics.md
+@@ -0,0 +1,28 @@
++# Diagnostics runbook — Bases.Api
++
++Use these commands against a running `Bases.Api` process. Replace `<pid>` with the API process id (`pgrep -f Bases.Api`).
++
++## Counters (business meter `Bases.Domain`)
++
++```bash
++dotnet-counters monitor -n Bases.Api --counters Bases.Domain
++dotnet-counters collect -p <pid> --counters Bases.Domain -o counters.csv
++```
++
++## Trace (runtime + HTTP + EF activity)
++
++```bash
++dotnet-trace collect -p <pid> --providers Microsoft-Windows-DOTNETRuntime,Microsoft.AspNetCore
++dotnet-trace convert trace.nettrace --format speedscope -o trace.speedscope.json
++```
++
++## GC dump (allocation investigation)
++
++```bash
++dotnet-gcdump collect -p <pid>
++dotnet-dump analyze <dump-file>
++```
++
++## Allocation budget check
++
++The enforced budget lives in `tests/Bases.Api.IntegrationTests/AllocationBudgetTests.cs` (<= 2048 bytes per product serialization). The benchmark harness is `tests/Bases.Benchmarks/ProductSerializationBenchmark.cs` (`[MemoryDiagnoser]`): run it with `dotnet run -c Release --project tests/Bases.Benchmarks/Bases.Benchmarks.csproj`.
+diff --git a/global.json b/global.json
+new file mode 100644
+index 0000000..d11c5e0
+--- /dev/null
++++ b/global.json
+@@ -0,0 +1,6 @@
++{
++  "sdk": {
++    "version": "11.0.101",
++    "rollForward": "latestPatch"
++  }
++}
+diff --git a/nuget.config b/nuget.config
+new file mode 100644
+index 0000000..4e800bf
+--- /dev/null
++++ b/nuget.config
+@@ -0,0 +1,12 @@
++<?xml version="1.0" encoding="utf-8"?>
++<configuration>
++  <packageSources>
++    <clear />
++    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
++  </packageSources>
++  <packageSourceMapping>
++    <packageSource key="nuget.org">
++      <package pattern="*" />
++    </packageSource>
++  </packageSourceMapping>
++</configuration>
+diff --git a/scripts/check-coverage.py b/scripts/check-coverage.py
+new file mode 100644
+index 0000000..6a8dc30
+--- /dev/null
++++ b/scripts/check-coverage.py
+@@ -0,0 +1,52 @@
++#!/usr/bin/env python3
++"""Fail when Cobertura coverage is missing or below per-assembly thresholds."""
++import glob
++import os
++import sys
++import xml.etree.ElementTree as ET
++
++THRESHOLDS = {
++    "Bases.Domain": 0.70,
++    "Bases.Application": 0.50,
++    "Bases.Shared": 0.60,
++}
++
++
++def main() -> int:
++    results_dir = sys.argv[1] if len(sys.argv) > 1 else "artifacts/test-results/coverage"
++    reports = sorted(glob.glob(os.path.join(results_dir, "**", "coverage.cobertura.xml"), recursive=True))
++    if not reports:
++        reports = sorted(glob.glob(os.path.join(results_dir, "**", "*.cobertura.xml"), recursive=True))
++    if not reports:
++        print(f"check-coverage: no Cobertura report found under {results_dir}", file=sys.stderr)
++        return 1
++
++    per_package: dict[str, float] = {}
++    for path in reports:
++        root = ET.parse(path).getroot()
++        for package in root.findall(".//package"):
++            name = package.get("name", "")
++            rate = package.get("line-rate")
++            if rate is not None:
++                per_package[name] = max(per_package.get(name, 0.0), float(rate))
++
++    failed = False
++    for assembly, threshold in THRESHOLDS.items():
++        # Cobertura package names may be prefixed with the assembly/file name.
++        best = None
++        for name, rate in per_package.items():
++            if assembly in name:
++                best = rate if best is None else max(best, rate)
++        if best is None:
++            print(f"check-coverage: no coverage data for {assembly}", file=sys.stderr)
++            failed = True
++            continue
++        print(f"check-coverage: {assembly} line-rate={best:.2f} threshold={threshold:.2f}")
++        if best < threshold:
++            print(f"check-coverage: {assembly} {best:.2f} < {threshold:.2f}", file=sys.stderr)
++            failed = True
++    return 1 if failed else 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/scripts/check-trx.py b/scripts/check-trx.py
+new file mode 100644
+index 0000000..b581af6
+--- /dev/null
++++ b/scripts/check-trx.py
+@@ -0,0 +1,41 @@
++#!/usr/bin/env python3
++"""Fail when a TRX report is missing, truncated, or contains failures."""
++import sys
++import xml.etree.ElementTree as ET
++
++NS = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
++
++
++def main() -> int:
++    if len(sys.argv) < 3:
++        print("usage: check-trx.py <trx-file> <min-total>", file=sys.stderr)
++        return 2
++    path = sys.argv[1]
++    minimum = int(sys.argv[2])
++    try:
++        root = ET.parse(path).getroot()
++    except (OSError, ET.ParseError) as exc:
++        print(f"check-trx: cannot parse {path}: {exc}", file=sys.stderr)
++        return 1
++    counters = root.find(".//t:Counters", NS)
++    if counters is None:
++        print(f"check-trx: no Counters element in {path}", file=sys.stderr)
++        return 1
++    total = int(counters.get("total", "0"))
++    executed = int(counters.get("executed", "0"))
++    failed = int(counters.get("failed", "0"))
++    print(f"check-trx: {path} total={total} executed={executed} failed={failed} min={minimum}")
++    if total < minimum:
++        print(f"check-trx: total {total} < required minimum {minimum}", file=sys.stderr)
++        return 1
++    if executed < total:
++        print(f"check-trx: executed {executed} < total {total}", file=sys.stderr)
++        return 1
++    if failed > 0:
++        print(f"check-trx: {failed} test(s) failed", file=sys.stderr)
++        return 1
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/src/Api/Bases.Api/Auth/ApiKeyAuthenticationHandler.cs b/src/Api/Bases.Api/Auth/ApiKeyAuthenticationHandler.cs
+new file mode 100644
+index 0000000..c2da1f2
+--- /dev/null
++++ b/src/Api/Bases.Api/Auth/ApiKeyAuthenticationHandler.cs
+@@ -0,0 +1,37 @@
++using System.Security.Claims;
++using System.Text.Encodings.Web;
++using Microsoft.AspNetCore.Authentication;
++using Microsoft.Extensions.Options;
++
++namespace Bases.Api.Auth;
++
++public sealed class ApiKeyAuthenticationHandler(
++    IOptionsMonitor<AuthenticationSchemeOptions> options,
++    ILoggerFactory logger,
++    UrlEncoder encoder,
++    IConfiguration configuration) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
++{
++    public const string SchemeName = "ApiKey";
++
++    public const string HeaderName = "X-Api-Key";
++
++    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
++    {
++        var expected = configuration["ApiKey"];
++        if (string.IsNullOrWhiteSpace(expected))
++        {
++            return Task.FromResult(AuthenticateResult.Fail("ApiKey is not configured."));
++        }
++
++        if (!Request.Headers.TryGetValue(HeaderName, out var provided)
++            || !string.Equals(provided.ToString(), expected, StringComparison.Ordinal))
++        {
++            return Task.FromResult(AuthenticateResult.Fail("Missing or invalid API key."));
++        }
++
++        var claims = new[] { new Claim(ClaimTypes.NameIdentifier, "api-client"), new Claim(ClaimTypes.Name, "api-client") };
++        var identity = new ClaimsIdentity(claims, SchemeName);
++        var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName);
++        return Task.FromResult(AuthenticateResult.Success(ticket));
++    }
++}
+diff --git a/src/Api/Bases.Api/Bases.Api.csproj b/src/Api/Bases.Api/Bases.Api.csproj
+new file mode 100644
+index 0000000..81760bc
+--- /dev/null
++++ b/src/Api/Bases.Api/Bases.Api.csproj
+@@ -0,0 +1,25 @@
++<Project Sdk="Microsoft.NET.Sdk.Web">
++  <PropertyGroup>
++    <RootNamespace>Bases.Api</RootNamespace>
++    <AssemblyName>Bases.Api</AssemblyName>
++    <PublishTrimmed>false</PublishTrimmed>
++  </PropertyGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\..\Application\Bases.Application\Bases.Application.csproj" />
++    <ProjectReference Include="..\..\Infrastructure\Bases.Infrastructure\Bases.Infrastructure.csproj" />
++    <ProjectReference Include="..\..\Shared\Bases.Shared\Bases.Shared.csproj" />
++  </ItemGroup>
++  <ItemGroup>
++    <PackageReference Include="Asp.Versioning.Mvc" />
++    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
++    <PackageReference Include="OpenTelemetry" />
++    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
++    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
++    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
++    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
++    <PackageReference Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" />
++  </ItemGroup>
++  <ItemGroup>
++    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
++  </ItemGroup>
++</Project>
+diff --git a/src/Api/Bases.Api/Controllers/ProductsController.cs b/src/Api/Bases.Api/Controllers/ProductsController.cs
+new file mode 100644
+index 0000000..c4a8708
+--- /dev/null
++++ b/src/Api/Bases.Api/Controllers/ProductsController.cs
+@@ -0,0 +1,33 @@
++using Asp.Versioning;
++using Bases.Application.Products;
++using Bases.Shared.Products;
++using Microsoft.AspNetCore.Mvc;
++
++namespace Bases.Api.Controllers;
++
++[ApiController]
++[ApiVersion("1.0")]
++[Route("api/v{version:apiVersion}/products")]
++public sealed class ProductsController(ProductService productService) : ControllerBase
++{
++    [HttpPost]
++    public async Task<ActionResult<ProductDto>> CreateAsync(CreateProductRequest request, CancellationToken cancellationToken)
++    {
++        var created = await productService.CreateAsync(request, cancellationToken).ConfigureAwait(false);
++        return Created($"/api/v1/products/{created.Id}", created);
++    }
++
++    [HttpGet("{id:guid}")]
++    public async Task<ActionResult<ProductDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken)
++    {
++        var product = await productService.GetAsync(id, cancellationToken).ConfigureAwait(false);
++        return product is null ? NotFound() : product;
++    }
++
++    [HttpGet]
++    public async Task<ActionResult<IReadOnlyList<ProductDto>>> ListAsync(CancellationToken cancellationToken)
++    {
++        var products = await productService.ListAsync(cancellationToken).ConfigureAwait(false);
++        return Ok(products);
++    }
++}
+diff --git a/src/Api/Bases.Api/Errors/ProblemDetailsExceptionHandler.cs b/src/Api/Bases.Api/Errors/ProblemDetailsExceptionHandler.cs
+new file mode 100644
+index 0000000..bb6f63b
+--- /dev/null
++++ b/src/Api/Bases.Api/Errors/ProblemDetailsExceptionHandler.cs
+@@ -0,0 +1,32 @@
++using Microsoft.AspNetCore.Diagnostics;
++using Microsoft.AspNetCore.Mvc;
++
++namespace Bases.Api.Errors;
++
++public sealed class ProblemDetailsExceptionHandler(IProblemDetailsService problemDetailsService) : IExceptionHandler
++{
++    public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
++    {
++        var (status, title) = exception switch
++        {
++            ArgumentException => (StatusCodes.Status400BadRequest, "Validation failed."),
++            KeyNotFoundException => (StatusCodes.Status404NotFound, "Resource not found."),
++            InvalidOperationException => (StatusCodes.Status409Conflict, "Conflict."),
++            _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred."),
++        };
++
++        httpContext.Response.StatusCode = status;
++        return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
++        {
++            HttpContext = httpContext,
++            Exception = exception,
++            ProblemDetails = new ProblemDetails
++            {
++                Status = status,
++                Title = title,
++                Detail = status == StatusCodes.Status500InternalServerError ? null : exception.Message,
++                Type = $"https://httpstatuses.com/{status}",
++            },
++        }).ConfigureAwait(false);
++    }
++}
+diff --git a/src/Api/Bases.Api/Program.cs b/src/Api/Bases.Api/Program.cs
+new file mode 100644
+index 0000000..18fb4c8
+--- /dev/null
++++ b/src/Api/Bases.Api/Program.cs
+@@ -0,0 +1,82 @@
++using System.Text.Json;
++using Asp.Versioning;
++using Bases.Api.Auth;
++using Bases.Api.Errors;
++using Bases.Application.Products;
++using Bases.Domain.Diagnostics;
++using Bases.Infrastructure.Extensions;
++using Bases.Infrastructure.Persistence;
++using Bases.Shared.Serialization;
++using Microsoft.AspNetCore.Authentication;
++using Microsoft.AspNetCore.Authorization;
++using Microsoft.AspNetCore.Diagnostics.HealthChecks;
++using Microsoft.AspNetCore.Http.Json;
++using Microsoft.Extensions.DependencyInjection;
++using Microsoft.Extensions.Diagnostics.HealthChecks;
++using OpenTelemetry.Logs;
++using OpenTelemetry.Metrics;
++using OpenTelemetry.Trace;
++
++var builder = WebApplication.CreateBuilder(args);
++
++builder.Services.Configure<JsonOptions>(options =>
++    options.SerializerOptions.TypeInfoResolverChain.Insert(0, BasesJsonContext.Default));
++
++builder.Services.AddOpenTelemetry()
++    .WithTracing(t => t.AddSource(BasesTelemetry.ActivitySourceName)
++        .AddAspNetCoreInstrumentation()
++        .AddHttpClientInstrumentation()
++        .AddEntityFrameworkCoreInstrumentation()
++        .AddOtlpExporter())
++    .WithMetrics(m => m.AddMeter(BasesTelemetry.MeterName)
++        .AddAspNetCoreInstrumentation()
++        .AddHttpClientInstrumentation()
++        .AddOtlpExporter())
++    .WithLogging(logging => logging.AddOtlpExporter());
++
++builder.Services.AddProblemDetails();
++builder.Services.AddExceptionHandler<ProblemDetailsExceptionHandler>();
++builder.Services.AddControllers();
++builder.Services.AddApiVersioning(o =>
++{
++    o.DefaultApiVersion = new ApiVersion(1, 0);
++    o.ApiVersionReader = new UrlSegmentApiVersionReader();
++#pragma warning disable AV0016
++    o.AssumeDefaultVersionWhenUnspecified = true;
++#pragma warning restore AV0016
++    o.ReportApiVersions = true;
++}).AddMvc();
++builder.Services.AddAuthentication(ApiKeyAuthenticationHandler.SchemeName)
++    .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.SchemeName, null);
++builder.Services.AddAuthorization(o =>
++{
++    o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
++});
++
++var connectionString = builder.Configuration.GetConnectionString("Default")
++    ?? "Host=localhost;Port=5432;Database=bases;Username=postgres;Password=postgres";
++builder.Services.AddInfrastructure(connectionString);
++builder.Services.AddScoped<ProductService>();
++builder.Services.AddHealthChecks()
++    .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"])
++    .AddDbContextCheck<AppDbContext>("db", tags: ["ready"]);
++
++var app = builder.Build();
++
++app.UseExceptionHandler();
++app.UseAuthentication();
++app.UseAuthorization();
++
++app.MapControllers();
++app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = r => r.Tags.Contains("live") }).AllowAnonymous();
++app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = r => r.Tags.Contains("ready") }).AllowAnonymous();
++if (app.Environment.IsDevelopment())
++{
++    app.MapHealthChecks("/health").AllowAnonymous();
++}
++
++app.Run();
++
++public partial class Program
++{
++}
+diff --git a/src/Api/Bases.Api/appsettings.json b/src/Api/Bases.Api/appsettings.json
+new file mode 100644
+index 0000000..bfb4445
+--- /dev/null
++++ b/src/Api/Bases.Api/appsettings.json
+@@ -0,0 +1,13 @@
++{
++  "ConnectionStrings": {
++    "Default": "Host=localhost;Port=5432;Database=bases;Username=postgres;Password=postgres"
++  },
++  "ApiKey": "dev-api-key-change-me",
++  "Logging": {
++    "LogLevel": {
++      "Default": "Information",
++      "Microsoft.AspNetCore": "Warning"
++    }
++  },
++  "AllowedHosts": "*"
++}
+diff --git a/src/Application/Bases.Application/Abstractions/IProductRepository.cs b/src/Application/Bases.Application/Abstractions/IProductRepository.cs
+new file mode 100644
+index 0000000..5cec22c
+--- /dev/null
++++ b/src/Application/Bases.Application/Abstractions/IProductRepository.cs
+@@ -0,0 +1,14 @@
++using Bases.Domain.Entities;
++
++namespace Bases.Application.Abstractions;
++
++public interface IProductRepository
++{
++    Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
++
++    Task<Product?> GetBySkuAsync(string sku, CancellationToken cancellationToken);
++
++    Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken);
++
++    void Add(Product product);
++}
+diff --git a/src/Application/Bases.Application/Abstractions/IUnitOfWork.cs b/src/Application/Bases.Application/Abstractions/IUnitOfWork.cs
+new file mode 100644
+index 0000000..05c79a2
+--- /dev/null
++++ b/src/Application/Bases.Application/Abstractions/IUnitOfWork.cs
+@@ -0,0 +1,8 @@
++namespace Bases.Application.Abstractions;
++
++public interface IUnitOfWork
++{
++    Task SaveChangesAsync(CancellationToken cancellationToken);
++
++    Task ExecuteInTransactionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken);
++}
+diff --git a/src/Application/Bases.Application/Bases.Application.csproj b/src/Application/Bases.Application/Bases.Application.csproj
+new file mode 100644
+index 0000000..5345f5d
+--- /dev/null
++++ b/src/Application/Bases.Application/Bases.Application.csproj
+@@ -0,0 +1,10 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <RootNamespace>Bases.Application</RootNamespace>
++    <AssemblyName>Bases.Application</AssemblyName>
++  </PropertyGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\..\Domain\Bases.Domain\Bases.Domain.csproj" />
++    <ProjectReference Include="..\..\Shared\Bases.Shared\Bases.Shared.csproj" />
++  </ItemGroup>
++</Project>
+diff --git a/src/Application/Bases.Application/Products/ProductService.cs b/src/Application/Bases.Application/Products/ProductService.cs
+new file mode 100644
+index 0000000..56703a6
+--- /dev/null
++++ b/src/Application/Bases.Application/Products/ProductService.cs
+@@ -0,0 +1,58 @@
++using Bases.Application.Abstractions;
++using Bases.Domain.Diagnostics;
++using Bases.Domain.Entities;
++using Bases.Domain.Rules;
++using Bases.Shared.Products;
++
++namespace Bases.Application.Products;
++
++public sealed class ProductService(IProductRepository repository, IUnitOfWork unitOfWork)
++{
++    public async Task<ProductDto> CreateAsync(CreateProductRequest request, CancellationToken cancellationToken)
++    {
++        using var activity = BasesTelemetry.ActivitySource.StartActivity("product.create");
++        if (!SkuRules.IsValid(request.Sku))
++        {
++            throw new ArgumentException("SKU must match ^[A-Z0-9-]{3,32}$.", nameof(request));
++        }
++
++        var sku = request.Sku.Trim().ToUpperInvariant();
++        activity?.SetTag("sku", sku);
++        var existing = await repository.GetBySkuAsync(sku, cancellationToken).ConfigureAwait(false);
++        if (existing is not null)
++        {
++            throw new InvalidOperationException($"A product with SKU '{sku}' already exists.");
++        }
++
++        var product = Product.Create(sku, request.Price, request.Stock);
++        repository.Add(product);
++        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
++        BasesTelemetry.ProductsCreated.Add(1, new KeyValuePair<string, object?>("sku", sku));
++        return ToDto(product);
++    }
++
++    public async Task<ProductDto?> GetAsync(Guid id, CancellationToken cancellationToken)
++    {
++        using var activity = BasesTelemetry.ActivitySource.StartActivity("product.get");
++        activity?.SetTag("product.id", id);
++        var product = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
++        return product is null ? null : ToDto(product);
++    }
++
++    public async Task<IReadOnlyList<ProductDto>> ListAsync(CancellationToken cancellationToken)
++    {
++        var products = await repository.ListAsync(cancellationToken).ConfigureAwait(false);
++        return products.Select(ToDto).ToArray();
++    }
++
++    public async Task<ProductDto> ChangePriceAsync(Guid id, decimal newPrice, CancellationToken cancellationToken)
++    {
++        var product = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false)
++            ?? throw new KeyNotFoundException($"Product '{id}' was not found.");
++        product.ChangePrice(newPrice);
++        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
++        return ToDto(product);
++    }
++
++    private static ProductDto ToDto(Product product) => new(product.Id, product.Sku, product.Price, product.Stock);
++}
+diff --git a/src/Domain/Bases.Domain/Bases.Domain.csproj b/src/Domain/Bases.Domain/Bases.Domain.csproj
+new file mode 100644
+index 0000000..c7ff03c
+--- /dev/null
++++ b/src/Domain/Bases.Domain/Bases.Domain.csproj
+@@ -0,0 +1,6 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <RootNamespace>Bases.Domain</RootNamespace>
++    <AssemblyName>Bases.Domain</AssemblyName>
++  </PropertyGroup>
++</Project>
+diff --git a/src/Domain/Bases.Domain/Diagnostics/BasesTelemetry.cs b/src/Domain/Bases.Domain/Diagnostics/BasesTelemetry.cs
+new file mode 100644
+index 0000000..4d28402
+--- /dev/null
++++ b/src/Domain/Bases.Domain/Diagnostics/BasesTelemetry.cs
+@@ -0,0 +1,17 @@
++using System.Diagnostics;
++using System.Diagnostics.Metrics;
++
++namespace Bases.Domain.Diagnostics;
++
++public static class BasesTelemetry
++{
++    public const string ActivitySourceName = "Bases.Domain";
++
++    public const string MeterName = "Bases.Domain";
++
++    public static readonly ActivitySource ActivitySource = new(ActivitySourceName);
++
++    public static readonly Meter Meter = new(MeterName);
++
++    public static readonly Counter<long> ProductsCreated = Meter.CreateCounter<long>("bases.products.created");
++}
+diff --git a/src/Domain/Bases.Domain/Entities/Product.cs b/src/Domain/Bases.Domain/Entities/Product.cs
+new file mode 100644
+index 0000000..65f8017
+--- /dev/null
++++ b/src/Domain/Bases.Domain/Entities/Product.cs
+@@ -0,0 +1,45 @@
++namespace Bases.Domain.Entities;
++
++public sealed class Product
++{
++    private Product()
++    {
++    }
++
++    private Product(Guid id, string sku, decimal price, int stock)
++    {
++        Id = id;
++        Sku = sku;
++        Price = price;
++        Stock = stock;
++    }
++
++    public Guid Id { get; private set; }
++
++    public string Sku { get; private set; } = string.Empty;
++
++    public decimal Price { get; private set; }
++
++    public int Stock { get; private set; }
++
++    public static Product Create(string sku, decimal price, int stock)
++    {
++        ArgumentException.ThrowIfNullOrWhiteSpace(sku);
++        ArgumentOutOfRangeException.ThrowIfNegative(price);
++        ArgumentOutOfRangeException.ThrowIfNegative(stock);
++        return new Product(Guid.NewGuid(), sku.Trim().ToUpperInvariant(), price, stock);
++    }
++
++    public void ChangePrice(decimal newPrice)
++    {
++        ArgumentOutOfRangeException.ThrowIfNegative(newPrice);
++        Price = newPrice;
++    }
++
++    public void AdjustStock(int delta)
++    {
++        var next = checked(Stock + delta);
++        ArgumentOutOfRangeException.ThrowIfNegative(next);
++        Stock = next;
++    }
++}
+diff --git a/src/Domain/Bases.Domain/Rules/SkuRules.cs b/src/Domain/Bases.Domain/Rules/SkuRules.cs
+new file mode 100644
+index 0000000..da201cc
+--- /dev/null
++++ b/src/Domain/Bases.Domain/Rules/SkuRules.cs
+@@ -0,0 +1,12 @@
++using System.Text.RegularExpressions;
++
++namespace Bases.Domain.Rules;
++
++public static partial class SkuRules
++{
++    [GeneratedRegex("^[A-Z0-9-]{3,32}$")]
++    public static partial Regex Pattern();
++
++    public static bool IsValid(string? sku) =>
++        !string.IsNullOrWhiteSpace(sku) && Pattern().IsMatch(sku.Trim().ToUpperInvariant());
++}
+diff --git a/src/Infrastructure/Bases.Infrastructure/Bases.Infrastructure.csproj b/src/Infrastructure/Bases.Infrastructure/Bases.Infrastructure.csproj
+new file mode 100644
+index 0000000..fd67d9c
+--- /dev/null
++++ b/src/Infrastructure/Bases.Infrastructure/Bases.Infrastructure.csproj
+@@ -0,0 +1,18 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <RootNamespace>Bases.Infrastructure</RootNamespace>
++    <AssemblyName>Bases.Infrastructure</AssemblyName>
++  </PropertyGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\..\Application\Bases.Application\Bases.Application.csproj" />
++    <ProjectReference Include="..\..\Domain\Bases.Domain\Bases.Domain.csproj" />
++    <ProjectReference Include="..\..\Shared\Bases.Shared\Bases.Shared.csproj" />
++  </ItemGroup>
++  <ItemGroup>
++    <PackageReference Include="Microsoft.EntityFrameworkCore" />
++    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
++  </ItemGroup>
++  <ItemGroup>
++    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
++  </ItemGroup>
++</Project>
+diff --git a/src/Infrastructure/Bases.Infrastructure/Extensions/ServiceCollectionExtensions.cs b/src/Infrastructure/Bases.Infrastructure/Extensions/ServiceCollectionExtensions.cs
+new file mode 100644
+index 0000000..b4c2e05
+--- /dev/null
++++ b/src/Infrastructure/Bases.Infrastructure/Extensions/ServiceCollectionExtensions.cs
+@@ -0,0 +1,17 @@
++using Bases.Application.Abstractions;
++using Bases.Infrastructure.Persistence;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.Extensions.DependencyInjection;
++
++namespace Bases.Infrastructure.Extensions;
++
++public static class ServiceCollectionExtensions
++{
++    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
++    {
++        services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString, n => n.EnableRetryOnFailure()));
++        services.AddScoped<IProductRepository, ProductRepository>();
++        services.AddScoped<IUnitOfWork, UnitOfWork>();
++        return services;
++    }
++}
+diff --git a/src/Infrastructure/Bases.Infrastructure/Migrations/20261216194948_InitialCreate.Designer.cs b/src/Infrastructure/Bases.Infrastructure/Migrations/20261216194948_InitialCreate.Designer.cs
+new file mode 100644
+index 0000000..f37b934
+--- /dev/null
++++ b/src/Infrastructure/Bases.Infrastructure/Migrations/20261216194948_InitialCreate.Designer.cs
+@@ -0,0 +1,61 @@
++// <auto-generated />
++using System;
++using Bases.Infrastructure.Persistence;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Infrastructure;
++using Microsoft.EntityFrameworkCore.Migrations;
++using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
++using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
++
++#nullable disable
++
++namespace Bases.Infrastructure.Migrations;
++
++[DbContext(typeof(AppDbContext))]
++[Migration("20261216194948_InitialCreate")]
++partial class _20261216194948_InitialCreate
++{
++    /// <inheritdoc />
++    protected override void BuildTargetModel(ModelBuilder modelBuilder)
++    {
++#pragma warning disable 612, 618
++        modelBuilder
++            .HasAnnotation("ProductVersion", "11.0.1")
++            .HasAnnotation("Relational:MaxIdentifierLength", 63);
++
++        NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
++
++        modelBuilder.Entity("Bases.Domain.Entities.Product", b =>
++            {
++                b.Property<Guid>("Id")
++                    .ValueGeneratedOnAdd()
++                    .HasColumnType("uuid");
++
++                b.Property<decimal>("Price")
++                    .HasPrecision(18, 2)
++                    .HasColumnType("numeric(18,2)");
++
++                b.Property<string>("Sku")
++                    .IsRequired()
++                    .HasMaxLength(32)
++                    .HasColumnType("character varying(32)");
++
++                b.Property<int>("Stock")
++                    .HasColumnType("integer");
++
++                b.Property<uint>("xmin")
++                    .IsConcurrencyToken()
++                    .ValueGeneratedOnAddOrUpdate()
++                    .HasColumnType("xid")
++                    .HasColumnName("xmin");
++
++                b.HasKey("Id");
++
++                b.HasIndex("Sku")
++                    .IsUnique();
++
++                b.ToTable("Products");
++            });
++#pragma warning restore 612, 618
++    }
++}
+diff --git a/src/Infrastructure/Bases.Infrastructure/Migrations/20261216194948_InitialCreate.cs b/src/Infrastructure/Bases.Infrastructure/Migrations/20261216194948_InitialCreate.cs
+new file mode 100644
+index 0000000..f86ee2c
+--- /dev/null
++++ b/src/Infrastructure/Bases.Infrastructure/Migrations/20261216194948_InitialCreate.cs
+@@ -0,0 +1,42 @@
++using System;
++using Microsoft.EntityFrameworkCore.Migrations;
++
++#nullable disable
++
++namespace Bases.Infrastructure.Migrations;
++
++/// <inheritdoc />
++public partial class _20261216194948_InitialCreate : Migration
++{
++    /// <inheritdoc />
++    protected override void Up(MigrationBuilder migrationBuilder)
++    {
++        migrationBuilder.CreateTable(
++            name: "Products",
++            columns: table => new
++            {
++                Id = table.Column<Guid>(type: "uuid", nullable: false),
++                Sku = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
++                Price = table.Column<decimal>(type: "numeric(18,2)", precision: 18, scale: 2, nullable: false),
++                Stock = table.Column<int>(type: "integer", nullable: false),
++                xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
++            },
++            constraints: table =>
++            {
++                table.PrimaryKey("PK_Products", x => x.Id);
++            });
++
++        migrationBuilder.CreateIndex(
++            name: "IX_Products_Sku",
++            table: "Products",
++            column: "Sku",
++            unique: true);
++    }
++
++    /// <inheritdoc />
++    protected override void Down(MigrationBuilder migrationBuilder)
++    {
++        migrationBuilder.DropTable(
++            name: "Products");
++    }
++}
+diff --git a/src/Infrastructure/Bases.Infrastructure/Migrations/AppDbContextModelSnapshot.cs b/src/Infrastructure/Bases.Infrastructure/Migrations/AppDbContextModelSnapshot.cs
+new file mode 100644
+index 0000000..ae1c7a7
+--- /dev/null
++++ b/src/Infrastructure/Bases.Infrastructure/Migrations/AppDbContextModelSnapshot.cs
+@@ -0,0 +1,63 @@
++// <auto-generated />
++using System;
++using Bases.Infrastructure.Persistence;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Infrastructure;
++using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
++using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
++
++#nullable disable
++
++namespace Bases.Infrastructure.Migrations;
++
++[DbContext(typeof(AppDbContext))]
++partial class AppDbContextModelSnapshot : ModelSnapshot
++{
++    // If you encounter a merge conflict in the line below, it means you need to
++    // discard one of the migration branches and recreate its migrations on top of
++    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
++    public override string LastMigrationId => "20261216194948_InitialCreate";
++
++    protected override void BuildModel(ModelBuilder modelBuilder)
++    {
++#pragma warning disable 612, 618
++        modelBuilder
++            .HasAnnotation("ProductVersion", "11.0.1")
++            .HasAnnotation("Relational:MaxIdentifierLength", 63);
++
++        NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
++
++        modelBuilder.Entity("Bases.Domain.Entities.Product", b =>
++            {
++                b.Property<Guid>("Id")
++                    .ValueGeneratedOnAdd()
++                    .HasColumnType("uuid");
++
++                b.Property<decimal>("Price")
++                    .HasPrecision(18, 2)
++                    .HasColumnType("numeric(18,2)");
++
++                b.Property<string>("Sku")
++                    .IsRequired()
++                    .HasMaxLength(32)
++                    .HasColumnType("character varying(32)");
++
++                b.Property<int>("Stock")
++                    .HasColumnType("integer");
++
++                b.Property<uint>("xmin")
++                    .IsConcurrencyToken()
++                    .ValueGeneratedOnAddOrUpdate()
++                    .HasColumnType("xid")
++                    .HasColumnName("xmin");
++
++                b.HasKey("Id");
++
++                b.HasIndex("Sku")
++                    .IsUnique();
++
++                b.ToTable("Products");
++            });
++#pragma warning restore 612, 618
++    }
++}
+diff --git a/src/Infrastructure/Bases.Infrastructure/Persistence/AppDbContext.cs b/src/Infrastructure/Bases.Infrastructure/Persistence/AppDbContext.cs
+new file mode 100644
+index 0000000..c9274ba
+--- /dev/null
++++ b/src/Infrastructure/Bases.Infrastructure/Persistence/AppDbContext.cs
+@@ -0,0 +1,21 @@
++using Bases.Domain.Entities;
++using Microsoft.EntityFrameworkCore;
++
++namespace Bases.Infrastructure.Persistence;
++
++public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
++{
++    public DbSet<Product> Products => Set<Product>();
++
++    protected override void OnModelCreating(ModelBuilder modelBuilder)
++    {
++        modelBuilder.Entity<Product>(entity =>
++        {
++            entity.HasKey(product => product.Id);
++            entity.Property(product => product.Sku).IsRequired().HasMaxLength(32);
++            entity.HasIndex(product => product.Sku).IsUnique();
++            entity.Property(product => product.Price).HasPrecision(18, 2);
++            entity.Property<uint>("xmin").IsRowVersion();
++        });
++    }
++}
+diff --git a/src/Infrastructure/Bases.Infrastructure/Persistence/AppDbContextFactory.cs b/src/Infrastructure/Bases.Infrastructure/Persistence/AppDbContextFactory.cs
+new file mode 100644
+index 0000000..11e2ba5
+--- /dev/null
++++ b/src/Infrastructure/Bases.Infrastructure/Persistence/AppDbContextFactory.cs
+@@ -0,0 +1,17 @@
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Design;
++
++namespace Bases.Infrastructure.Persistence;
++
++public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
++{
++    public AppDbContext CreateDbContext(string[] args)
++    {
++        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Default")
++            ?? "Host=localhost;Port=5432;Database=bases;Username=postgres;Password=postgres";
++        var options = new DbContextOptionsBuilder<AppDbContext>()
++            .UseNpgsql(connectionString, n => n.EnableRetryOnFailure())
++            .Options;
++        return new AppDbContext(options);
++    }
++}
+diff --git a/src/Infrastructure/Bases.Infrastructure/Persistence/ConcurrencyRetry.cs b/src/Infrastructure/Bases.Infrastructure/Persistence/ConcurrencyRetry.cs
+new file mode 100644
+index 0000000..8d7fa8e
+--- /dev/null
++++ b/src/Infrastructure/Bases.Infrastructure/Persistence/ConcurrencyRetry.cs
+@@ -0,0 +1,31 @@
++using Microsoft.EntityFrameworkCore;
++
++namespace Bases.Infrastructure.Persistence;
++
++public static class ConcurrencyRetry
++{
++    public static async Task SaveWithRetryAsync(DbContext context, int maxAttempts, CancellationToken ct)
++    {
++        for (var attempt = 1; ; attempt++)
++        {
++            try
++            {
++                await context.SaveChangesAsync(ct).ConfigureAwait(false);
++                return;
++            }
++            catch (DbUpdateConcurrencyException ex) when (attempt < maxAttempts)
++            {
++                foreach (var entry in ex.Entries)
++                {
++                    var databaseValues = await entry.GetDatabaseValuesAsync(ct).ConfigureAwait(false);
++                    if (databaseValues is null)
++                    {
++                        throw;
++                    }
++
++                    entry.OriginalValues.SetValues(databaseValues);
++                }
++            }
++        }
++    }
++}
+diff --git a/src/Infrastructure/Bases.Infrastructure/Persistence/ProductRepository.cs b/src/Infrastructure/Bases.Infrastructure/Persistence/ProductRepository.cs
+new file mode 100644
+index 0000000..6f76989
+--- /dev/null
++++ b/src/Infrastructure/Bases.Infrastructure/Persistence/ProductRepository.cs
+@@ -0,0 +1,19 @@
++using Bases.Application.Abstractions;
++using Bases.Domain.Entities;
++using Microsoft.EntityFrameworkCore;
++
++namespace Bases.Infrastructure.Persistence;
++
++public sealed class ProductRepository(AppDbContext context) : IProductRepository
++{
++    public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
++        context.Products.FirstOrDefaultAsync(product => product.Id == id, cancellationToken);
++
++    public Task<Product?> GetBySkuAsync(string sku, CancellationToken cancellationToken) =>
++        context.Products.FirstOrDefaultAsync(product => product.Sku == sku, cancellationToken);
++
++    public async Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken) =>
++        await context.Products.AsNoTracking().OrderBy(product => product.Sku).ToListAsync(cancellationToken).ConfigureAwait(false);
++
++    public void Add(Product product) => context.Products.Add(product);
++}
+diff --git a/src/Infrastructure/Bases.Infrastructure/Persistence/UnitOfWork.cs b/src/Infrastructure/Bases.Infrastructure/Persistence/UnitOfWork.cs
+new file mode 100644
+index 0000000..0454223
+--- /dev/null
++++ b/src/Infrastructure/Bases.Infrastructure/Persistence/UnitOfWork.cs
+@@ -0,0 +1,20 @@
++using Bases.Application.Abstractions;
++using Microsoft.EntityFrameworkCore;
++
++namespace Bases.Infrastructure.Persistence;
++
++public sealed class UnitOfWork(AppDbContext context) : IUnitOfWork
++{
++    public Task SaveChangesAsync(CancellationToken ct) => ConcurrencyRetry.SaveWithRetryAsync(context, 3, ct);
++
++    public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> operation, CancellationToken ct)
++    {
++        var strategy = context.Database.CreateExecutionStrategy();
++        return strategy.ExecuteAsync(async () =>
++        {
++            await using var transaction = await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
++            await operation(ct).ConfigureAwait(false);
++            await transaction.CommitAsync(ct).ConfigureAwait(false);
++        });
++    }
++}
+diff --git a/src/Shared/Bases.Shared/Bases.Shared.csproj b/src/Shared/Bases.Shared/Bases.Shared.csproj
+new file mode 100644
+index 0000000..1024915
+--- /dev/null
++++ b/src/Shared/Bases.Shared/Bases.Shared.csproj
+@@ -0,0 +1,6 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <RootNamespace>Bases.Shared</RootNamespace>
++    <AssemblyName>Bases.Shared</AssemblyName>
++  </PropertyGroup>
++</Project>
+diff --git a/src/Shared/Bases.Shared/Products/CreateProductRequest.cs b/src/Shared/Bases.Shared/Products/CreateProductRequest.cs
+new file mode 100644
+index 0000000..c7af82c
+--- /dev/null
++++ b/src/Shared/Bases.Shared/Products/CreateProductRequest.cs
+@@ -0,0 +1,3 @@
++namespace Bases.Shared.Products;
++
++public sealed record CreateProductRequest(string Sku, decimal Price, int Stock);
+diff --git a/src/Shared/Bases.Shared/Products/ProductDto.cs b/src/Shared/Bases.Shared/Products/ProductDto.cs
+new file mode 100644
+index 0000000..9f2eab1
+--- /dev/null
++++ b/src/Shared/Bases.Shared/Products/ProductDto.cs
+@@ -0,0 +1,3 @@
++namespace Bases.Shared.Products;
++
++public sealed record ProductDto(Guid Id, string Sku, decimal Price, int Stock);
+diff --git a/src/Shared/Bases.Shared/Serialization/BasesJsonContext.cs b/src/Shared/Bases.Shared/Serialization/BasesJsonContext.cs
+new file mode 100644
+index 0000000..f0cb9e7
+--- /dev/null
++++ b/src/Shared/Bases.Shared/Serialization/BasesJsonContext.cs
+@@ -0,0 +1,9 @@
++using System.Text.Json.Serialization;
++using Bases.Shared.Products;
++
++namespace Bases.Shared.Serialization;
++
++[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
++[JsonSerializable(typeof(ProductDto))]
++[JsonSerializable(typeof(CreateProductRequest))]
++public partial class BasesJsonContext : JsonSerializerContext;
+diff --git a/tests/Bases.Api.IntegrationTests/AllocationBudgetTests.cs b/tests/Bases.Api.IntegrationTests/AllocationBudgetTests.cs
+new file mode 100644
+index 0000000..b2ad1da
+--- /dev/null
++++ b/tests/Bases.Api.IntegrationTests/AllocationBudgetTests.cs
+@@ -0,0 +1,25 @@
++using System.Text.Json;
++using Bases.Shared.Products;
++using Bases.Shared.Serialization;
++using Xunit;
++
++namespace Bases.Api.IntegrationTests;
++
++public sealed class AllocationBudgetTests
++{
++    [Fact]
++    public void Product_serialization_stays_within_allocation_budget()
++    {
++        var product = new ProductDto(Guid.NewGuid(), "SKU-1", 10m, 3);
++
++        _ = JsonSerializer.Serialize(product, BasesJsonContext.Default.ProductDto);
++        var before = GC.GetAllocatedBytesForCurrentThread();
++        for (var i = 0; i < 100; i++)
++        {
++            _ = JsonSerializer.Serialize(product, BasesJsonContext.Default.ProductDto);
++        }
++
++        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
++        Assert.True(allocated <= 2048 * 100, $"Expected <= {2048 * 100} bytes for 100 serializations, allocated {allocated}.");
++    }
++}
+diff --git a/tests/Bases.Api.IntegrationTests/ApiFactory.cs b/tests/Bases.Api.IntegrationTests/ApiFactory.cs
+new file mode 100644
+index 0000000..8d964dd
+--- /dev/null
++++ b/tests/Bases.Api.IntegrationTests/ApiFactory.cs
+@@ -0,0 +1,31 @@
++using Bases.Infrastructure.Persistence;
++using Microsoft.AspNetCore.Hosting;
++using Microsoft.AspNetCore.Mvc.Testing;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.Extensions.Configuration;
++using Microsoft.Extensions.DependencyInjection;
++using Microsoft.Extensions.DependencyInjection.Extensions;
++
++namespace Bases.Api.IntegrationTests;
++
++public sealed class ApiFactory(PostgresFixture fixture) : WebApplicationFactory<Program>
++{
++    public const string ApiKey = "integration-test-api-key";
++
++    protected override void ConfigureWebHost(IWebHostBuilder builder)
++    {
++        builder.ConfigureAppConfiguration((_, config) =>
++        {
++            config.AddInMemoryCollection(new Dictionary<string, string?>
++            {
++                ["ApiKey"] = ApiKey,
++                ["ConnectionStrings:Default"] = fixture.ConnectionString,
++            });
++        });
++        builder.ConfigureServices(services =>
++        {
++            services.RemoveAll<DbContextOptions<AppDbContext>>();
++            services.AddDbContext<AppDbContext>(o => o.UseNpgsql(fixture.ConnectionString, n => n.EnableRetryOnFailure()));
++        });
++    }
++}
+diff --git a/tests/Bases.Api.IntegrationTests/Bases.Api.IntegrationTests.csproj b/tests/Bases.Api.IntegrationTests/Bases.Api.IntegrationTests.csproj
+new file mode 100644
+index 0000000..c834c83
+--- /dev/null
++++ b/tests/Bases.Api.IntegrationTests/Bases.Api.IntegrationTests.csproj
+@@ -0,0 +1,21 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <IsPackable>false</IsPackable>
++    <IsTestProject>true</IsTestProject>
++  </PropertyGroup>
++  <ItemGroup>
++    <PackageReference Include="Microsoft.NET.Test.Sdk" />
++    <PackageReference Include="xunit" />
++    <PackageReference Include="xunit.runner.visualstudio" />
++    <PackageReference Include="coverlet.collector" />
++    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
++    <PackageReference Include="Testcontainers.PostgreSql" />
++  </ItemGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\..\src\Api\Bases.Api\Bases.Api.csproj" />
++    <ProjectReference Include="..\..\src\Infrastructure\Bases.Infrastructure\Bases.Infrastructure.csproj" />
++    <ProjectReference Include="..\..\src\Application\Bases.Application\Bases.Application.csproj" />
++    <ProjectReference Include="..\..\src\Domain\Bases.Domain\Bases.Domain.csproj" />
++    <ProjectReference Include="..\..\src\Shared\Bases.Shared\Bases.Shared.csproj" />
++  </ItemGroup>
++</Project>
+diff --git a/tests/Bases.Api.IntegrationTests/DomainBehaviorTests.cs b/tests/Bases.Api.IntegrationTests/DomainBehaviorTests.cs
+new file mode 100644
+index 0000000..f75a357
+--- /dev/null
++++ b/tests/Bases.Api.IntegrationTests/DomainBehaviorTests.cs
+@@ -0,0 +1,48 @@
++using Bases.Domain.Entities;
++using Bases.Domain.Rules;
++using Xunit;
++
++namespace Bases.Api.IntegrationTests;
++
++public sealed class DomainBehaviorTests
++{
++    [Fact]
++    public void Product_create_normalizes_sku_and_validates_inputs()
++    {
++        var product = Product.Create(" sku-1 ", 10m, 3);
++
++        Assert.Equal("SKU-1", product.Sku);
++        Assert.False(string.IsNullOrEmpty(product.Id.ToString()));
++
++        Assert.Throws<ArgumentException>(() => Product.Create(" ", 1m, 1));
++        Assert.Throws<ArgumentOutOfRangeException>(() => Product.Create("SKU-1", -1m, 1));
++        Assert.Throws<ArgumentOutOfRangeException>(() => Product.Create("SKU-1", 1m, -1));
++    }
++
++    [Fact]
++    public void Product_price_and_stock_mutations_are_guarded()
++    {
++        var product = Product.Create("SKU-2", 10m, 3);
++
++        product.ChangePrice(12.5m);
++        product.AdjustStock(2);
++        product.AdjustStock(-1);
++
++        Assert.Equal(12.5m, product.Price);
++        Assert.Equal(4, product.Stock);
++        Assert.Throws<ArgumentOutOfRangeException>(() => product.ChangePrice(-1m));
++        Assert.Throws<ArgumentOutOfRangeException>(() => product.AdjustStock(-99));
++    }
++
++    [Theory]
++    [InlineData("SKU-1", true)]
++    [InlineData("sku-9", true)]
++    [InlineData("bad sku!", false)]
++    [InlineData("ab", false)]
++    [InlineData("", false)]
++    [InlineData(null, false)]
++    public void Sku_rules_accept_only_valid_skus(string? sku, bool expected)
++    {
++        Assert.Equal(expected, SkuRules.IsValid(sku));
++    }
++}
+diff --git a/tests/Bases.Api.IntegrationTests/PostgresFixture.cs b/tests/Bases.Api.IntegrationTests/PostgresFixture.cs
+new file mode 100644
+index 0000000..c671653
+--- /dev/null
++++ b/tests/Bases.Api.IntegrationTests/PostgresFixture.cs
+@@ -0,0 +1,21 @@
++using Testcontainers.PostgreSql;
++using Xunit;
++
++namespace Bases.Api.IntegrationTests;
++
++public sealed class PostgresFixture : IAsyncLifetime
++{
++    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16@sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811").Build();
++
++    public string ConnectionString => _container.GetConnectionString();
++
++    public async Task InitializeAsync()
++    {
++        await _container.StartAsync();
++    }
++
++    public async Task DisposeAsync()
++    {
++        await _container.DisposeAsync();
++    }
++}
+diff --git a/tests/Bases.Api.IntegrationTests/ProductEndpointTests.cs b/tests/Bases.Api.IntegrationTests/ProductEndpointTests.cs
+new file mode 100644
+index 0000000..8644548
+--- /dev/null
++++ b/tests/Bases.Api.IntegrationTests/ProductEndpointTests.cs
+@@ -0,0 +1,100 @@
++using System.Net;
++using System.Net.Http.Headers;
++using System.Net.Http.Json;
++using Bases.Infrastructure.Persistence;
++using Bases.Shared.Products;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.Extensions.DependencyInjection;
++using Xunit;
++
++namespace Bases.Api.IntegrationTests;
++
++public sealed class ProductEndpointTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
++{
++    private static HttpClient AuthenticatedClient(ApiFactory factory)
++    {
++        var client = factory.CreateClient();
++        client.DefaultRequestHeaders.Add("X-Api-Key", ApiFactory.ApiKey);
++        return client;
++    }
++
++    private static async Task MigrateAsync(ApiFactory factory)
++    {
++        using var scope = factory.Services.CreateScope();
++        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
++        await context.Database.MigrateAsync();
++    }
++
++    [Fact]
++    public async Task Create_then_get_product_round_trips()
++    {
++        await using var factory = new ApiFactory(fixture);
++        await MigrateAsync(factory);
++        using var client = AuthenticatedClient(factory);
++        var sku = $"SKU-{Guid.NewGuid():N}"[..12].ToUpperInvariant();
++
++        var createdResponse = await client.PostAsJsonAsync("/api/v1/products", new CreateProductRequest(sku, 12.5m, 4));
++        Assert.Equal(HttpStatusCode.Created, createdResponse.StatusCode);
++        var created = await createdResponse.Content.ReadFromJsonAsync<ProductDto>();
++        Assert.NotNull(created);
++        Assert.Equal(sku, created.Sku);
++
++        var getResponse = await client.GetAsync($"/api/v1/products/{created.Id}");
++        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
++        var fetched = await getResponse.Content.ReadFromJsonAsync<ProductDto>();
++        Assert.Equal(created, fetched);
++    }
++
++    [Fact]
++    public async Task Unauthenticated_request_is_rejected_by_fallback_policy()
++    {
++        await using var factory = new ApiFactory(fixture);
++        await MigrateAsync(factory);
++        using var client = factory.CreateClient();
++
++        var response = await client.GetAsync("/api/v1/products");
++
++        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
++    }
++
++    [Fact]
++    public async Task Invalid_sku_returns_problem_details()
++    {
++        await using var factory = new ApiFactory(fixture);
++        await MigrateAsync(factory);
++        using var client = AuthenticatedClient(factory);
++
++        var response = await client.PostAsJsonAsync("/api/v1/products", new CreateProductRequest("bad sku!", 1m, 1));
++
++        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
++        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
++    }
++
++    [Fact]
++    public async Task Duplicate_sku_returns_conflict_problem_details()
++    {
++        await using var factory = new ApiFactory(fixture);
++        await MigrateAsync(factory);
++        using var client = AuthenticatedClient(factory);
++        var sku = $"SKU-{Guid.NewGuid():N}"[..12].ToUpperInvariant();
++
++        var first = await client.PostAsJsonAsync("/api/v1/products", new CreateProductRequest(sku, 1m, 1));
++        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
++        var second = await client.PostAsJsonAsync("/api/v1/products", new CreateProductRequest(sku, 1m, 1));
++
++        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
++        Assert.Equal("application/problem+json", second.Content.Headers.ContentType?.MediaType);
++    }
++
++    [Fact]
++    public async Task Health_ready_reports_database()
++    {
++        await using var factory = new ApiFactory(fixture);
++        await MigrateAsync(factory);
++        using var client = factory.CreateClient();
++
++        var response = await client.GetAsync("/health/ready");
++
++        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
++    }
++}
+diff --git a/tests/Bases.Architecture.Tests/ArchitectureTests.cs b/tests/Bases.Architecture.Tests/ArchitectureTests.cs
+new file mode 100644
+index 0000000..8fcbd53
+--- /dev/null
++++ b/tests/Bases.Architecture.Tests/ArchitectureTests.cs
+@@ -0,0 +1,48 @@
++using Bases.Domain.Entities;
++using Xunit;
++
++namespace Bases.Architecture.Tests;
++
++public sealed class ArchitectureTests
++{
++    [Fact]
++    public void Domain_has_no_outward_or_ef_references()
++    {
++        var names = typeof(Product).Assembly.GetReferencedAssemblies().Select(a => a.Name!).ToArray();
++        Assert.DoesNotContain(names, n =>
++            n.StartsWith("Bases.Application", StringComparison.Ordinal)
++            || n.StartsWith("Bases.Infrastructure", StringComparison.Ordinal)
++            || n.StartsWith("Bases.Api", StringComparison.Ordinal)
++            || n.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal));
++    }
++
++    [Fact]
++    public void Application_has_no_entity_framework_reference()
++    {
++        var names = typeof(Bases.Application.Products.ProductService).Assembly.GetReferencedAssemblies().Select(a => a.Name!).ToArray();
++        Assert.DoesNotContain(names, n =>
++            n.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal)
++            || n.StartsWith("Bases.Infrastructure", StringComparison.Ordinal));
++    }
++
++    [Fact]
++    public void Shared_has_no_outward_references()
++    {
++        var names = typeof(Bases.Shared.Products.ProductDto).Assembly.GetReferencedAssemblies().Select(a => a.Name!).ToArray();
++        Assert.DoesNotContain(names, n =>
++            n.StartsWith("Bases.Domain", StringComparison.Ordinal)
++            || n.StartsWith("Bases.Application", StringComparison.Ordinal)
++            || n.StartsWith("Bases.Infrastructure", StringComparison.Ordinal)
++            || n.StartsWith("Bases.Api", StringComparison.Ordinal)
++            || n.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal));
++    }
++
++    [Fact]
++    public void Domain_and_Application_do_not_define_wire_dtos()
++    {
++        var domainTypes = typeof(Product).Assembly.GetTypes();
++        var applicationTypes = typeof(Bases.Application.Products.ProductService).Assembly.GetTypes();
++        Assert.DoesNotContain(domainTypes, t => t.Name.EndsWith("Dto", StringComparison.Ordinal));
++        Assert.DoesNotContain(applicationTypes, t => t.Name.EndsWith("Dto", StringComparison.Ordinal));
++    }
++}
+diff --git a/tests/Bases.Architecture.Tests/Bases.Architecture.Tests.csproj b/tests/Bases.Architecture.Tests/Bases.Architecture.Tests.csproj
+new file mode 100644
+index 0000000..0a258fe
+--- /dev/null
++++ b/tests/Bases.Architecture.Tests/Bases.Architecture.Tests.csproj
+@@ -0,0 +1,17 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <IsPackable>false</IsPackable>
++    <IsTestProject>true</IsTestProject>
++  </PropertyGroup>
++  <ItemGroup>
++    <PackageReference Include="Microsoft.NET.Test.Sdk" />
++    <PackageReference Include="xunit" />
++    <PackageReference Include="xunit.runner.visualstudio" />
++    <PackageReference Include="coverlet.collector" />
++  </ItemGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\..\src\Domain\Bases.Domain\Bases.Domain.csproj" />
++    <ProjectReference Include="..\..\src\Application\Bases.Application\Bases.Application.csproj" />
++    <ProjectReference Include="..\..\src\Shared\Bases.Shared\Bases.Shared.csproj" />
++  </ItemGroup>
++</Project>
+diff --git a/tests/Bases.Benchmarks/Bases.Benchmarks.csproj b/tests/Bases.Benchmarks/Bases.Benchmarks.csproj
+new file mode 100644
+index 0000000..812f4c1
+--- /dev/null
++++ b/tests/Bases.Benchmarks/Bases.Benchmarks.csproj
+@@ -0,0 +1,14 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <OutputType>Exe</OutputType>
++    <RootNamespace>Bases.Benchmarks</RootNamespace>
++    <IsPackable>false</IsPackable>
++  </PropertyGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\..\src\Shared\Bases.Shared\Bases.Shared.csproj" />
++    <ProjectReference Include="..\..\src\Domain\Bases.Domain\Bases.Domain.csproj" />
++  </ItemGroup>
++  <ItemGroup>
++    <PackageReference Include="BenchmarkDotNet" />
++  </ItemGroup>
++</Project>
+diff --git a/tests/Bases.Benchmarks/ProductSerializationBenchmark.cs b/tests/Bases.Benchmarks/ProductSerializationBenchmark.cs
+new file mode 100644
+index 0000000..f36737f
+--- /dev/null
++++ b/tests/Bases.Benchmarks/ProductSerializationBenchmark.cs
+@@ -0,0 +1,22 @@
++using System.Text.Json;
++using Bases.Shared.Products;
++using Bases.Shared.Serialization;
++using BenchmarkDotNet.Attributes;
++using BenchmarkDotNet.Running;
++
++namespace Bases.Benchmarks;
++
++[MemoryDiagnoser]
++[SimpleJob(warmupCount: 3, iterationCount: 10)]
++public class ProductSerializationBenchmark
++{
++    private readonly ProductDto _product = new(Guid.NewGuid(), "SKU-1", 10m, 3);
++
++    [Benchmark]
++    public string Serialize() => JsonSerializer.Serialize(_product, BasesJsonContext.Default.ProductDto);
++}
++
++public static class Program
++{
++    public static void Main(string[] args) => BenchmarkRunner.Run<ProductSerializationBenchmark>();
++}
+diff --git a/tests/Bases.E2E.Tests/Bases.E2E.Tests.csproj b/tests/Bases.E2E.Tests/Bases.E2E.Tests.csproj
+new file mode 100644
+index 0000000..14dc499
+--- /dev/null
++++ b/tests/Bases.E2E.Tests/Bases.E2E.Tests.csproj
+@@ -0,0 +1,15 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <IsPackable>false</IsPackable>
++    <IsTestProject>true</IsTestProject>
++  </PropertyGroup>
++  <ItemGroup>
++    <PackageReference Include="Microsoft.NET.Test.Sdk" />
++    <PackageReference Include="xunit" />
++    <PackageReference Include="xunit.runner.visualstudio" />
++    <PackageReference Include="coverlet.collector" />
++  </ItemGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\..\src\Shared\Bases.Shared\Bases.Shared.csproj" />
++  </ItemGroup>
++</Project>
+diff --git a/tests/Bases.E2E.Tests/StackSmokeTests.cs b/tests/Bases.E2E.Tests/StackSmokeTests.cs
+new file mode 100644
+index 0000000..6f1714b
+--- /dev/null
++++ b/tests/Bases.E2E.Tests/StackSmokeTests.cs
+@@ -0,0 +1,37 @@
++using System.Net;
++using System.Net.Http.Json;
++using Bases.Shared.Products;
++using Xunit;
++
++namespace Bases.E2E.Tests;
++
++public sealed class StackSmokeTests
++{
++    [Fact]
++    public async Task Real_stack_health_and_product_round_trip()
++    {
++        var baseUrl = Environment.GetEnvironmentVariable("BASES_E2E_BASE_URL");
++        if (string.IsNullOrWhiteSpace(baseUrl))
++        {
++            return;
++        }
++
++        var apiKey = Environment.GetEnvironmentVariable("BASES_E2E_API_KEY") ?? "dev-api-key-change-me";
++        using var client = new HttpClient { BaseAddress = new Uri(baseUrl, UriKind.Absolute) };
++        client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
++
++        var ready = await client.GetAsync("/health/ready");
++        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
++
++        var sku = $"SKU-{Guid.NewGuid():N}"[..12].ToUpperInvariant();
++        var createdResponse = await client.PostAsJsonAsync("/api/v1/products", new CreateProductRequest(sku, 9.99m, 2));
++        Assert.Equal(HttpStatusCode.Created, createdResponse.StatusCode);
++        var created = await createdResponse.Content.ReadFromJsonAsync<ProductDto>();
++        Assert.NotNull(created);
++
++        var fetchedResponse = await client.GetAsync($"/api/v1/products/{created.Id}");
++        Assert.Equal(HttpStatusCode.OK, fetchedResponse.StatusCode);
++        var fetched = await fetchedResponse.Content.ReadFromJsonAsync<ProductDto>();
++        Assert.Equal(created, fetched);
++    }
++}

@@ -1,0 +1,413 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead . 
+> build · muse-ember-1.1-free
+[0m→ [0mRead ARCHITECTURE.md 
+[0m→ [0mRead src 
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "src/api/**/ProductsController.cs" [90m1 match[0m
+[0m✱ [0mGlob "src/shared/ArggonStores.Shared/Inventory/*.cs" [90m2 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/shared/ArggonStores.Shared/Inventory/CategoryErrorCodes.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Inventory/Inventory.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/ProductsController.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "sealed record" [90min src/shared · 19 matches[0m
+[0m✱ [0mGlob "src/shared/ArggonStores.Shared/**/*.cs" [90m49 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/shared/ArggonStores.Shared/Features/FeaturesConfigResponse.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Products/ProductValidator.cs 
+[0m✱ [0mGrep "PaginatedResponse" [90min src/shared · 1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/shared/ArggonStores.Shared/Products/Product.cs 
+[0m✱ [0mGlob "src/api/ArggonStores.Application/Products/*.cs" [90m5 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Application/Products/ProductService.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Products/IProductService.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "LowStock|low-stock|MinStock" [90m100 matches[0m
+[0m✱ [0mGrep "IStoreInventoryRepository" [90m57 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Inventory/StoreInventoryService.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Entities/StoreInventory.cs 
+[0m✱ [0mGlob "src/api/ArggonStores.Application/Inventory/*.cs" [90m2 matches[0m
+[0m✱ [0mGrep "IProductService|IStoreInventoryService" [90min src/api · 10 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Application/Inventory/IStoreInventoryService.cs 
+[0m✱ [0mGrep "class Pagination|static.*Normalize" [90min src/api/ArggonStores.Application · 8 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Application/Common/Pagination.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Sales/SaleService.cs [90m[offset=390, limit=50][0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/DashboardRepository.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "new ProductsController\(" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/ProductsCatalogControllerTests.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep ": IProductService|IProductService\s*\{" [90m2 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mcommand -v bgrep bfd bdu bjq bawk; git log --oneline -5; git status --short
+/home/arggondev/.local/bin/bgrep
+/home/arggondev/.local/bin/bfd
+/home/arggondev/.local/bin/bdu
+/home/arggondev/.local/bin/bjq
+/home/arggondev/.local/bin/bawk
+254076f baseline
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/shared/ArggonStores.Shared 
+[0m✱ [0mGlob "src/shared/**/*.csproj" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead Directory.Build.props 
+[0m→ [0mRead src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj 
+> build · muse-ember-1.1-free
+[0m← [0mWrite src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs
+Created file successfully: src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Application/Products/IProductService.cs
+Index: src/api/ArggonStores.Application/Products/IProductService.cs
+===================================================================
+--- src/api/ArggonStores.Application/Products/IProductService.cs
++++ src/api/ArggonStores.Application/Products/IProductService.cs
+@@ -1,5 +1,6 @@
+ using ArggonStores.Application.Products;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Shared.Products;
+ 
+ namespace ArggonStores.Application.Products;
+ 
+
+[0m← [0mEdit src/api/ArggonStores.Api/Controllers/ProductsController.cs
+Index: src/api/ArggonStores.Api/Controllers/ProductsController.cs
+===================================================================
+--- src/api/ArggonStores.Api/Controllers/ProductsController.cs
++++ src/api/ArggonStores.Api/Controllers/ProductsController.cs
+@@ -1,6 +1,7 @@
+ using ArggonStores.Api.Extensions;
+ using ArggonStores.Api.Filters;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Shared.Products;
+ using ArggonStores.Application.Products;
+ using ArggonStores.Application.Stores;
+ using ArggonStores.Domain.Exceptions;
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Application/Products/IProductService.cs
+Index: src/api/ArggonStores.Application/Products/IProductService.cs
+===================================================================
+--- src/api/ArggonStores.Application/Products/IProductService.cs
++++ src/api/ArggonStores.Application/Products/IProductService.cs
+@@ -13,5 +13,6 @@
+     Task<ProductDetailDto?> UpdateAsync(Guid id, UpdateProductRequest request, Guid? changedByUserId = null, Guid? storeId = null, CancellationToken cancellationToken = default);
+     Task<bool> SoftDeleteAsync(Guid id, Guid? storeId = null, CancellationToken cancellationToken = default);
+     Task<PaginatedResponse<ProductCatalogDto>> GetCatalogAsync(int page = 1, int pageSize = 20, CancellationToken cancellationToken = default);
+     Task<List<ProductDto>> GetTopSellingAsync(Guid? storeId, int count = 9, CancellationToken cancellationToken = default);
++    Task<PaginatedResponse<LowStockAlertResponse>> GetLowStockAlertsAsync(Guid? storeId = null, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default);
+ }
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Application/Products/ProductService.cs
+Index: src/api/ArggonStores.Application/Products/ProductService.cs
+===================================================================
+--- src/api/ArggonStores.Application/Products/ProductService.cs
++++ src/api/ArggonStores.Application/Products/ProductService.cs
+@@ -1,6 +1,7 @@
+ using ArggonStores.Application.Common;
+ using ArggonStores.Application.Products;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Shared.Products;
+ using ArggonStores.Domain.Abstractions;
+ using ArggonStores.Domain.Entities;
+ using ArggonStores.Domain.Enums;
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Application/Products/ProductService.cs
+Index: src/api/ArggonStores.Application/Products/ProductService.cs
+===================================================================
+--- src/api/ArggonStores.Application/Products/ProductService.cs
++++ src/api/ArggonStores.Application/Products/ProductService.cs
+@@ -463,8 +463,50 @@
+             Images = ProductImageMapper.ForProduct(imagesByProduct, p.Id)
+         }).ToList();
+     }
+ 
++    public async Task<PaginatedResponse<LowStockAlertResponse>> GetLowStockAlertsAsync(
++        Guid? storeId = null,
++        int page = 1,
++        int pageSize = 20,
++        CancellationToken cancellationToken = default)
++    {
++        var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
++
++        if (!storeId.HasValue)
++        {
++            return new PaginatedResponse<LowStockAlertResponse>
++            {
++                Items = [],
++                Page = normalizedPage,
++                PageSize = normalizedPageSize,
++                TotalCount = 0
++            };
++        }
++
++        var inventories = await _storeInventoryRepository.GetByStoreAsync(storeId.Value, cancellationToken);
++
++        var lowStock = inventories
++            .Where(i => i.Stock <= i.MinStock)
++            .OrderBy(i => i.Stock)
++            .ThenBy(i => i.ProductId)
++            .ToList();
++
++        var items = lowStock
++            .Skip(Pagination.ToSkip(normalizedPage, normalizedPageSize))
++            .Take(normalizedPageSize)
++            .Select(i => new LowStockAlertResponse(i.Id, i.StoreId, i.ProductId, i.Stock, i.MinStock))
++            .ToList();
++
++        return new PaginatedResponse<LowStockAlertResponse>
++        {
++            Items = items,
++            Page = normalizedPage,
++            PageSize = normalizedPageSize,
++            TotalCount = lowStock.Count
++        };
++    }
++
+     private async Task<Dictionary<Guid, IReadOnlyList<ProductImageDto>>> GetImagesByProductAsync(
+         List<Guid> productIds,
+         CancellationToken cancellationToken)
+     {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Api/Controllers/ProductsController.cs
+Index: src/api/ArggonStores.Api/Controllers/ProductsController.cs
+===================================================================
+--- src/api/ArggonStores.Api/Controllers/ProductsController.cs
++++ src/api/ArggonStores.Api/Controllers/ProductsController.cs
+@@ -157,8 +157,20 @@
+         var result = await _productService.GetTopSellingAsync(storeId, 9, HttpContext.RequestAborted);
+         return Ok(result);
+     }
+ 
++    [HttpGet("low-stock")]
++    public async Task<ActionResult<PaginatedResponse<LowStockAlertResponse>>> GetLowStockAlerts(
++        [FromQuery] int page = 1,
++        [FromQuery] int pageSize = 20)
++    {
++        var storeId = User.GetStoreId();
++        if (storeId is null)
++            return Forbid();
++        var result = await _productService.GetLowStockAlertsAsync(storeId, page, pageSize, HttpContext.RequestAborted);
++        return Ok(result);
++    }
++
+     [HttpGet("catalog")]
+     public async Task<ActionResult<PaginatedResponse<ProductCatalogDto>>> GetCatalog(
+         [FromQuery] int page = 1,
+         [FromQuery] int pageSize = 20)
+
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Products/IProductService.cs 
+[0m$ [0mgit status --short; git diff --stat
+M src/api/ArggonStores.Api/Controllers/ProductsController.cs
+ M src/api/ArggonStores.Application/Products/IProductService.cs
+ M src/api/ArggonStores.Application/Products/ProductService.cs
+?? src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs
+ .../Controllers/ProductsController.cs              | 13 +++++++
+ .../Products/IProductService.cs                    |  2 +
+ .../Products/ProductService.cs                     | 43 ++++++++++++++++++++++
+ 3 files changed, 58 insertions(+)
+> build · muse-ember-1.1-free
+[0m→ [0mRead global.json 
+> build · muse-ember-1.1-free
+[0m$ [0mdotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj -v q --nologo
+The command could not be loaded, possibly because:
+  * You intended to execute a .NET application:
+      The application 'build' does not exist or is not a managed .dll or .exe.
+  * You intended to execute a .NET SDK command:
+      A compatible .NET SDK was not found.
+
+Requested SDK version: 11.0.100
+global.json file: /tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/global.json
+
+Installed SDKs:
+No .NET SDKs were found.
+
+Install the [11.0.100] .NET SDK or update [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/global.json] to match an installed SDK.
+
+Download a .NET SDK:
+https://aka.ms/dotnet/download
+
+Learn about SDK resolution:
+https://aka.ms/dotnet/sdk-not-found
+> build · muse-ember-1.1-free
+[0m$ [0mcommand -v dotnet; dotnet --list-sdks || true; ls /usr/share/dotnet/sdk 2>/dev/null || true; ls ~/.dotnet/sdk 2>/dev/null || true
+/home/arggondev/.local/share/mise/shims/dotnet
+11.0.101
+> build · muse-ember-1.1-free
+[0m$ [0mdotnet --info; dotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj --nologo -v q
+Host:
+  Version:      11.0.1
+  Architecture: x64
+  Commit:       d203efbcc9
+  RID:          arch-x64
+
+.NET SDKs installed:
+  No SDKs were found.
+
+.NET runtimes installed:
+  Microsoft.AspNetCore.App 11.0.1 [/usr/share/dotnet/shared/Microsoft.AspNetCore.App]
+  Microsoft.NETCore.App 10.0.16 [/usr/share/dotnet/shared/Microsoft.NETCore.App]
+  Microsoft.NETCore.App 11.0.1 [/usr/share/dotnet/shared/Microsoft.NETCore.App]
+
+Other architectures found:
+  None
+
+Environment variables:
+  Not set
+
+global.json file:
+  /tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/global.json
+
+Learn more:
+  https://aka.ms/dotnet/info
+
+Download .NET:
+  https://aka.ms/dotnet/download
+The command could not be loaded, possibly because:
+  * You intended to execute a .NET application:
+      The application 'build' does not exist or is not a managed .dll or .exe.
+  * You intended to execute a .NET SDK command:
+      A compatible .NET SDK was not found.
+
+Requested SDK version: 11.0.100
+global.json file: /tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/global.json
+
+Installed SDKs:
+No .NET SDKs were found.
+
+Install the [11.0.100] .NET SDK or update [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/global.json] to match an installed SDK.
+
+Download a .NET SDK:
+https://aka.ms/dotnet/download
+
+Learn about SDK resolution:
+https://aka.ms/dotnet/sdk-not-found
+> build · muse-ember-1.1-free
+[0m$ [0mls ~/.dotnet/sdk/11.0.101/ | head -20; ls -l ~/.dotnet/dotnet; DOTNET_ROOT=$HOME/.dotnet $HOME/.dotnet/dotnet --list-sdks
+AppHostTemplate
+Azure.Core.dll
+Azure.Monitor.OpenTelemetry.Exporter.dll
+Containers
+cs
+Current
+datacollector.deps.json
+datacollector.dll
+datacollector.dll.config
+datacollector.runtimeconfig.json
+de
+dotnet.deps.json
+dotnet.dll
+dotnet.runtimeconfig.json
+DotnetTools
+es
+Extensions
+fr
+FSharp
+it
+-rwxr-xr-x 1 arggondev arggondev 34328 Dec 14 09:10 /home/arggondev/.dotnet/dotnet
+11.0.101 [/home/arggondev/.dotnet/sdk]
+> build · muse-ember-1.1-free
+[0m$ [0m~/.dotnet/dotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj --nologo -v q
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+
+Build succeeded.
+
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+    19 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:18.86
+> build · muse-ember-1.1-free
+[0m$ [0m~/.dotnet/dotnet build tests/ArggonStores.Api.Tests/ArggonStores.Api.Tests.csproj --nologo -v q 2>&1 | tail -20
+MSBUILD : error MSB1009: Project file does not exist.
+Switch: /tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Api.Tests.csproj
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "tests/**/*.csproj" [90m3 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0m~/.dotnet/dotnet build tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --nologo -v q 2>&1 | tail -20
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(214,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Common/LegacyStoreSql.cs(17,16): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(230,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(306,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Billing/StoreAccessGateTests.cs(211,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceWorkerPostgreSqlTests.cs(663,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs(128,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceOutboxPostgreSqlTests.cs(637,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+    33 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:23.81
+> build · muse-ember-1.1-free
+[0m$ [0m~/.dotnet/dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --filter "FullyQualifiedName~ProductsCatalogControllerTests" --nologo -v q 2>&1 | tail -30
+Test run for /tmp/opencode/skill-evals/runs/p2-p4-arch/work/dotnet-architecture--low-stock-shared-dto--baseline/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 79 ms - ArggonStores.Tests.dll (net11.0)
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "LowStockAlertResponse|CreateLowStockAlertRequest" [90m8 matches[0m
+[0m$ [0mgit status --short; git diff --check
+M src/api/ArggonStores.Api/Controllers/ProductsController.cs
+ M src/api/ArggonStores.Application/Products/IProductService.cs
+ M src/api/ArggonStores.Application/Products/ProductService.cs
+?? src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs
+> build · muse-ember-1.1-free

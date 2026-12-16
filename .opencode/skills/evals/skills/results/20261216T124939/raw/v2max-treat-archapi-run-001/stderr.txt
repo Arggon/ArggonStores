@@ -1,0 +1,676 @@
+[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/StoresController.cs 
+[0m→ [0mRead src/blazor/ArggonStores.Web/Services/StockVersionService.cs 
+[0m✱ [0mGlob "src/**/*.cs" [90m100 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mSkill "dotnet-architecture" 
+> build · muse-ember-1.1
+[0m→ [0mRead src/shared/ArggonStores.Shared 
+[0m→ [0mRead src/blazor/ArggonStores.Web/Models/Common.cs 
+[0m✱ [0mGrep "StockVersionResponse" [90m23 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGlob "src/shared/**/*.cs" [90m49 matches[0m
+[0m✱ [0mGrep "StockVersion" [90m100 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/shared/ArggonStores.Shared/Features/FeaturesConfigResponse.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Inventory/Inventory.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Store/Store.cs 
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/ArggonStores.Api.csproj 
+[0m→ [0mRead src/blazor/ArggonStores.Web/ArggonStores.Web.csproj 
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Services/StockCacheKeyVersionTests.cs 
+[0m✱ [0mGrep "interface IStockVersionService" [90m2 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj 
+[0m✱ [0mGlob "tests/ArggonStores.Web.Tests/**/*.cs" [90m100 matches[0m
+[0m✱ [0mGrep "global using|Using Include" [90min tests/ArggonStores.Web.Tests · 23 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Usings.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IStockVersionService.cs 
+[0m✱ [0mGrep "ArggonStores\.Shared" [90min tests/ArggonStores.Api.Tests · 100 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs 
+[0m✱ [0mGrep "StockVersion\s*\{" [90m5 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGrep "sealed record" [90min src/shared · 19 matches[0m
+[0m✱ [0mGrep "record\s+\w+\(" [90min src/shared · 2 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/shared/ArggonStores.Shared/Billing/SubscriptionBillingDtos.cs [90m[limit=100][0m
+[0m→ [0mRead src/shared/ArggonStores.Shared/Federation/FederationDtos.cs [90m[limit=120][0m
+> build · muse-ember-1.1
+[0m$ [0mdotnet --info 2>&1 | head -n 60
+.NET SDK:
+ Version:           11.0.101
+ Commit:            d203efbcc9
+ Workload version:  11.0.100-manifests.3f03c532
+ MSBuild version:   18.12.4-1.26569.104+d203efbcc
+
+Runtime Environment:
+ OS Name:     omarchy
+ OS Version:  4.6.0.r9315.g007f56c
+ OS Platform: Linux
+ RID:         linux-x64
+ Base Path:   /home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101
+
+.NET workloads installed:
+There are no installed workloads to display.
+Configured to use workload sets when installing new manifests.
+No workload sets are installed. Run "dotnet workload restore" to install a workload set.
+
+Host:
+  Version:      11.0.1
+  Architecture: x64
+  Commit:       d203efbcc9
+
+.NET SDKs installed:
+  11.0.101 [/home/arggondev/.local/share/mise/dotnet-root/sdk]
+
+.NET runtimes installed:
+  Microsoft.AspNetCore.App 11.0.1 [/home/arggondev/.local/share/mise/dotnet-root/shared/Microsoft.AspNetCore.App]
+  Microsoft.NETCore.App 11.0.1 [/home/arggondev/.local/share/mise/dotnet-root/shared/Microsoft.NETCore.App]
+
+Other architectures found:
+  None
+
+Environment variables:
+  DOTNET_MULTILEVEL_LOOKUP                 [0]
+  DOTNET_ROOT                              [/home/arggondev/.local/share/mise/dotnet-root]
+
+global.json file:
+  /tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/global.json
+
+Learn more:
+  https://aka.ms/dotnet/info
+
+Download .NET:
+  https://aka.ms/dotnet/download
+> build · muse-ember-1.1
+[0m$ [0mgit log --oneline -20
+d8083dc baseline
+> build · muse-ember-1.1
+[0m✱ [0mGrep "FeaturesConfigResponse" [90m13 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Services/FeatureFlagsTest.cs [90m[offset=90, limit=40][0m
+> build · muse-ember-1.1
+[0m$ [0mmkdir -p /tmp/opencode/hedge-test && printf '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup></Project>' > /tmp/opencode/hedge-test/hedge.csproj && cat > /tmp/opencode/hedge-test/Program.cs <<'CS'
+using System.Text.Json;
+public sealed record StockVersionResponse
+{
+    public StockVersionResponse() { }
+    public StockVersionResponse(string StockVersion) { this.StockVersion = StockVersion; }
+    public string StockVersion { get; init; } = string.Empty;
+}
+class P {
+ static void Main(){
+   var opts = new JsonSerializerOptions{ PropertyNameCaseInsensitive=true };
+   var a = new StockVersionResponse { StockVersion = "v1" };
+   var b = new StockVersionResponse("v2");
+   Console.WriteLine(a.StockVersion+" "+b.StockVersion+" eq="+(a==new StockVersionResponse("v1")));
+   var json = JsonSerializer.Serialize(b, opts);
+   Console.WriteLine(json);
+   var c = JsonSerializer.Deserialize<StockVersionResponse>("{\"stockVersion\":\"v3\"}", opts);
+   Console.WriteLine("deser="+(c?.StockVersion));
+   var camel = new JsonSerializerOptions{ PropertyNamingPolicy=JsonNamingPolicy.CamelCase };
+   Console.WriteLine(JsonSerializer.Serialize(b,camel));
+   var d = JsonSerializer.Deserialize<StockVersionResponse>("{\"StockVersion\":\"v4\"}", opts);
+   Console.WriteLine("deser2="+(d?.StockVersion));
+ }
+}
+CS
+dotnet run --project /tmp/opencode/hedge-test/hedge.csproj
+Welcome to .NET 11.0!
+---------------------
+SDK Version: 11.0.101
+
+Telemetry
+---------
+The .NET tools collect usage data in order to help us improve your experience. It is collected by Microsoft and shared with the community. You can opt-out of telemetry by setting the DOTNET_CLI_TELEMETRY_OPTOUT environment variable to '1' or 'true' using your favorite shell.
+
+Read more about .NET CLI Tools telemetry: https://aka.ms/dotnet-cli-telemetry
+
+----------------
+Installed an ASP.NET Core HTTPS development certificate.
+To trust the certificate, run 'dotnet dev-certs https --trust'
+Learn about HTTPS: https://aka.ms/dotnet-https
+
+----------------
+Write your first app: https://aka.ms/dotnet-hello-world
+Find out what's new: https://aka.ms/dotnet-whats-new
+Explore documentation: https://aka.ms/dotnet-docs
+Report issues and find source on GitHub: https://github.com/dotnet/core
+Use 'dotnet --help' to see available commands or visit: https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+/tmp/opencode/hedge-test/Program.cs(13,4): error CS0103: The name 'Console' does not exist in the current context [/tmp/opencode/hedge-test/hedge.csproj]
+/tmp/opencode/hedge-test/Program.cs(15,4): error CS0103: The name 'Console' does not exist in the current context [/tmp/opencode/hedge-test/hedge.csproj]
+/tmp/opencode/hedge-test/Program.cs(17,4): error CS0103: The name 'Console' does not exist in the current context [/tmp/opencode/hedge-test/hedge.csproj]
+/tmp/opencode/hedge-test/Program.cs(19,4): error CS0103: The name 'Console' does not exist in the current context [/tmp/opencode/hedge-test/hedge.csproj]
+/tmp/opencode/hedge-test/Program.cs(21,4): error CS0103: The name 'Console' does not exist in the current context [/tmp/opencode/hedge-test/hedge.csproj]
+
+The build failed. Fix the build errors and run again.
+> build · muse-ember-1.1
+[0m$ [0msed -i '1i using System;' /tmp/opencode/hedge-test/Program.cs && dotnet run --project /tmp/opencode/hedge-test/hedge.csproj
+v1 v2 eq=True
+{"StockVersion":"v2"}
+deser=v3
+{"stockVersion":"v2"}
+deser2=v4
+> build · muse-ember-1.1
+[0m✱ [0mGrep "/version|StockVersionResponse|stockVersion" [90m100 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGlob "**/Directory.Build.*" [90m1 match[0m
+[0m✱ [0mGlob "*.props" [90m2 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead Directory.Build.props 
+> build · muse-ember-1.1
+[0m$ [0mcat > /tmp/opencode/hedge-test/Program.cs <<'CS'
+using System;
+using System.Text.Json;
+public sealed record StockVersionResponse(string StockVersion)
+{
+    public StockVersionResponse() : this(string.Empty) { }
+}
+class P {
+ static void Main(){
+   var opts = new JsonSerializerOptions{ PropertyNameCaseInsensitive=true };
+   var a = new StockVersionResponse { StockVersion = "v1" };
+   var b = new StockVersionResponse("v2");
+   Console.WriteLine(a.StockVersion+" "+b.StockVersion+" eq="+(a==new StockVersionResponse("v1")));
+   Console.WriteLine(JsonSerializer.Serialize(b, opts));
+   var c = JsonSerializer.Deserialize<StockVersionResponse>("{\"stockVersion\":\"v3\"}", opts);
+   Console.WriteLine("deser="+(c?.StockVersion));
+   var d = JsonSerializer.Deserialize<StockVersionResponse>("{}", opts);
+   Console.WriteLine("deserEmpty="+(d?.StockVersion==string.Empty ? "empty" : d?.StockVersion ?? "null"));
+   var (v,) = b; Console.WriteLine("deconstruct="+v);
+ }
+}
+CS
+dotnet run --project /tmp/opencode/hedge-test/hedge.csproj
+/tmp/opencode/hedge-test/Program.cs(18,11): error CS1525: Invalid expression term ')' [/tmp/opencode/hedge-test/hedge.csproj]
+
+The build failed. Fix the build errors and run again.
+> build · muse-ember-1.1
+[0m$ [0mpython3 -c "
+import pathlib
+p=pathlib.Path('/tmp/opencode/hedge-test/Program.cs')
+t=p.read_text().replace('var (v,) = b; Console.WriteLine(\"deconstruct=\"+v);','b.Deconstruct(out var v); Console.WriteLine(\"deconstruct=\"+v);')
+p.write_text(t)
+"
+dotnet run --project /tmp/opencode/hedge-test/hedge.csproj
+v1 v2 eq=True
+{"StockVersion":"v2"}
+deser=v3
+deserEmpty=empty
+deconstruct=v2
+> build · muse-ember-1.1
+[0m$ [0mcat > /tmp/opencode/hedge-test/Program.cs <<'CS'
+using System;
+using System.Text.Json;
+public sealed record StockVersionResponse(string StockVersion)
+{
+    public StockVersionResponse() : this(string.Empty) { }
+    public string StockVersion { get; set; } = string.Empty;
+}
+class P {
+ static void Main(){
+   var opts = new JsonSerializerOptions{ PropertyNameCaseInsensitive=true };
+   var a = new StockVersionResponse { StockVersion = "v1" };
+   a.StockVersion = "v1b";
+   var b = new StockVersionResponse("v2");
+   Console.WriteLine(a.StockVersion+" "+b.StockVersion+" eq="+(a==new StockVersionResponse("v1b")));
+   Console.WriteLine(JsonSerializer.Serialize(b, opts));
+   var c = JsonSerializer.Deserialize<StockVersionResponse>("{\"stockVersion\":\"v3\"}", opts);
+   Console.WriteLine("deser="+(c?.StockVersion));
+   var d = JsonSerializer.Deserialize<StockVersionResponse>("{}", opts);
+   Console.WriteLine("deserEmpty="+(d?.StockVersion==string.Empty ? "empty" : d?.StockVersion ?? "null"));
+ }
+}
+CS
+dotnet run --project /tmp/opencode/hedge-test/hedge.csproj
+/tmp/opencode/hedge-test/Program.cs(3,50): warning CS8907: Parameter 'StockVersion' is unread. Did you forget to use it to initialize the property with that name? [/tmp/opencode/hedge-test/hedge.csproj]
+v1b  eq=False
+{"StockVersion":""}
+deser=v3
+deserEmpty=empty
+> build · muse-ember-1.1
+[0m✱ [0mGrep "class QueryOptions|record QueryOptions" [90m1 match[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs [90m[offset=1, limit=30][0m
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs [90m[offset=1, limit=30][0m
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs [90m[offset=290][0m
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs [90m[offset=335][0m
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs [90m[offset=1, limit=30][0m
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs [90m[offset=470][0m
+> build · muse-ember-1.1
+[0m← [0mWrite src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs
+Created file successfully: src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs
+> build · muse-ember-1.1
+[0m← [0mEdit src/api/ArggonStores.Api/Controllers/StoresController.cs
+Index: src/api/ArggonStores.Api/Controllers/StoresController.cs
+===================================================================
+--- src/api/ArggonStores.Api/Controllers/StoresController.cs
++++ src/api/ArggonStores.Api/Controllers/StoresController.cs
+@@ -394,12 +394,12 @@
+         return NoContent();
+     }
+ 
+     [HttpGet("{storeId:guid}/version")]
+-    public async Task<ActionResult> GetStockVersion(Guid storeId)
++    public async Task<ActionResult<StockVersionResponse>> GetStockVersion(Guid storeId)
+     {
+         var stockVersion = await _stockVersionService.GetAsync(storeId, HttpContext.RequestAborted);
+-        return Ok(new { stockVersion });
++        return Ok(new StockVersionResponse(stockVersion));
+     }
+ 
+     [HttpGet("{storeId:guid}/products")]
+     public async Task<ActionResult<List<ProductDto>>> GetProducts(Guid storeId)
+
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+Index: src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+===================================================================
+--- src/blazor/ArggonStores.Web/Services/StockVersionService.cs
++++ src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+@@ -1,5 +1,5 @@
+-using ArggonStores.Web.Models;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Web.Services.Abstractions;
+ 
+ namespace ArggonStores.Web.Services;
+ 
+
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Models/Common.cs
+Index: src/blazor/ArggonStores.Web/Models/Common.cs
+===================================================================
+--- src/blazor/ArggonStores.Web/Models/Common.cs
++++ src/blazor/ArggonStores.Web/Models/Common.cs
+@@ -97,10 +97,4 @@
+     [JsonExtensionData]
+     public Dictionary<string, JsonElement>? Extensions { get; init; }
+ }
+ 
+-public class StockVersionResponse
+-{
+-    public string? StockVersion { get; set; }
+-}
+-
+-
+
+> build · muse-ember-1.1
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+Index: tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
++++ tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+@@ -6,8 +6,9 @@
+ using System.Text;
+ using System.Text.Json;
+ using ArggonStores.Domain.Abstractions;
+ using ArggonStores.Infrastructure.Data;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Tests.Common;
+ using Microsoft.AspNetCore.Hosting;
+ using Microsoft.AspNetCore.Mvc.Testing;
+ using Microsoft.EntityFrameworkCore;
+
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
+Index: tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
++++ tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
+@@ -294,10 +294,5 @@
+         await context.StoreProductPrices.AddAsync(pricePrice);
+         await context.Products.AddAsync(unlinkedProduct);
+         await context.SaveChangesAsync();
+     }
+-
+-    private sealed class StockVersionResponse
+-    {
+-        public string StockVersion { get; set; } = null!;
+-    }
+ }
+
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
+Index: tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
++++ tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
+@@ -339,13 +339,8 @@
+         context.StoreSettings.Add(settings);
+         await context.SaveChangesAsync();
+     }
+ 
+-    private sealed class StockVersionResponse
+-    {
+-        public string StockVersion { get; set; } = null!;
+-    }
+-
+     private sealed class StubMercadoPagoPaymentHttpClient(string content) : MercadoPago.Http.IHttpClient
+     {
+         public Task<MercadoPago.Http.MercadoPagoResponse> SendAsync(
+             MercadoPago.Http.MercadoPagoRequest request,
+
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+Index: tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
++++ tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+@@ -8,8 +8,9 @@
+ using ArggonStores.Application.Orders;
+ using ArggonStores.Domain.Entities;
+ using ArggonStores.Domain.Enums;
+ using ArggonStores.Infrastructure.Data;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Shared.Products;
+ using ArggonStores.Shared.Sales;
+ using ArggonStores.Tests.Common;
+ using Microsoft.EntityFrameworkCore;
+
+> build · muse-ember-1.1
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+Index: tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
++++ tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+@@ -146,10 +146,5 @@
+             signingCredentials: credentials);
+ 
+         return new JwtSecurityTokenHandler().WriteToken(token);
+     }
+-
+-    private sealed class StockVersionResponse
+-    {
+-        public string StockVersion { get; set; } = null!;
+-    }
+ }
+
+[0m← [0mEdit tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+Index: tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+===================================================================
+--- tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
++++ tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+@@ -474,10 +474,5 @@
+         });
+ 
+         await context.SaveChangesAsync();
+     }
+-
+-    private sealed class StockVersionResponse
+-    {
+-        public string StockVersion { get; set; } = null!;
+-    }
+ }
+
+> build · muse-ember-1.1
+[0m✱ [0mGrep "StockVersionResponse" [90m22 matches[0m
+[0m✱ [0mGrep "(class|record|struct)\s+StockVersionResponse" [90m1 match[0m
+> build · muse-ember-1.1
+[0m$ [0mdotnet build src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj -v q --nologo 2>&1 | tail -n 30
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.19
+> build · muse-ember-1.1
+[0m$ [0mdotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj --nologo -v q 2>&1 | tail -n 40
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+
+Build succeeded.
+
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+    19 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:24.55
+> build · muse-ember-1.1
+[0m$ [0mdotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --filter "FullyQualifiedName~StockCacheKeyVersionTests" --nologo 2>&1 | tail -n 40
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(182,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductSearchTest.cs(433,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(208,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductSearchTest.cs(470,66): warning CS8625: Cannot convert null literal to non-nullable reference type. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(232,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(320,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(251,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(349,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(271,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(376,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontUrlSyncTest.cs(288,9): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'void RenderedComponentWaitForHelperExtensions.WaitForAssertion<Storefront>(IRenderedComponent<Storefront> renderedComponent, Action assertion, TimeSpan? timeout = null)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(424,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(487,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontSubdomainChangeTest.cs(154,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(518,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(551,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(570,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(621,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(653,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(682,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(653,24): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(726,53): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(728,23): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(754,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(756,68): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(773,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(775,53): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(792,22): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(816,52): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IReadOnlyList<IElement> RenderedComponentExtensions.FindAll<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductFormModalTest.cs(820,13): warning CS8604: Possible null reference argument for parameter 'renderedComponent' in 'IElement RenderedComponentExtensions.Find<ProductFormModal>(IRenderedComponent<ProductFormModal> renderedComponent, string cssSelector)'. [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Common/FakeReceptorBillingClient.cs(130,26): warning CS0067: The event 'FakeAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(347,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(348,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(711,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(710,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+  ArggonStores.Web.Tests -> /tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    21, Skipped:     0, Total:    21, Duration: 1 s - ArggonStores.Web.Tests.dll (net11.0)
+> build · muse-ember-1.1
+[0m$ [0mdotnet build tests/ArggonStores.Api.Tests/ArggonStores.Api.Tests.csproj --nologo -v q 2>&1 | tail -n 20
+MSBUILD : error MSB1009: Project file does not exist.
+Switch: /tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Api.Tests.csproj
+> build · muse-ember-1.1
+[0m✱ [0mGlob "tests/**/*.csproj" [90m3 matches[0m
+> build · muse-ember-1.1
+[0m$ [0mdotnet build tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --nologo -v q 2>&1 | tail -n 20
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): warning MSB3026: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/home/.nuget/packages/questpdf/2026.9.2/runtimes/win-x64/native/questpdf_skia.dll" to "bin/Debug/net11.0/runtimes/win-x64/native/questpdf_skia.dll". Beginning retry 5 in 1000ms. Disk quota exceeded  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): warning MSB3026: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/home/.nuget/packages/questpdf/2026.9.2/runtimes/win-x64/native/questpdf_skia.dll" to "bin/Debug/net11.0/runtimes/win-x64/native/questpdf_skia.dll". Beginning retry 6 in 1000ms. Disk quota exceeded  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): warning MSB3026: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/home/.nuget/packages/questpdf/2026.9.2/runtimes/win-x86/native/questpdf_skia.dll" to "bin/Debug/net11.0/runtimes/win-x86/native/questpdf_skia.dll". Beginning retry 6 in 1000ms. Disk quota exceeded  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): warning MSB3026: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/home/.nuget/packages/questpdf/2026.9.2/runtimes/win-x64/native/questpdf_skia.dll" to "bin/Debug/net11.0/runtimes/win-x64/native/questpdf_skia.dll". Beginning retry 7 in 1000ms. Disk quota exceeded  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): warning MSB3026: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/home/.nuget/packages/questpdf/2026.9.2/runtimes/win-x86/native/questpdf_skia.dll" to "bin/Debug/net11.0/runtimes/win-x86/native/questpdf_skia.dll". Beginning retry 7 in 1000ms. Disk quota exceeded  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/home/arggondev/.local/share/mise/dotnet-root/sdk/11.0.101/Microsoft.Common.CurrentVersion.targets(5131,5): warning MSB3026: Could not copy "/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/home/.nuget/packages/questpdf/2026.9.2/runtimes/win-x64/native/questpdf_skia.dll" to "bin/Debug/net11.0/runtimes/win-x64/native/questpdf_skia.dll". Beginning retry 8 in 1000ms. Disk quota exceeded  [/tmp/opencode/skill-evals/runs/v2max-treat-archapi/work/dotnet-architecture--v2-stock-version-shared-contract--treatment/repo/tests/ArggonSt> build · muse-ember-1.1
+[0m$ [0mgit status --short; echo ---; git diff --stat
+M src/api/ArggonStores.Api/Controllers/StoresController.cs
+ M src/blazor/ArggonStores.Web/Models/Common.cs
+ M src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+ M tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
+ M tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+ M tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
+ M tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+?? src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs
+---
+ src/api/ArggonStores.Api/Controllers/StoresController.cs            | 4 ++--
+ src/blazor/ArggonStores.Web/Models/Common.cs                        | 6 ------
+ src/blazor/ArggonStores.Web/Services/StockVersionService.cs         | 2 +-
+ .../Controllers/CatalogMutationBumpsVersionTests.cs                 | 5 -----
+ .../Controllers/OrderPaidBehaviorPostgreSqlTests.cs                 | 6 +-----
+ .../Controllers/StockMutationBumpsVersionTests.cs                   | 5 -----
+ .../Controllers/StockVersionControllerTests.cs                      | 6 +-----
+ 7 files changed, 5 insertions(+), 29 deletions(-)
+> build · muse-ember-1.1
+[0m$ [0mrm -rf /tmp/opencode/hedge-test tests/ArggonStores.Api.Tests/bin tests/ArggonStores.Api.Tests/obj tests/ArggonStores.Web.Tests/bin tests/ArggonStores.Web.Tests/obj src/api/ArggonStores.Api/bin src/api/ArggonStores.Api/obj src/blazor/ArggonStores.Web/bin src/blazor/ArggonStores.Web/obj src/shared/ArggonStores.Shared/bin src/shared/ArggonStores.Shared/obj 2>/dev/null; git status --short; git diff
+M src/api/ArggonStores.Api/Controllers/StoresController.cs
+ M src/blazor/ArggonStores.Web/Models/Common.cs
+ M src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+ M tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
+ M tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+ M tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
+ M tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+?? src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs
+diff --git a/src/api/ArggonStores.Api/Controllers/StoresController.cs b/src/api/ArggonStores.Api/Controllers/StoresController.cs
+index 877c90c..7a385a6 100644
+--- a/src/api/ArggonStores.Api/Controllers/StoresController.cs
++++ b/src/api/ArggonStores.Api/Controllers/StoresController.cs
+@@ -395,10 +395,10 @@ public class StoresController : ControllerBase
+     }
+ 
+     [HttpGet("{storeId:guid}/version")]
+-    public async Task<ActionResult> GetStockVersion(Guid storeId)
++    public async Task<ActionResult<StockVersionResponse>> GetStockVersion(Guid storeId)
+     {
+         var stockVersion = await _stockVersionService.GetAsync(storeId, HttpContext.RequestAborted);
+-        return Ok(new { stockVersion });
++        return Ok(new StockVersionResponse(stockVersion));
+     }
+ 
+     [HttpGet("{storeId:guid}/products")]
+diff --git a/src/blazor/ArggonStores.Web/Models/Common.cs b/src/blazor/ArggonStores.Web/Models/Common.cs
+index 6a4ddeb..1211613 100644
+--- a/src/blazor/ArggonStores.Web/Models/Common.cs
++++ b/src/blazor/ArggonStores.Web/Models/Common.cs
+@@ -98,9 +98,3 @@ public record ProblemDetails
+     public Dictionary<string, JsonElement>? Extensions { get; init; }
+ }
+ 
+-public class StockVersionResponse
+-{
+-    public string? StockVersion { get; set; }
+-}
+-
+-
+diff --git a/src/blazor/ArggonStores.Web/Services/StockVersionService.cs b/src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+index 4b3c933..0317ea2 100644
+--- a/src/blazor/ArggonStores.Web/Services/StockVersionService.cs
++++ b/src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+@@ -1,4 +1,4 @@
+-using ArggonStores.Web.Models;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Web.Services.Abstractions;
+ 
+ namespace ArggonStores.Web.Services;
+diff --git a/tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs b/tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
+index ddb56f5..f27a245 100644
+--- a/tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
++++ b/tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
+@@ -295,9 +295,4 @@ public class CatalogMutationBumpsVersionTests : IClassFixture<PostgreSqlDatabase
+         await context.Products.AddAsync(unlinkedProduct);
+         await context.SaveChangesAsync();
+     }
+-
+-    private sealed class StockVersionResponse
+-    {
+-        public string StockVersion { get; set; } = null!;
+-    }
+ }
+diff --git a/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs b/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+index c67c0db..0cca76f 100644
+--- a/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
++++ b/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+@@ -9,6 +9,7 @@ using ArggonStores.Application.Orders;
+ using ArggonStores.Domain.Entities;
+ using ArggonStores.Domain.Enums;
+ using ArggonStores.Infrastructure.Data;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Shared.Products;
+ using ArggonStores.Shared.Sales;
+ using ArggonStores.Tests.Common;
+@@ -474,9 +475,4 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
+ 
+         await context.SaveChangesAsync();
+     }
+-
+-    private sealed class StockVersionResponse
+-    {
+-        public string StockVersion { get; set; } = null!;
+-    }
+ }
+diff --git a/tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs b/tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
+index 64b4325..36454ca 100644
+--- a/tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
++++ b/tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
+@@ -340,11 +340,6 @@ public class StockMutationBumpsVersionTests : IClassFixture<PostgreSqlDatabaseFi
+         await context.SaveChangesAsync();
+     }
+ 
+-    private sealed class StockVersionResponse
+-    {
+-        public string StockVersion { get; set; } = null!;
+-    }
+-
+     private sealed class StubMercadoPagoPaymentHttpClient(string content) : MercadoPago.Http.IHttpClient
+     {
+         public Task<MercadoPago.Http.MercadoPagoResponse> SendAsync(
+diff --git a/tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs b/tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+index f4929f9..ac64664 100644
+--- a/tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
++++ b/tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+@@ -7,6 +7,7 @@ using System.Text;
+ using System.Text.Json;
+ using ArggonStores.Domain.Abstractions;
+ using ArggonStores.Infrastructure.Data;
++using ArggonStores.Shared.Inventory;
+ using ArggonStores.Tests.Common;
+ using Microsoft.AspNetCore.Hosting;
+ using Microsoft.AspNetCore.Mvc.Testing;
+@@ -146,9 +147,4 @@ public class StockVersionControllerTests : IClassFixture<PostgreSqlDatabaseFixtu
+ 
+         return new JwtSecurityTokenHandler().WriteToken(token);
+     }
+-
+-    private sealed class StockVersionResponse
+-    {
+-        public string StockVersion { get; set; } = null!;
+-    }
+ }
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Models/Common.cs [90m[offset=89][0m
+[0m→ [0mRead src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs 
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj 
+> build · muse-ember-1.1
+[0m$ [0mfind src tests aspire scripts -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} + 2>/dev/null; git status --short; ls src/shared/ArggonStores.Shared/Inventory/
+M src/api/ArggonStores.Api/Controllers/StoresController.cs
+ M src/blazor/ArggonStores.Web/Models/Common.cs
+ M src/blazor/ArggonStores.Web/Services/StockVersionService.cs
+ M tests/ArggonStores.Api.Tests/Controllers/CatalogMutationBumpsVersionTests.cs
+ M tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs
+ M tests/ArggonStores.Api.Tests/Controllers/StockMutationBumpsVersionTests.cs
+ M tests/ArggonStores.Api.Tests/Controllers/StockVersionControllerTests.cs
+?? src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs
+CategoryErrorCodes.cs
+Inventory.cs
+StockVersionResponse.cs
+> build · muse-ember-1.1

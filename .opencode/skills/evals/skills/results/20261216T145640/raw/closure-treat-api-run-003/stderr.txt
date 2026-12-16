@@ -1,0 +1,359 @@
+[0m
+> build · muse-ember-1.1
+[0m→ [0mSkill "dotnet-api-endpoints" 
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/ProductsController.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/CategoriesController.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/SalesController.cs 
+[0m✱ [0mGrep "ErrorHttpMapper|ToActionResult" [90min src/api/ArggonStores.Api · 14 matches[0m
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/CashController.cs 
+> build · muse-ember-1.1
+[0m✱ [0mGlob "**/Categories/**" [90m3 matches[0m
+[0m→ [0mRead src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs 
+[0m✱ [0mGrep "ICategoryService|CreateCategoryRequest|CategoryErrorCodes|ParentCategoryId" [90m100 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Application/Categories/CategoryOperationException.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Categories/ICategoryService.cs 
+[0m→ [0mRead src/api/ArggonStores.Application/Categories/CategoryService.cs 
+[0m✱ [0mGrep "class CategoryErrorCodes|static class CategoryErrorCodes|record CreateCategoryRequest|class CreateCategoryRequest" [90m2 matches[0m
+[0m✱ [0mGlob "**/Inventory/*.cs" [90m9 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/Filters/RequireStoreAttribute.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Inventory/Inventory.cs 
+[0m→ [0mRead src/shared/ArggonStores.Shared/Inventory/CategoryErrorCodes.cs 
+[0m✱ [0mGrep "GetRequiredStoreId|GetStoreId\(\)" [90min src/api/ArggonStores.Api/Extensions · 2 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/Extensions/ClaimsPrincipalExtensions.cs 
+[0m✱ [0mGlob "**/*Categor*Test*.cs" [90m5 matches[0m
+[0m✱ [0mGrep "CategoriesController|CreateCategory|CategoryOperationException" [90min tests · 34 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs 
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/StoreScopePolicyTests.cs 
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/StorefrontController.cs [90m[offset=340, limit=30][0m
+[0m✱ [0mGrep "Error\.Validation\(" [90m77 matches[0m
+[0m✱ [0mGrep "\.WithMetadata|Metadata.*CodeKey|Error\.Validation.*metadata" [90m1 match[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/ErrorHttpMapperTests.cs 
+[0m✱ [0mGrep "CartErrorCodes" [90min src/shared · 1 match[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/shared/ArggonStores.Shared/Cart/CartErrorCodes.cs 
+[0m✱ [0mGrep "RateLimitPolicies" [90m78 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/Middleware/TenantContextMiddleware.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/RateLimiting/RateLimitPolicies.cs 
+[0m✱ [0mGrep "EnableRateLimiting" [90min src/api/ArggonStores.Api/Controllers/CategoriesController.cs · 0 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/RateLimiting/RateLimiterPolicyExtensions.cs 
+> build · muse-ember-1.1
+[0m✱ [0mGrep "subcategories" [90m3 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs 
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Application/Stores/CashShiftService.cs [90m[offset=1, limit=100][0m
+[0m✱ [0mGrep "ToActionResult\(Error\.Validation" [90m1 match[0m
+> build · muse-ember-1.1
+[0m✱ [0mGlob "tests/**/Controllers/*Unit*.cs" [90m4 matches[0m
+[0m✱ [0mGrep "new CategoriesController|new ProductsController|new SalesController" [90m1 match[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/ProductsCatalogControllerTests.cs 
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Controllers/StoresControllerAgreementRateLimitUnitTests.cs 
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/StorefrontController.cs [90m[limit=40][0m
+> build · muse-ember-1.1
+[0m✱ [0mGlob "src/api/ArggonStores.Api/*.csproj" [90m1 match[0m
+[0m✱ [0mGrep "TreatWarningsAsErrors|WarningsAsErrors" [90m1 match[0m
+> build · muse-ember-1.1
+[0m← [0mEdit src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+Index: src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+===================================================================
+--- src/api/ArggonStores.Api/Controllers/CategoriesController.cs
++++ src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+@@ -1,11 +1,15 @@
+ using ArggonStores.Api.Auth;
+ using ArggonStores.Api.Extensions;
++using ArggonStores.Api.Filters;
++using ArggonStores.Api.RateLimiting;
+ using ArggonStores.Application.Categories;
+ using ArggonStores.Domain.Exceptions;
+ using ArggonStores.Shared.Inventory;
++using ErrorOr;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
++using Microsoft.AspNetCore.RateLimiting;
+ 
+ namespace ArggonStores.Api.Controllers;
+ 
+ [ApiController]
+
+> build · muse-ember-1.1
+[0m← [0mEdit src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+Index: src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+===================================================================
+--- src/api/ArggonStores.Api/Controllers/CategoriesController.cs
++++ src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+@@ -53,8 +53,42 @@
+             return StatusCode(StatusCodes.Status500InternalServerError);
+         }
+     }
+ 
++    [HttpPost("{parentId:guid}/subcategories")]
++    [Authorize(Roles = "Manager")]
++    [RequireStore]
++    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
++    [ProducesResponseType(typeof(CategoryListDto), StatusCodes.Status201Created)]
++    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
++    public async Task<ActionResult<CategoryListDto>> CreateSubcategory(Guid parentId, [FromBody] CreateCategoryRequest request)
++    {
++        var storeId = User.GetStoreId();
++        if (storeId is null)
++            return Forbid();
++
++        try
++        {
++            var created = await _categoryService.CreateAsync(
++                new CreateCategoryRequest
++                {
++                    Name = request?.Name ?? string.Empty,
++                    ParentCategoryId = parentId
++                },
++                storeId.Value,
++                HttpContext.RequestAborted);
++            return CreatedAtAction(nameof(GetCategoryById), new { id = created.Id }, created);
++        }
++        catch (CategoryOperationException ex)
++        {
++            _logger.LogWarning(ex, "Rejected creating subcategory under category {ParentCategoryId} ({ErrorCode})", parentId, ex.ErrorCode);
++            return this.ToActionResult(Error.Validation(
++                ex.ErrorCode,
++                ex.Message,
++                new Dictionary<string, object> { [CategoryErrorCodes.CodeKey] = ex.ErrorCode }));
++        }
++    }
++
+     [HttpGet("{id:guid}")]
+     public async Task<ActionResult<CategoryListDto>> GetCategoryById(Guid id)
+     {
+         var category = await _categoryService.GetByIdAsync(id, HttpContext.RequestAborted);
+
+> build · muse-ember-1.1
+[0m→ [0mRead src/api/ArggonStores.Api/Controllers/CategoriesController.cs 
+> build · muse-ember-1.1
+[0m$ [0mdotnet build src/api/ArggonStores.Api/ArggonStores.Api.csproj -v q --nologo
+Welcome to .NET 11.0!
+---------------------
+SDK Version: 11.0.101
+
+Telemetry
+---------
+The .NET tools collect usage data in order to help us improve your experience. It is collected by Microsoft and shared with the community. You can opt-out of telemetry by setting the DOTNET_CLI_TELEMETRY_OPTOUT environment variable to '1' or 'true' using your favorite shell.
+
+Read more about .NET CLI Tools telemetry: https://aka.ms/dotnet-cli-telemetry
+
+----------------
+Installed an ASP.NET Core HTTPS development certificate.
+To trust the certificate, run 'dotnet dev-certs https --trust'
+Learn about HTTPS: https://aka.ms/dotnet-https
+
+----------------
+Write your first app: https://aka.ms/dotnet-hello-world
+Find out what's new: https://aka.ms/dotnet-whats-new
+Explore documentation: https://aka.ms/dotnet-docs
+Report issues and find source on GitHub: https://github.com/dotnet/core
+Use 'dotnet --help' to see available commands or visit: https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+
+Build succeeded.
+
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+    19 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.22
+> build · muse-ember-1.1
+[0m← [0mWrite tests/ArggonStores.Api.Tests/Controllers/TempSubcategoryVerifyTests.cs
+Created file successfully: tests/ArggonStores.Api.Tests/Controllers/TempSubcategoryVerifyTests.cs
+> build · muse-ember-1.1
+[0m$ [0mdotnet test tests/ArggonStores.Api.Tests/ArggonStores.Api.Tests.csproj --filter "FullyQualifiedName~TempSubcategoryVerifyTests" --nologo -v q 2>&1 | tail -n 60
+MSBUILD : error MSB1009: Project file does not exist.
+Switch: /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Api.Tests.csproj
+> build · muse-ember-1.1
+[0m✱ [0mGlob "tests/**/*.csproj" [90m3 matches[0m
+> build · muse-ember-1.1
+[0m$ [0mdotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --filter "FullyQualifiedName~TempSubcategoryVerifyTests" --nologo 2>&1 | tail -n 80
+Determining projects to restore...
+  Restored /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj (in 68 ms).
+  Restored /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj (in 177 ms).
+  Restored /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj (in 213 ms).
+  Restored /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj (in 1.6 sec).
+  Restored /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj (in 1.66 sec).
+  Restored /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj (in 1.68 sec).
+  Restored /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj (in 2.5 sec).
+  1 of 8 projects are up-to-date for restore.
+  ArggonStores.Domain -> /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Domain/bin/Debug/net11.0/ArggonStores.Domain.dll
+  ArggonStores.Shared -> /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.dll
+  ArggonStores.Application -> /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Application/bin/Debug/net11.0/ArggonStores.Application.dll
+  ArggonStores.ServiceDefaults -> /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/aspire/ArggonStores.ServiceDefaults/bin/Debug/net11.0/ArggonStores.ServiceDefaults.dll
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+  ArggonStores.Infrastructure -> /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Infrastructure/bin/Debug/net11.0/ArggonStores.Infrastructure.dll
+  ArggonStores.DbScripts -> /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/scripts/ArggonStores.DbScripts/bin/Debug/net11.0/ArggonStores.DbScripts.dll
+  ArggonStores.Api -> /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/src/api/ArggonStores.Api/bin/Debug/net11.0/ArggonStores.Api.dll
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Common/LegacyStoreSql.cs(17,16): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Billing/StoreAccessGateTests.cs(211,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(163,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(181,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(197,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(214,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(230,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs(128,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/StorefrontPaymentPreferenceNullStoreTests.cs(106,21): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(268,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(286,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(301,47): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceWorkerPostgreSqlTests.cs(663,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(93,29): warning CS8604: Possible null reference argument for parameter 'source' in 'int Enumerable.Count<OrderPaymentDto>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, bool> predicate)'. [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(300,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(302,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidMovementIdempotencyPostgreSqlTests.cs(163,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(158,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(162,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(306,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(177,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(189,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceOutboxPostgreSqlTests.cs(637,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/ProductsCrudTests.cs(237,16): warning CS8619: Nullability of reference types in value of type 'List<string>' doesn't match target type 'List<string?>'. [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs(288,64): warning CS8604: Possible null reference argument for parameter 'value' in 'bool string.Contains(string value)'. [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+  ArggonStores.Tests -> /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/closure-treat-api/work/dotnet-api-endpoints--v2-create-subcategory-store-scoped--treatment/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     4, Skipped:     0, Total:     4, Duration: 77 ms - ArggonStores.Tests.dll (net11.0)
+> build · muse-ember-1.1
+[0m$ [0mrm tests/ArggonStores.Api.Tests/Controllers/TempSubcategoryVerifyTests.cs && git status --short && git diff --stat
+M src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+ .../Controllers/CategoriesController.cs            | 38 ++++++++++++++++++++++
+ 1 file changed, 38 insertions(+)
+> build · muse-ember-1.1
+[0m$ [0mgit diff
+diff --git a/src/api/ArggonStores.Api/Controllers/CategoriesController.cs b/src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+index cb4e110..e4cb852 100644
+--- a/src/api/ArggonStores.Api/Controllers/CategoriesController.cs
++++ b/src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+@@ -1,10 +1,14 @@
+ using ArggonStores.Api.Auth;
+ using ArggonStores.Api.Extensions;
++using ArggonStores.Api.Filters;
++using ArggonStores.Api.RateLimiting;
+ using ArggonStores.Application.Categories;
+ using ArggonStores.Domain.Exceptions;
+ using ArggonStores.Shared.Inventory;
++using ErrorOr;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
++using Microsoft.AspNetCore.RateLimiting;
+ 
+ namespace ArggonStores.Api.Controllers;
+ 
+@@ -50,6 +54,40 @@ public class CategoriesController : ControllerBase
+         }
+     }
+ 
++    [HttpPost("{parentId:guid}/subcategories")]
++    [Authorize(Roles = "Manager")]
++    [RequireStore]
++    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
++    [ProducesResponseType(typeof(CategoryListDto), StatusCodes.Status201Created)]
++    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
++    public async Task<ActionResult<CategoryListDto>> CreateSubcategory(Guid parentId, [FromBody] CreateCategoryRequest request)
++    {
++        var storeId = User.GetStoreId();
++        if (storeId is null)
++            return Forbid();
++
++        try
++        {
++            var created = await _categoryService.CreateAsync(
++                new CreateCategoryRequest
++                {
++                    Name = request?.Name ?? string.Empty,
++                    ParentCategoryId = parentId
++                },
++                storeId.Value,
++                HttpContext.RequestAborted);
++            return CreatedAtAction(nameof(GetCategoryById), new { id = created.Id }, created);
++        }
++        catch (CategoryOperationException ex)
++        {
++            _logger.LogWarning(ex, "Rejected creating subcategory under category {ParentCategoryId} ({ErrorCode})", parentId, ex.ErrorCode);
++            return this.ToActionResult(Error.Validation(
++                ex.ErrorCode,
++                ex.Message,
++                new Dictionary<string, object> { [CategoryErrorCodes.CodeKey] = ex.ErrorCode }));
++        }
++    }
++
+     [HttpGet("{id:guid}")]
+     public async Task<ActionResult<CategoryListDto>> GetCategoryById(Guid id)
+     {
+> build · muse-ember-1.1

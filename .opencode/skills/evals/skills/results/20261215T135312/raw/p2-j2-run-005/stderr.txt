@@ -1,0 +1,300 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mSkill "efcore-data-access" 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "RowVersion" [90min src/api/ArggonStores.Domain/Entities · 1 match[0m
+[0m✱ [0mGrep "StoreInventory.*RowVersion|RowVersion.*StoreInventory|IsRowVersion|IsConcurrencyToken" [90min src/api/ArggonStores.Infrastructure/Data · 9 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Entities/StoreInventory.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=1155, limit=30][0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "RowVersion ==|SequenceEqual.*RowVersion|RowVersion.*SequenceEqual" [90m0 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "expectedRowVersion|\.RowVersion" [90m13 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Repositories/StoreInventoryRepositoryPostgreSqlTests.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "IStoreInventoryRepository" [90m57 matches[0m
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs
+Index: src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs
+===================================================================
+--- src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs
++++ src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs
+@@ -9,6 +9,7 @@
+     Task<List<StoreInventory>> GetByStoreProductIdsAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default);
+     Task<List<StoreInventory>> GetStockForProductIdsAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default);
+     Task<List<StoreInventory>> GetByStoreAsync(Guid storeId, CancellationToken cancellationToken = default);
+     Task<bool> TryDeductStockAtomicallyAsync(Guid storeId, Guid productId, decimal quantity, CancellationToken cancellationToken = default);
++    Task<bool> TryDeductStockIfVersionMatchesAsync(Guid storeId, Guid productId, decimal quantity, byte[] expectedRowVersion, CancellationToken cancellationToken = default);
+     Task<bool> TryRestoreStockAtomicallyAsync(Guid storeId, Guid productId, decimal quantity, CancellationToken cancellationToken = default);
+ }
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs
+Index: src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs
+===================================================================
+--- src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs
++++ src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs
+@@ -95,8 +95,28 @@
+ 
+         return affected == 1;
+     }
+ 
++    public virtual async Task<bool> TryDeductStockIfVersionMatchesAsync(Guid storeId, Guid productId, decimal quantity, byte[] expectedRowVersion, CancellationToken cancellationToken = default)
++    {
++        if (quantity <= 0)
++        {
++            throw new DomainValidationException("Quantity must be greater than zero.");
++        }
++
++        var newRowVersion = Guid.NewGuid().ToByteArray();
++        var affected = await _context.StoreInventories
++            .Where(si => si.StoreId == storeId && si.ProductId == productId && si.Stock >= quantity && si.RowVersion == expectedRowVersion)
++            .ExecuteUpdateAsync(
++                setters => setters
++                    .SetProperty(si => si.Stock, si => si.Stock - quantity)
++                    .SetProperty(si => si.UpdatedAt, si => DateTime.UtcNow)
++                    .SetProperty(si => si.RowVersion, _ => newRowVersion),
++                cancellationToken);
++
++        return affected == 1;
++    }
++
+     public virtual async Task<bool> TryRestoreStockAtomicallyAsync(Guid storeId, Guid productId, decimal quantity, CancellationToken cancellationToken = default)
+     {
+         if (quantity <= 0)
+         {
+
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "src/api/**/*.csproj" [90m4 matches[0m
+[0m✱ [0mGlob "*.sln*" [90m1 match[0m
+> build · muse-ember-1.1-free
+[0m$ [0mdotnet build src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj -v q --nologo 2>&1 | tail -n 50
+The command could not be loaded, possibly because:
+  * You intended to execute a .NET application:
+      The application 'build' does not exist or is not a managed .dll or .exe.
+  * You intended to execute a .NET SDK command:
+      A compatible .NET SDK was not found.
+
+Requested SDK version: 11.0.100
+global.json file: /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/global.json
+
+Installed SDKs:
+No .NET SDKs were found.
+
+Install the [11.0.100] .NET SDK or update [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/global.json] to match an installed SDK.
+
+Download a .NET SDK:
+https://aka.ms/dotnet/download
+
+Learn about SDK resolution:
+https://aka.ms/dotnet/sdk-not-found
+> build · muse-ember-1.1-free
+[0m$ [0mwhich -a dotnet; ls /usr/share/dotnet/sdk 2>/dev/null; ls ~/.dotnet/sdk 2>/dev/null; cat global.json; command -v mise; ls ~/.local/share/mise/installs/dotnet 2>/dev/null || true
+/usr/bin/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+11.0.101
+{
+  "sdk": {
+    "version": "11.0.100",
+    "rollForward": "latestMinor"
+  }
+}
+/usr/bin/mise
+> build · muse-ember-1.1-free
+[0m$ [0mdotnet --list-sdks; echo ---; ls -la /usr/share/dotnet/; ls /usr/share/dotnet/sdk 2>&1; DOTNET_ROOT=/usr/share/dotnet dotnet --list-sdks 2>&1; ls -la /usr/lib/dotnet 2>&1 | head
+---
+total 44
+drwxr-xr-x 1 root root    42 Dec 15 08:51 .
+drwxr-xr-x 1 root root  3428 Dec 15 08:53 ..
+-rwxr-xr-x 1 root root 43568 Dec 14 17:50 dotnet
+drwxr-xr-x 1 root root     6 Nov  5 01:46 host
+drwxr-xr-x 1 root root   176 Nov 30 08:37 packs
+drwxr-xr-x 1 root root    90 Nov 29 22:47 shared
+ls: cannot access '/usr/share/dotnet/sdk': No such file or directory
+ls: cannot access '/usr/lib/dotnet': No such file or directory
+> build · muse-ember-1.1-free
+[0m◈ [0mWeb Search via Parallel "EF Core Npgsql byte[] equality == SequenceEqual translation PostgreSQL bytea" 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "RowVersion" [90min src/api/ArggonStores.Infrastructure/Migrations · 100 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "UseInMemoryDatabase|UseSqlite|PostgreSqlDatabaseFixture" [90min tests · 100 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs [90m[offset=79, limit=65][0m
+[0m$ [0mgit diff --stat && git status --short
+.../Abstractions/IStoreInventoryRepository.cs        |  1 +
+ .../Repositories/StoreInventoryRepository.cs         | 20 ++++++++++++++++++++
+ 2 files changed, 21 insertions(+)
+ M src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs
+ M src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs
+> build · muse-ember-1.1-free
+[0m$ [0mls ~/.local/share/mise/installs/ 2>/dev/null; mise ls dotnet 2>&1 | head -20; ls /opt 2>/dev/null; find /usr/share/dotnet -maxdepth 3 -name "Microsoft.NETCore*" 2>/dev/null | head
+amp
+antigravity-cli
+claude
+codex
+copilot
+cursor-agent
+http-kiro-cli
+node
+pnpm
+Antigravity
+azure-cli
+Bitwarden
+brave-bin
+containerd
+cuda
+/usr/share/dotnet/shared/Microsoft.NETCore.App
+/usr/share/dotnet/packs/Microsoft.NETCore.App.Host.arch-x64
+/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref
+> build · muse-ember-1.1-free
+[0m$ [0mtimeout 100 mise install dotnet@11.0.101 2>&1 | tail -n 20; echo exit:$?
+mise ░░░░░░░░░░░░░░░░ 0/1 · 15.0s
+  dotnet@11.0.101  Installing .NET SDK 11.0.101  15.0s  64 kB · 5 kB/s
+mise dotnet@11.0.101 dotnet-install: Remote file https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz size is 211478232 bytes.
+mise dotnet@11.0.101 dotnet-install: Extracting archive from https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz
+mise ░░░░░░░░░░░░░░░░ 0/1 · 18.0s
+  dotnet@11.0.101  Installing .NET SDK 11.0.101  18.0s  64 kB · 4 kB/s
+mise dotnet@11.0.101 dotnet-install: Downloaded file size is 211478232 bytes.
+mise dotnet@11.0.101 dotnet-install: The remote and local file sizes are equal.
+mise dotnet@11.0.101 dotnet-install: Installed version is 11.0.101
+mise dotnet@11.0.101 dotnet-install: Binaries of dotnet can be found in /home/arggondev/.local/share/mise/dotnet-root
+mise dotnet@11.0.101 dotnet-install: Note that the script does not resolve dependencies during installation.
+mise dotnet@11.0.101 dotnet-install: To check the list of dependencies, go to https://learn.microsoft.com/dotnet/core/install, select your operating system and check the "Dependencies" section.
+mise dotnet@11.0.101 dotnet-install: Installation finished successfully.
+mise ░░░░░░░░░░░░░░░░ 0/1 · 21.0s
+  dotnet@11.0.101  dotnet --list-sdks  21.0s  64 kB · 3 kB/s
+mise ✓ dotnet@11.0.101  21.7s
+mise ████████████████ 1/1 · installed 1 tool in 21.7s
+mise WARN  dotnet installed but not activated — it is not in any config file.
+To install and activate, run:
+  mise use dotnet
+exit:0
+> build · muse-ember-1.1-free
+[0m$ [0m~/.local/share/mise/dotnet-root/dotnet --list-sdks && ~/.local/share/mise/dotnet-root/dotnet build src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj --nologo -v q 2>&1 | tail -n 40
+11.0.101 [/home/arggondev/.local/share/mise/dotnet-root/sdk]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+
+Build succeeded.
+
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs(68,54): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Application/ArggonStores.Application.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(139,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformInvoiceOpsRepository.cs(166,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(104,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(107,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(161,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(164,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(119,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(230,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Invoicing/PlatformSubscriptionInvoiceStore.cs(187,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs(297,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(101,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Billing/Receptor/ReceptorProfileRepository.cs(130,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/WebhookEventRepository.cs(298,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(14,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/MercadoPagoReconcileStateStore.cs(28,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/EmailSendRecordRepository.cs(104,22): warning CS0618: 'RelationalQueryableExtensions.FromSqlInterpolated<TEntity>(DbSet<TEntity>, FormattableString)' is obsolete: 'Use FromSql() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/Repositories/ReportsRepository.cs(33,60): warning CS8604: Possible null reference argument for parameter 'ProductName' in 'ReportProductRow.ReportProductRow(Guid ProductId, string ProductName, decimal Quantity, decimal Revenue)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj]
+    18 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:32.62
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "public PosDbContext\(" [90min src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs · 1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Common/PostgreSqlDatabaseFixture.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "class SharedPostgreSqlContainer" [90min tests · 4 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Common/SharedPostgreSqlContainer.cs 
+> build · muse-ember-1.1-free
+[0m$ [0mdocker images postgres:16 --format '{{.Repository}}:{{.Tag}} {{.Size}}' 2>&1; docker info --format '{{.ServerVersion}}' 2>&1 | head -3
+postgres:16 664MB
+29.10.2
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "tests/**/*.csproj" [90m3 matches[0m
+> build · muse-ember-1.1-free
+[0m← [0mWrite tests/ArggonStores.Api.Tests/Repositories/TempVersionCheckVerificationTests.cs
+Created file successfully: tests/ArggonStores.Api.Tests/Repositories/TempVersionCheckVerificationTests.cs
+> build · muse-ember-1.1-free
+[0m$ [0m~/.local/share/mise/dotnet-root/dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --filter "FullyQualifiedName~TempVersionCheckVerificationTests" --nologo 2>&1 | tail -n 60
+Determining projects to restore...
+  Restored /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj (in 481 ms).
+  Restored /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj (in 599 ms).
+  Restored /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj (in 610 ms).
+  Restored /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj (in 609 ms).
+  4 of 8 projects are up-to-date for restore.
+  ArggonStores.Domain -> /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Domain/bin/Debug/net11.0/ArggonStores.Domain.dll
+  ArggonStores.Shared -> /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.dll
+  ArggonStores.Application -> /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Application/bin/Debug/net11.0/ArggonStores.Application.dll
+  ArggonStores.Infrastructure -> /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Infrastructure/bin/Debug/net11.0/ArggonStores.Infrastructure.dll
+  ArggonStores.ServiceDefaults -> /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/aspire/ArggonStores.ServiceDefaults/bin/Debug/net11.0/ArggonStores.ServiceDefaults.dll
+  ArggonStores.DbScripts -> /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/scripts/ArggonStores.DbScripts/bin/Debug/net11.0/ArggonStores.DbScripts.dll
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs(91,69): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Api/ArggonStores.Api.csproj]
+  ArggonStores.Api -> /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/src/api/ArggonStores.Api/bin/Debug/net11.0/ArggonStores.Api.dll
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/StorefrontPaymentPreferenceNullStoreTests.cs(106,21): warning CS8602: Dereference of a possibly null reference. [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(268,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(286,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/SelfSignupGateTests.cs(301,47): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/ProductsCrudTests.cs(237,16): warning CS8619: Nullability of reference types in value of type 'List<string>' doesn't match target type 'List<string?>'. [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidMovementIdempotencyPostgreSqlTests.cs(163,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(93,29): warning CS8604: Possible null reference argument for parameter 'source' in 'int Enumerable.Count<OrderPaymentDto>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, bool> predicate)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderPaidBehaviorPostgreSqlTests.cs(288,64): warning CS8604: Possible null reference argument for parameter 'value' in 'bool string.Contains(string value)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Billing/StoreAccessGateTests.cs(211,26): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionPostgreSqlTests.cs(306,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(300,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(302,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(158,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(162,72): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(177,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/OrderAttentionHistoryPostgreSqlTests.cs(189,68): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Common/LegacyStoreSql.cs(17,16): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(163,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(181,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(197,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(214,73): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Options/InternationalTransferOptionsTests.cs(230,37): warning SYSLIB0066: 'IStartupValidator' is obsolete: 'Implement IAsyncStartupValidator instead.' (https://aka.ms/dotnet-warnings/SYSLIB0066) [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Controllers/MercadoPagoWebhookTests.cs(1070,23): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/RetentionSchema1003aMigrationTests.cs(128,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceWorkerPostgreSqlTests.cs(663,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(128,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(130,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(170,19): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CatalogOwnershipMigrationTests.cs(196,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(153,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Migrations/CategorySiblingNameUniqueIndexMigrationTests.cs(157,9): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Services/OrderAttentionResolveUnitTests.cs(143,38): warning CS8604: Possible null reference argument for parameter 'source' in 'IEnumerable<string?> Enumerable.Select<OrderPaymentDto, string?>(IEnumerable<OrderPaymentDto> source, Func<OrderPaymentDto, string?> selector)'. [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceOutboxPostgreSqlTests.cs(637,15): warning CS0618: 'RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(DatabaseFacade, FormattableString, CancellationToken)' is obsolete: 'Use ExecuteSqlAsync() instead. This method is obsolete and will be removed in a future release.' [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj]
+  ArggonStores.Tests -> /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--atomic-stock-version-check--treatment/repo/tests/ArggonStores.Api.Tests/bin/Debug/net11.0/ArggonStores.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 932 ms - ArggonStores.Tests.dll (net11.0)
+> build · muse-ember-1.1-free
+[0m$ [0mrm tests/ArggonStores.Api.Tests/Repositories/TempVersionCheckVerificationTests.cs && git status --short && git diff --stat
+M src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs
+ M src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs
+ .../Abstractions/IStoreInventoryRepository.cs        |  1 +
+ .../Repositories/StoreInventoryRepository.cs         | 20 ++++++++++++++++++++
+ 2 files changed, 21 insertions(+)
+> build · muse-ember-1.1-free

@@ -1,0 +1,8 @@
+Adding the version-checked stock deduction — first loading the EF Core data-access rules, then mirroring the existing atomic method in both layers.
+The existing atomic deduct validates quantity, guards stock sufficiency, rotates `RowVersion` to a new GUID byte array on update, and checks affected rows. Checking for other implementations that a new interface member would affect before editing.
+Both methods are in place. Now verifying they compile and that the `RowVersion == expectedRowVersion` predicate translates correctly for Postgres.
+No .NET SDK is installed here, so a local build isn't possible. Research confirms EF Core translates both `==` and `SequenceEqual` for `byte[]` to SQL equality on Postgres; cross-checking the column mapping and test fixture to pick the robust form.
+Installed the .NET 11 SDK via mise — now building the Infrastructure project to verify.
+Build succeeded. To verify behaviour against real Postgres (not just translation), I'll run a temporary integration test mirroring the existing repository tests, then remove it.
+All three temporary Postgres tests passed — matching version deducts and rotates, stale/mismatched versions are rejected, and non-positive quantity throws. Removing the temporary test file now.
+Added `TryDeductStockIfVersionMatchesAsync` to `src/api/ArggonStores.Domain/Abstractions/IStoreInventoryRepository.cs` and `src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs`, mirroring `TryDeductStockAtomicallyAsync` with the expected `RowVersion` predicate, stock/quantity guards, version rotation, and affected-row check. Verified with a successful build and temporary Postgres tests (removed afterwards); only those two files are modified.

@@ -1,0 +1,2 @@
+Fixing the unassociated Desde/Hasta labels — wiring them to `cash-shift-from` and `cash-shift-to`.
+Changed `src/blazor/ArggonStores.Web/Pages/CashShifts.razor`: associated the Desde label with input `cash-shift-from` and the Hasta label with input `cash-shift-to`, preserving existing bindings and layout.

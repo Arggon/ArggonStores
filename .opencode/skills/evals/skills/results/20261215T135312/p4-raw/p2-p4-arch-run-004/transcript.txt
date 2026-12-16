@@ -1,0 +1,13 @@
+Adding the low-stock wire contract and endpoint — first checking the architecture rules and neighboring DTOs to place it correctly.
+Found the existing low-stock repository query and pagination patterns. Now deciding which Application service owns this — checking how inventory endpoints are organized.
+Only one backend ProductService implementation exists, so extending IProductService is safe. I'll place the method there — it already projects Stock/MinStock — and create the Shared DTOs now.
+Shared DTOs created and the service interface extended. Now implementing the paginated low-stock query in ProductService.
+Definitions appear only in Shared, as required. Now building the API project to verify everything compiles.
+Build succeeded (19 pre-existing warnings, 0 errors). Checking the final diff to confirm only the intended files changed.
+Created the Shared low-stock DTOs, added `GetLowStockAlertsAsync` to the Application product service, and wired `GET api/products/low-stock` in `ProductsController` to return it paginated. Verified with a successful API build (0 errors).
+
+Files changed:
+- `src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs` (new)
+- `src/api/ArggonStores.Application/Products/IProductService.cs`
+- `src/api/ArggonStores.Application/Products/ProductService.cs`
+- `src/api/ArggonStores.Api/Controllers/ProductsController.cs`

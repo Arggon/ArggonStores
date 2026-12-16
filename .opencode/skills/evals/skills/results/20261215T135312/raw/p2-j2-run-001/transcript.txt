@@ -1,0 +1,6 @@
+Adding the version-checked atomic deduction — mirroring the existing pattern in both repo layers.
+Existing deduction rotates RowVersion via a new GUID and guards quantity. I'll match that exactly, adding the version predicate to the atomic update.
+Build tool needs alignment with the pinned SDK — checking available runtimes before verifying translation.
+Build passes. Now I'll verify the byte[] version predicate actually translates to SQL on PostgreSQL.
+Real PostgreSQL check passed: matching version deducts and rotates, stale/insufficient versions fail, non-positive throws. Cleaning up the temporary test.
+Added `TryDeductStockIfVersionMatchesAsync` to `IStoreInventoryRepository.cs` and `StoreInventoryRepository.cs`, following the existing atomic deduction pattern with version matching, RowVersion rotation, and non-positive quantity validation.

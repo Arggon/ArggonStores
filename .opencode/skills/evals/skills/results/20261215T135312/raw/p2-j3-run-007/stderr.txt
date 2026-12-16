@@ -1,0 +1,71 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mSkill "dotnet-performance" 
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "**/*SaleService*" [90m10 matches[0m
+[0m✱ [0mGrep "SaleService|StoreProductPrices" [90m100 matches[0m
+[0m✱ [0mGrep "BenchmarkDotNet|MemoryDiagnoser" [90m7 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Application/Sales/SaleService.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StoreProductPriceRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StoreProductPriceResolver.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "GetByIdsAsync|GetByStoreProductIdsAsync|TryDeductStockAtomicallyAsync" [90m81 matches[0m
+[0m✱ [0mGrep "Substring|stackalloc|LazyLoading|UseLazyLoadingProxies" [90m9 matches[0m
+[0m✱ [0mGlob "**/*ProductRepository*" [90m8 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/StoreInventoryRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/ProductRepository.cs [90m[offset=150, limit=40][0m
+[0m✱ [0mGrep "GetPriceAsync\(|GetPricesAsync\(" [90m36 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "\.Category" [90min src/api/ArggonStores.Application · 35 matches[0m
+[0m✱ [0mGrep "BenchmarkDotNet" [90m0 matches[0m
+[0m$ [0mcommand -v dotnet-counters dotnet-trace dotnet-gcdump dotnet-monitor; dotnet --info 2>/dev/null | head -20
+Host:
+  Version:      11.0.1
+  Architecture: x64
+  Commit:       d203efbcc9
+  RID:          arch-x64
+
+.NET SDKs installed:
+  No SDKs were found.
+
+.NET runtimes installed:
+  Microsoft.AspNetCore.App 11.0.1 [/usr/share/dotnet/shared/Microsoft.AspNetCore.App]
+  Microsoft.NETCore.App 10.0.16 [/usr/share/dotnet/shared/Microsoft.NETCore.App]
+  Microsoft.NETCore.App 11.0.1 [/usr/share/dotnet/shared/Microsoft.NETCore.App]
+
+Other architectures found:
+  None
+
+Environment variables:
+  Not set
+> build · muse-ember-1.1-free
+[0m$ [0mfor t in dotnet-counters dotnet-trace dotnet-gcdump dotnet-monitor; do command -v $t || echo "missing: $t"; done; ls ~/.dotnet/tools 2>/dev/null || true
+missing: dotnet-counters
+missing: dotnet-trace
+missing: dotnet-gcdump
+missing: dotnet-monitor
+dotnet-ef
+> build · muse-ember-1.1-free
+[0m$ [0mwhich -a dotnet; ls -d ~/.local/share/mise/installs/dotnet/*/ 2>/dev/null; ls ~/Projects/ArggonStores 2>/dev/null | head; find ~/.local -maxdepth 4 -name dotnet -type f 2>/dev/null | head -20
+/home/arggondev/.local/share/mise/shims/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+/usr/bin/dotnet
+/home/arggondev/.local/share/mise/installs/dotnet/11/
+/home/arggondev/.local/share/mise/installs/dotnet/11.0/
+/home/arggondev/.local/share/mise/installs/dotnet/11.0.101/
+/home/arggondev/.local/share/mise/installs/dotnet/latest/
+ARCHITECTURE.md
+ArggonStores.slnx
+aspire
+CHANGELOG.md
+CLA.md
+CODE_OF_CONDUCT.md
+COMMERCIAL-LICENSE.md
+compose
+concurrent-local.runsettings
+concurrent-local.runsettings.md
+/home/arggondev/.local/share/mise/dotnet-root/dotnet
+> build · muse-ember-1.1-free

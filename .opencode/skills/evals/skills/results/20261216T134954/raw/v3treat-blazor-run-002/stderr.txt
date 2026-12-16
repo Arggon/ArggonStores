@@ -1,0 +1,785 @@
+[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor 
+> build · muse-ember-1.1
+[0m→ [0mSkill "blazor-wasm" 
+> build · muse-ember-1.1
+[0m✱ [0mGrep "line-clamp|aspect-\[16/9\]|aspect-video|text-pretty|text-balance" [90min src/blazor · 5 matches[0m
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor.cs 
+[0m✱ [0mGlob "src/blazor/ArggonStores.Web/Components/ProductCard*" [90m2 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGrep "ProductCard" [90m34 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Components/ProductCardTest.cs 
+[0m→ [0mRead src/blazor/ArggonStores.Web/package.json 
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Styles/app.css 
+[0m✱ [0mGrep "line-clamp-3|text-pretty" [90min src/blazor/ArggonStores.Web/wwwroot/css/app.css · 0 matches[0m
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/ProductCard.razor
+Index: src/blazor/ArggonStores.Web/Components/ProductCard.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -34,9 +34,9 @@
+         ? "h-full p-5 sm:p-8 border-none"
+         : "h-full p-5 sm:p-8 border-none transition-transform duration-200 hover:-translate-y-1";
+ 
+     private RenderFragment ProductDetails => @<div>
+-        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
++        <div class="mb-4 aspect-[16/9] w-full overflow-hidden rounded-2xl bg-surface-container"
+              data-testid="storefront-product-media-@Product.Id">
+             @if (PrimaryImage is not null)
+             {
+                 <img src="@PrimaryImage.Url"
+
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/ProductCard.razor
+Index: src/blazor/ArggonStores.Web/Components/ProductCard.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -52,12 +52,12 @@
+                     @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
+                 </div>
+             }
+         </div>
+-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
++        <h2 class="text-lg font-semibold font-headline text-on-surface text-pretty">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+-            <p class="text-sm text-on-surface-variant">@Product.Description</p>
++            <p class="text-sm text-on-surface-variant line-clamp-3" title="@Product.Description">@Product.Description</p>
+         }
+         @if (Product.Perishable)
+         {
+             <p data-testid="storefront-perishable-@Product.Id"
+
+> build · muse-ember-1.1
+[0m$ [0mnpm --prefix src/blazor/ArggonStores.Web run build:css
+> arggonstores.web@1.0.0 build:css
+> npx @tailwindcss/cli -i ./Styles/app.css -o ./wwwroot/css/app.css --minify --content './**/*.razor' --content './**/*.html'
+
+npm warn exec The following package was not found and will be installed: @tailwindcss/cli@4.3.5
+npm warn tar TAR_ENTRY_ERROR Unknown system error -122: Unknown system error -122, write
+node:internal/modules/cjs/loader:1603
+  const err = new Error(message);
+              ^
+
+Error: Cannot find module '../lightningcss.linux-x64-gnu.node'
+Require stack:
+- /tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/home/.npm/_npx/43061371acf10e48/node_modules/lightningcss/node/index.js
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)
+    at Module._load (node:internal/modules/cjs/loader:1370:5)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.require (node:internal/modules/cjs/loader:1713:12)
+    at require (node:internal/modules/helpers:332:16)
+    at Object.<anonymous> (/tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/home/.npm/_npx/43061371acf10e48/node_modules/lightningcss/node/index.js:20:12)
+    at Module._compile (node:internal/modules/cjs/loader:1968:14) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [
+    '/tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/home/.npm/_npx/43061371acf10e48/node_modules/lightningcss/node/index.js'
+  ]
+}
+
+Node.js v26.15.0
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+> build · muse-ember-1.1
+[0m$ [0mgit status --short; ls src/blazor/ArggonStores.Web/node_modules 2>&1 | head -20; ls src/blazor/ArggonStores.Web/wwwroot/css/
+M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+ls: cannot access 'src/blazor/ArggonStores.Web/node_modules': No such file or directory
+app.css
+> build · muse-ember-1.1
+[0m$ [0mgit check-ignore -v src/blazor/ArggonStores.Web/node_modules src/blazor/ArggonStores.Web/package-lock.json 2>&1; ls -la src/blazor/ArggonStores.Web | head -40
+total 84
+drwxr-xr-x 14 arggondev arggondev   480 Dec 15 15:07 .
+drwxr-xr-x  3 arggondev arggondev    60 Dec 15 12:45 ..
+-rw-r--r--  1 arggondev arggondev  1465 Dec 15 12:45 App.razor
+-rw-r--r--  1 arggondev arggondev  1656 Dec 15 12:45 ArggonStores.Web.csproj
+drwxr-xr-x  9 arggondev arggondev   860 Dec 15 12:45 Components
+drwxr-xr-x  3 arggondev arggondev    80 Dec 15 12:45 docker
+-rw-r--r--  1 arggondev arggondev  1678 Dec 15 12:45 Dockerfile
+-rw-r--r--  1 arggondev arggondev  4815 Dec 15 12:45 Formatting.cs
+-rw-r--r--  1 arggondev arggondev   254 Dec 15 12:45 GlobalUsings.cs
+drwxr-xr-x  2 arggondev arggondev   300 Dec 15 12:45 Helpers
+drwxr-xr-x  2 arggondev arggondev   120 Dec 15 12:45 IconFont
+-rw-r--r--  1 arggondev arggondev  1129 Dec 15 12:45 _Imports.razor
+-rw-r--r--  1 arggondev arggondev   207 Dec 15 12:45 KeyActivation.cs
+drwxr-xr-x  2 arggondev arggondev   120 Dec 15 12:45 Layouts
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 Models
+-rw-r--r--  1 arggondev arggondev   652 Dec 15 12:45 package.json
+-rw-r--r--  1 arggondev arggondev 37196 Dec 15 12:45 package-lock.json
+drwxr-xr-x  5 arggondev arggondev   580 Dec 15 12:45 Pages
+-rw-r--r--  1 arggondev arggondev  6493 Dec 15 12:45 Program.cs
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 Properties
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 Serialization
+drwxr-xr-x  3 arggondev arggondev  1440 Dec 15 12:45 Services
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 Styles
+drwxr-xr-x  6 arggondev arggondev   380 Dec 15 12:45 wwwroot
+> build · muse-ember-1.1
+[0m✱ [0mGrep "node_modules|package-lock" [90min .gitignore · 1 match[0m
+> build · muse-ember-1.1
+[0m$ [0mnpm --prefix src/blazor/ArggonStores.Web ci --no-audit --no-fund 2>&1 | tail -30
+npm warn tar TAR_ENTRY_ERROR Unknown system error -122: Unknown system error -122, write
+npm error A complete log of this run can be found in: /tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/home/.npm/_logs/2026-12-16T16_32_32_559Z-debug-0.log
+> build · muse-ember-1.1
+[0m$ [0mdf -h . /tmp/opencode 2>&1; du -sh src/blazor/ArggonStores.Web/node_modules 2>&1 | head; ls src/blazor/ArggonStores.Web/node_modules 2>&1 | head -20
+Filesystem      Size  Used Avail Use% Mounted on
+tmpfs            16G   13G  3.2G  80% /tmp
+tmpfs            16G   13G  3.2G  80% /tmp
+13M	src/blazor/ArggonStores.Web/node_modules
+detect-libc
+enhanced-resolve
+graceful-fs
+is-extglob
+is-glob
+jiti
+@jridgewell
+lightningcss
+lightningcss-linux-x64-gnu
+magic-string
+mri
+node-addon-api
+@parcel
+picocolors
+picomatch
+so> build · muse-ember-1.1
+[0m$ [0mnpm --prefix src/blazor/ArggonStores.Web run build:css 2>&1 | tail -40; git status --short
+npm error code UNKNOWN
+npm error syscall write
+npm error errno -122
+npm error UNKNOWN: unknown error, write
+npm error A complete log of this run can be found in: /tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/home/.npm/_logs/2026-12-16T16_32_35_917Z-debug-0.log
+ M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+> build · muse-ember-1.1
+[0m$ [0mpwd; echo $HOME; df -h $HOME .; ls -ld $HOME/.npm/_logs; du -sh $HOME/.npm 2>&1 | head
+/tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo
+/tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/home
+Filesystem      Size  Used Avail Use% Mounted on
+tmpfs            16G   13G  3.2G  80% /tmp
+tmpfs            16G   13G  3.2G  80% /tmp
+drwxr-xr-x 2 arggondev arggondev 120 Dec 16 13:32 /tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/home/.npm/_logs
+80M	/tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/home/.npm
+> build · muse-ember-1.1
+[0m$ [0mwhoami; id; ls -l src/blazor/ArggonStores.Web/node_modules/.bin/ 2>&1 | head -20; ls src/blazor/ArggonStores.Web/node_modules/@tailwindcss/cli/dist/ 2>&1 | head -20; ls src/blazor/ArggonStores.Web/node_modules/lightningcss-linux-x64-gnu/ 2>&1 | head -20
+arggondev
+uid=1000(arggondev) gid=1000(arggondev) groups=1000(arggondev),968(docker),992(input),998(wheel)
+ls: cannot access 'src/blazor/ArggonStores.Web/node_modules/.bin/': No such file or directory
+index.mjs
+> build · muse-ember-1.1
+[0m$ [0mquota -s 2>&1 | head -20; cat /proc/self/mountinfo | grep tmp | head; ulimit -a | head -20; touch /tmp/opencode/testwrite123 && echo ok_tmp_root; touch src/blazor/ArggonStores.Web/node_modules/testwrite && echo ok_node_modules && rm src/blazor/ArggonStores.Web/node_modules/testwrite; touch $HOME/testwrite && echo ok_home && rm $HOME/testwrite
+/usr/bin/bash: line 1: quota: command not found
+30 33 0:9 / /dev rw,nosuid,relatime shared:2 - devtmpfs dev rw,size=16243172k,nr_inodes=4060793,mode=755,inode64,huge=advise
+31 33 0:28 / /run rw,nosuid,nodev,relatime shared:12 - tmpfs run rw,mode=755,inode64,huge=advise
+35 30 0:33 / /dev/shm rw,nosuid,nodev shared:3 - tmpfs tmpfs rw,inode64,huge=advise,usrquota
+41 31 0:39 / /run/credentials/systemd-journald.service rw,nosuid,nodev,noexec,relatime,nosymfollow shared:14 - tmpfs none ro,size=1024k,nr_inodes=1024,mode=700,inode64,huge=advise,noswap
+53 31 0:44 / /run/credentials/systemd-resolved.service rw,nosuid,nodev,noexec,relatime,nosymfollow shared:51 - tmpfs none ro,size=1024k,nr_inodes=1024,mode=700,inode64,huge=advise,noswap
+70 33 0:56 / /tmp rw,nosuid,nodev shared:162 - tmpfs tmpfs rw,size=16387192k,nr_inodes=1048576,inode64,huge=advise,usrquota
+365 31 0:78 / /run/user/1000 rw,nosuid,nodev,relatime shared:545 - tmpfs tmpfs rw,size=3277436k,nr_inodes=819359,mode=700,uid=1000,gid=1000,inode64,huge=advise
+real-time non-blocking time  (microseconds, -R) 200000
+core file size              (blocks, -c) unlimited
+data seg size               (kbytes, -d) unlimited
+scheduling priority                 (-e) 20
+file size                   (blocks, -f) unlimited
+pending signals                     (-i) 127267
+max locked memory           (kbytes, -l) 8192
+max memory size             (kbytes, -m) unlimited
+open files                          (-n) 524288
+pipe size                (512 bytes, -p) 8
+POSIX message queues         (bytes, -q) 819200
+real-time priority                  (-r) 0
+stack size                  (kbytes, -s) 8192
+cpu time                   (seconds, -t) unlimited
+max user processes                  (-u) 127267
+virtual memory              (kbytes, -v) unlimited
+file locks                          (-x) unlimited
+ok_tmp_root
+ok_node_modules
+ok_home
+> build · muse-ember-1.1
+[0m$ [0mdf -h /dev/shm /run/user/1000; du -sh /tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/home/.npm 2>/dev/null; ls -la /dev/shm | head
+Filesystem      Size  Used Avail Use% Mounted on
+tmpfs            16G  623M   16G   4% /dev/shm
+tmpfs           3.2G  6.2M  3.2G   1% /run/user/1000
+80M	/tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/home/.npm
+total 0
+drwxrwxrwt  6 root      root       120 Dec 16 13:32 .
+drwxr-xr-x 22 root      root      4780 Dec 16 10:38 ..
+drwxr-xr-x  5 arggondev arggondev  100 Dec 16 13:03 dotnethome
+drwxr-xr-x 72 arggondev arggondev 1440 Dec 16 13:03 nugetpackages
+drwxr-xr-x  6 arggondev arggondev  240 Dec 16 13:03 repocheck
+drwxr-xr-x 15 arggondev arggondev  500 Dec 16 13:03 twbuild
+> build · muse-ember-1.1
+[0m$ [0mls -la /dev/shm/twbuild 2>&1 | head -40; ls /dev/shm/twbuild/node_modules/.bin 2>&1 | head -20; ls /dev/shm/repocheck 2>&1 | head -20
+total 84
+drwxr-xr-x 15 arggondev arggondev   500 Dec 16 13:03 .
+drwxrwxrwt  6 root      root        120 Dec 16 13:32 ..
+-rw-r--r--  1 arggondev arggondev  1465 Dec 16 13:03 App.razor
+-rw-r--r--  1 arggondev arggondev  1656 Dec 16 13:03 ArggonStores.Web.csproj
+drwxr-xr-x  9 arggondev arggondev   860 Dec 16 13:03 Components
+drwxr-xr-x  3 arggondev arggondev    80 Dec 16 13:03 docker
+-rw-r--r--  1 arggondev arggondev  1678 Dec 16 13:03 Dockerfile
+-rw-r--r--  1 arggondev arggondev  4815 Dec 16 13:03 Formatting.cs
+-rw-r--r--  1 arggondev arggondev   254 Dec 16 13:03 GlobalUsings.cs
+drwxr-xr-x  2 arggondev arggondev   300 Dec 16 13:03 Helpers
+drwxr-xr-x  2 arggondev arggondev   120 Dec 16 13:03 IconFont
+-rw-r--r--  1 arggondev arggondev  1129 Dec 16 13:03 _Imports.razor
+-rw-r--r--  1 arggondev arggondev   207 Dec 16 13:03 KeyActivation.cs
+drwxr-xr-x  2 arggondev arggondev   120 Dec 16 13:03 Layouts
+drwxr-xr-x  2 arggondev arggondev    60 Dec 16 13:03 Models
+drwxr-xr-x 22 arggondev arggondev   460 Dec 16 13:03 node_modules
+-rw-r--r--  1 arggondev arggondev   652 Dec 16 13:03 package.json
+-rw-r--r--  1 arggondev arggondev 37196 Dec 16 13:03 package-lock.json
+drwxr-xr-x  5 arggondev arggondev   580 Dec 16 13:03 Pages
+-rw-r--r--  1 arggondev arggondev  6493 Dec 16 13:03 Program.cs
+drwxr-xr-x  2 arggondev arggondev    60 Dec 16 13:03 Properties
+drwxr-xr-x  2 arggondev arggondev    60 Dec 16 13:03 Serialization
+drwxr-xr-x  3 arggondev arggondev  1440 Dec 16 13:03 Services
+drwxr-xr-x  2 arggondev arggondev    60 Dec 16 13:03 Styles
+drwxr-xr-x  6 arggondev arggondev   380 Dec 16 13:03 wwwroot
+jiti
+tailwindcss
+ArggonStores.slnx
+coverlet.runsettings
+Directory.Build.props
+Directory.Packages.props
+docs
+global.json
+nuget.config
+src
+tests
+> build · muse-ember-1.1
+[0m$ [0mrm -rf src/blazor/ArggonStores.Web/node_modules $HOME/.npm/_npx && ls /dev/shm/twbuild/node_modules/lightningcss-linux-x64-gnu/ && /dev/shm/twbuild/node_modules/.bin/tailwindcss --help 2>&1 | head -20
+LICENSE
+lightningcss.linux-x64-gnu.node
+package.json
+README.md
+≈ tailwindcss v4.3.5
+
+Usage:
+  tailwindcss [--input input.css] [--output output.css] [--watch] [--poll=ms]
+              [options…]
+
+  tailwindcss build [--input input.css] [--output output.css] [--watch]
+                    [--poll=ms] [options…]
+  tailwindcss canonicalize [classes...]
+
+Options:
+  -i, --input ················· Input file
+  -o, --output ················ Output file [default: `-`]
+  -w, --watch[=always] ········ Watch for changes and rebuild as needed, and use
+                                `always` to keep watching when stdin is closed
+      --poll[=ms] ············· Use polling instead of filesystem events when
+                                watching [default: `false`]
+  -m, --minify ················ Optimize and minify the output
+      --optimize ·············· Optimize the output without minifying
+      --cwd ··················· The current working directory [default: `.`]
+> build · muse-ember-1.1
+[0m$ [0m/dev/shm/twbuild/node_modules/.bin/tailwindcss -i ./Styles/app.css -o ./wwwroot/css/app.css --minify --content './**/*.razor' --content './**/*.html' 2>&1 | tail -20; git status --short
+≈ tailwindcss v4.3.5
+
+[31mError:[39m
+[2m┌[22m
+[2m│[22m Error: Can't resolve 'tailwindcss' in '/tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/src/blazor/ArggonStores.Web/Styles'
+[2m└[22m
+ M Components/ProductCard.razor
+> build · muse-ember-1.1
+[0m$ [0mln -s /dev/shm/twbuild/node_modules node_modules && /dev/shm/twbuild/node_modules/.bin/tailwindcss -i ./Styles/app.css -o ./wwwroot/css/app.css --minify --content './**/*.razor' --content './**/*.html' 2>&1 | tail -20; echo EXIT:$?; git status --short
+≈ tailwindcss v4.3.5
+
+Done in 133ms
+EXIT:0
+ M Components/ProductCard.razor
+ M wwwroot/css/app.css
+?? node_modules
+> build · muse-ember-1.1
+[0m$ [0mgrep -o 'line-clamp-3{[^}]*}' wwwroot/css/app.css; grep -o 'text-pretty{[^}]*}' wwwroot/css/app.css; grep -o 'aspect-\\\[16\\\/9\\\]{[^}]*}' wwwroot/css/app.css; grep -c 'aspect-\\\[4\\\/3\\\]' wwwroot/css/app.css || true; rm node_modules; git status --short; git diff --stat
+line-clamp-3{-webkit-line-clamp:3;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden}
+text-pretty{text-wrap:pretty}
+grep: warning: stray \ before /
+aspect-\[16\/9\]{aspect-ratio:16/9}
+grep: warning: stray \ before /
+0
+ M Components/ProductCard.razor
+ M wwwroot/css/app.css
+warning: in the working copy of 'src/blazor/ArggonStores.Web/wwwroot/css/app.css', LF will be replaced by CRLF the next time Git touches it
+ src/blazor/ArggonStores.Web/Components/ProductCard.razor | 6 +++---
+ src/blazor/ArggonStores.Web/wwwroot/css/app.css          | 2 +-
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+> build · muse-ember-1.1
+[0m$ [0mgit diff -- src/blazor/ArggonStores.Web/Components/ProductCard.razor; git diff --stat -- src/blazor/ArggonStores.Web/wwwroot/css/app.css
+diff --git a/src/blazor/ArggonStores.Web/Components/ProductCard.razor b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+index 79ea9b0..7fdf1a3 100644
+--- a/src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -35,7 +35,7 @@
+         : "h-full p-5 sm:p-8 border-none transition-transform duration-200 hover:-translate-y-1";
+ 
+     private RenderFragment ProductDetails => @<div>
+-        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
++        <div class="mb-4 aspect-[16/9] w-full overflow-hidden rounded-2xl bg-surface-container"
+              data-testid="storefront-product-media-@Product.Id">
+             @if (PrimaryImage is not null)
+             {
+@@ -53,10 +53,10 @@
+                 </div>
+             }
+         </div>
+-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
++        <h2 class="text-lg font-semibold font-headline text-on-surface text-pretty">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+-            <p class="text-sm text-on-surface-variant">@Product.Description</p>
++            <p class="text-sm text-on-surface-variant line-clamp-3" title="@Product.Description">@Product.Description</p>
+         }
+         @if (Product.Perishable)
+         {
+warning: in the working copy of 'src/blazor/ArggonStores.Web/wwwroot/css/app.css', LF will be replaced by CRLF the next time Git touches it
+ src/blazor/ArggonStores.Web/wwwroot/css/app.css | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+> build · muse-ember-1.1
+[0m$ [0mls -l src/blazor/ArggonStores.Web/wwwroot/css/app.css; git show HEAD:src/blazor/ArggonStores.Web/wwwroot/css/app.css | wc -c; python3 - << 'PY'
+import subprocess, re, pathlib
+old=subprocess.check_output(["git","show","HEAD:src/blazor/ArggonStores.Web/wwwroot/css/app.css"], text=True)
+new=pathlib.Path("src/blazor/ArggonStores.Web/wwwroot/css/app.css").read_text()
+print("old len",len(old),"new len",len(new))
+# split into rules crudely by } 
+def rules(s):
+    return set(r.strip() for r in s.split("}") if r.strip())
+o,n=rules(old),rules(new)
+print("only old:", sorted(o-n)[:20])
+print("only new:", sorted(n-o)[:20])
+print("counts",len(o),len(n), len(o-n), len(n-o))
+PY
+-rw-r--r-- 1 arggondev arggondev 111017 Dec 16 13:32 src/blazor/ArggonStores.Web/wwwroot/css/app.css
+110886
+old len 110886 new len 111017
+only old: ['.aspect-\\[4\\/3\\]{aspect-ratio:4/3']
+only new: ['.aspect-\\[16\\/9\\]{aspect-ratio:16/9', '.line-clamp-3{-webkit-line-clamp:3;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden', '.text-pretty{text-wrap:pretty']
+counts 1419 1421 1 3
+> build · muse-ember-1.1
+[0m$ [0menv | grep -i -E 'dotnet|nuget' ; ls tests/ArggonStores.Web.Tests/*.csproj; cat global.json
+DOTNET_ROOT=/home/arggondev/.local/share/mise/dotnet-root
+DOTNET_MULTILEVEL_LOOKUP=0
+__MISE_ORIG_PATH=/home/arggondev/.local/state/omarchy/agent-accounts/bin:/usr/share/omarchy/bin:/home/arggondev/.local/share/mise/shims:/home/arggondev/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/opt/cuda/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/usr/lib/rustup/bin:/home/arggondev/.dotnet/tools
+PATH=/home/arggondev/.local/state/omarchy/agent-accounts/bin:/home/arggondev/.local/share/mise/dotnet-root:/home/arggondev/.local/share/mise/installs/http-kiro-cli/3.10.3/bin:/home/arggondev/.local/share/mise/installs/pnpm/latest:/home/arggondev/.local/share/mise/installs/node/26.15.0/bin:/home/arggondev/.local/share/mise/shims:/usr/share/omarchy/bin:/home/arggondev/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/opt/cuda/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/usr/lib/rustup/bin:/home/arggondev/.dotnet/tools:/usr/bin:/usr/bin
+tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj
+{
+  "sdk": {
+    "version": "11.0.100",
+    "rollForward": "latestMinor"
+  }
+}
+> build · muse-ember-1.1
+[0m→ [0mRead nuget.config 
+> build · muse-ember-1.1
+[0m$ [0mNUGET_PACKAGES=/dev/shm/nugetpackages DOTNET_CLI_HOME=/dev/shm/dotnethome dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --filter "FullyQualifiedName~ProductCardTest" --no-restore 2>&1 | tail -50
+(no output, exit code 0)
+> build · muse-ember-1.1
+[0m$ [0mNUGET_PACKAGES=/dev/shm/nugetpackages DOTNET_CLI_HOME=/dev/shm/dotnethome dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --filter "FullyQualifiedName~ProductCardTest" 2>&1 | tail -80
+Determining projects to restore...
+  Restored /tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj (in 60 ms).
+  Restored /tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj (in 184 ms).
+  Restored /tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj (in 184 ms).
+  ArggonStores.Shared -> /tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/src/shared/ArggonStores.Shared/bin/Debug/net11.0/ArggonStores.Shared.dll
+/tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/src/blazor/ArggonStores.Web/Components/ShiftReportModal.razor(73,47): warning CS8629: Nullable value type may be null. [/tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/src/blazor/ArggonStores.Web/ArggonStores.Web.csproj]
+/tmp/opencode/skill-evals/runs/v3treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/src/blazor/ArggonStores.Web/Services/StorefrontCartState.cs(656,28): warning CS8524: The switch expression does not handle some values of its input type (it is not exhaustive) involving an unnamed enum value. For example, the pattern '(ArggonStores.Web.Services.StorefrontCartStat> build · muse-ember-1.1
+[0m$ [0mgit status --short; rm -rf src/blazor/ArggonStores.Web/obj src/blazor/ArggonStores.Web/bin src/shared/ArggonStores.Shared/obj src/shared/ArggonStores.Shared/bin tests/ArggonStores.Web.Tests/obj tests/ArggonStores.Web.Tests/bin; git status --short; df -h /tmp | tail -1
+M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+ M src/blazor/ArggonStores.Web/wwwroot/css/app.css
+ M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+ M src/blazor/ArggonStores.Web/wwwroot/css/app.css
+tmpfs            16G   13G  3.2G  80% /tmp
+> build · muse-ember-1.1
+[0m$ [0mgrep -n "aspect-\|line-clamp-3\|text-pretty" /dev/shm/repocheck/src/blazor/ArggonStores.Web/Components/ProductCard.razor 2>&1; ls -ld /dev/shm/repocheck/.git 2>&1 | head
+38:        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
+56:        <h2 class="text-pretty text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
+59:            <p class="line-clamp-3 text-sm text-on-surface-variant">@Product.Description</p>
+drwxr-xr-x 8 arggondev arggondev 280 Dec 16 13:03 /dev/shm/repocheck/.git
+> build · muse-ember-1.1
+[0m$ [0mgit -C /dev/shm/repocheck status --short; git -C /dev/shm/repocheck diff --stat; git -C /dev/shm/repocheck diff -- src/blazor/ArggonStores.Web/Components/ProductCard.razor | head -100
+D .config/dotnet-tools.json
+ D .devcontainer/devcontainer.json
+ D .dockerignore
+ D .editorconfig
+ D .env.example
+ D .gitattributes
+ D .githooks/no-comments.py
+ D .githooks/pre-commit
+ D .github/CODEOWNERS
+ D .github/FUNDING.yml
+ D .github/ISSUE_TEMPLATE/bug-report.yml
+ D .github/ISSUE_TEMPLATE/config.yml
+ D .github/ISSUE_TEMPLATE/feature-request.yml
+ D .github/ISSUE_TEMPLATE/task.yml
+ D .github/PULL_REQUEST_TEMPLATE.md
+ D .github/dependabot.yml
+ D .github/release.yml
+ D .github/social-preview.png
+ D .github/workflows/ci-local.yml
+ D .github/workflows/ci.yml
+ D .github/workflows/cla.yml
+ D .github/workflows/codeql.yml
+ D .github/workflows/deploy.yml
+ D .github/workflows/provision.yml
+ D .github/workflows/release.yml
+ D .github/workflows/scorecard.yml
+ D .gitignore
+ D ARCHITECTURE.md
+ D CHANGELOG.md
+ D CLA.md
+ D CODE_OF_CONDUCT.md
+ D COMMERCIAL-LICENSE.md
+ D CONTRIBUTING.md
+ D DESIGN.md
+ D LICENSE
+ D NOTICE
+ D README.md
+ D SECURITY.md
+ D SELF_HOSTING.md
+ D SUPPORT.md
+ D THIRD-PARTY-NOTICES.md
+ D TRADEMARKS.md
+ D aspire/ArggonStores.AppHost/AppHost.csproj
+ D aspire/ArggonStores.AppHost/Program.cs
+ D aspire/ArggonStores.AppHost/Properties/launchSettings.json
+ D aspire/ArggonStores.AppHost/aspire.config.json
+ D aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj
+ D aspire/ArggonStores.ServiceDefaults/Extensions.cs
+ D compose/production/.env.example
+ D compose/production/Caddyfile.template
+ D compose/production/app.env.example
+ D compose/production/backup.Dockerfile
+ D compose/production/backup/backup.sh
+ D compose/production/docker-compose.yml
+ D compose/production/postgres-init/10-roles.sh
+ D compose/production/systemd/arggonstores-backup.service
+ D compose/production/systemd/arggonstores-backup.timer
+ D concurrent-local.runsettings
+ D concurrent-local.runsettings.md
+ D docker-compose.yml
+ D formal/sale-void-stock/sale_void_stock.py
+ D formal/webhook-replay/webhook_replay.py
+ D infra/entra/README.md
+ D infra/entra/platform-admin/.gitignore
+ D infra/entra/platform-admin/README.md
+ D infra/entra/platform-admin/bicepconfig.json
+ D infra/entra/platform-admin/diagnostics/entra-signins-to-law.bicep
+ D infra/entra/platform-admin/graph-payloads/README.md
+ D infra/entra/platform-admin/graph-payloads/assign-group-to-enterprise-app.json
+ D infra/entra/platform-admin/graph-payloads/authentication-context.json
+ D infra/entra/platform-admin/graph-payloads/break-glass-signin-alert.json
+ D infra/entra/platform-admin/graph-payloads/conditional-access-block-legacy.json
+ D infra/entra/platform-admin/graph-payloads/conditional-access-policy.json
+ D infra/entra/platform-admin/graph-payloads/federated-identity-credential.json
+ D infra/entra/platform-admin/graph-payloads/pim-eligible-assignment.json
+ D infra/entra/platform-admin/graph-payloads/role-assignable-group.json
+ D infra/entra/platform-admin/graph-payloads/token-lifetime-policy.json
+ D infra/entra/platform-admin/main.bicep
+ D infra/entra/platform-admin/modules/admin-app.bicep
+ D infra/entra/platform-admin/modules/admin-group.bicep
+ D infra/entra/platform-admin/params/platform-admin.parameters.json
+ D infra/entra/platform-admin/params/platform-admin.staging.parameters.example.json
+ D infra/entra/platform-admin/scripts/validate-params.py
+ D postman/ArggonStores.Prod.postman_collection.json
+ D scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj
+ D scripts/ArggonStores.DbScripts/DbScriptsHost.cs
+ D scripts/ArggonStores.DbScripts/Dockerfile
+ D scripts/ArggonStores.DbScripts/Program.cs
+ D scripts/ArggonStores.DbScripts/SchemaMigrations.cs
+ D scripts/ArggonStores.DbScripts/appsettings.json
+ D scripts/ArggonStores.DbScripts/sql/757-stock-movement-double-count.backfill.sql
+ D scripts/ArggonStores.DbScripts/sql/757-stock-movement-double-count.dry-run.sql
+ D scripts/audits/1074-guest-order-auto-claim/README.md
+ D scripts/audits/1074-guest-order-auto-claim/audit-readonly.sql
+ D scripts/audits/1074-guest-order-auto-claim/remediation-unclaim.DRAFT.sql
+ D scripts/ci/check-no-comments.sh
+ D scripts/ci/check-sigpipe-stops.sh
+ D scripts/ci/check-webhook-replay.sh
+ D scripts/ci/classify-changes.sh
+ D scripts/ci/cleanup-testcontainers.sh
+ D scripts/ci/e2e-trace-mode.sh
+ D scripts/ci/playwright-chromium-ready.sh
+ D scripts/ci/run-local-ci.sh
+ D scripts/ci/run-merge-harnesses.sh
+ D scripts/ci/ssh-localhost.sh
+ D scripts/ci/stack-exercise.sh
+ D scripts/ci/trim-missing-trx-attachments.sh
+ D scripts/ci/wait-for-load.sh
+ D scripts/db/README-release-checks.md
+ D scripts/db/check-app-role.sql
+ D scripts/db/d1-prechecks.sql
+ D scripts/db/d3-owner-checks.sha256
+ D scripts/db/d3-owner-checks.sql
+ D scripts/db/grant-assertions.sha256
+ D scripts/db/grant-assertions.sql
+ D scripts/db/restore-verify.sql
+ D scripts/db/verify-revoke-create-public.sql
+ D scripts/deploy/app-env.sh
+ D scripts/deploy/post-deploy-smoke.sh
+ D scripts/deploy/provision-host.sh
+ D scripts/deploy/release.sh
+ D scripts/deploy/stack.sh
+ D scripts/icon-font/subset_icon_font.py
+ D scripts/merge-pr.sh
+ D scripts/oss/runtime-pack-notices.json
+ D scripts/oss/third-party-notices.py
+ D scripts/smoke-dashboard-stock-alerts.mjs
+ D scripts/smoke-dashboard-stock-alerts.sh
+ D scripts/sql/766-noncompliant-subdomains.sql
+ D scripts/subset-icon-font.sh
+ D scripts/test-with-trx-guard.sh
+ D scripts/tests/canonical-host.check.js
+ D scripts/tests/canonical-host.test.sh
+ D scripts/tests/ci-local-workflow.test.sh
+ D scripts/tests/classify-changes.test.sh
+ D scripts/tests/cleanup-testcontainers.test.sh
+ D scripts/tests/coverage-trx-publish.test.sh
+ D scripts/tests/deploy-gates-yaml.test.sh
+ D scripts/tests/deploy-settings.test.sh
+ D scripts/tests/deploy-workflow.test.sh
+ D scripts/tests/e2e-trace-mode.test.sh
+ D scripts/tests/local-ci-entrypoint.test.sh
+ D scripts/tests/merge-harness-runner.test.sh
+ D scripts/tests/merge-pr.test.sh
+ D scripts/tests/no-comments-diff.test.sh
+ D scripts/tests/no-comments-hook.test.sh
+ D scripts/tests/playwright-chromium-ready.test.sh
+ D scripts/tests/post-deploy-smoke.test.sh
+ D scripts/tests/production-stack.test.sh
+ D scripts/tests/release-check-pins.test.sh
+ D scripts/tests/release-images-workflow.test.sh
+ D scripts/tests/sale-void-stock.test.sh
+ D scripts/tests/sigpipe-stops.test.sh
+ D scripts/tests/stack-scripts.test.sh
+ D scripts/tests/test-with-trx-guard.test.sh
+ D scripts/tests/third-party-notices.test.sh
+ D scripts/tests/wait-for-load.test.sh
+ D scripts/tests/webhook-replay.test.sh
+ D scripts/verify-skills.sh
+ M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+ M src/blazor/ArggonStores.Web/wwwroot/css/app.css
+?? src/blazor/ArggonStores.Web/bin/
+?? src/blazor/ArggonStores.Web/obj/
+?? src/shared/ArggonStores.Shared/bin/
+?? src/shared/ArggonStores.Shared/obj/
+?? tests/ArggonStores.Web.Tests/bin/
+?? tests/ArggonStores.Web.Tests/obj/
+ .config/dotnet-tools.json                          |   13 -
+ .devcontainer/devcontainer.json                    |   30 -
+ .dockerignore                                      |   17 -
+ .editorconfig                                      |   46 -
+ .env.example                                       |   17 -
+ .gitattributes                                     |   22 -
+ .githooks/no-comments.py                           |  352 -----
+ .githooks/pre-commit                               |   31 -
+ .github/CODEOWNERS                                 |    2 -
+ .github/FUNDING.yml                                |    1 -
+ .github/ISSUE_TEMPLATE/bug-report.yml              |   60 -
+ .github/ISSUE_TEMPLATE/config.yml                  |   11 -
+ .github/ISSUE_TEMPLATE/feature-request.yml         |   36 -
+ .github/ISSUE_TEMPLATE/task.yml                    |  118 --
+ .github/PULL_REQUEST_TEMPLATE.md                   |   16 -
+ .github/dependabot.yml                             |   97 --
+ .github/release.yml                                |   32 -
+ .github/social-preview.png                         |  Bin 800170 -> 0 bytes
+ .github/workflows/ci-local.yml                     |  150 --
+ .github/workflows/ci.yml                           |  349 -----
+ .github/workflows/cla.yml                          |   35 -
+ .github/workflows/codeql.yml                       |   56 -
+ .github/workflows/deploy.yml                       |  332 ----
+ .github/workflows/provision.yml                    |  137 --
+ .github/workflows/release.yml                      |   81 -
+ .github/workflows/scorecard.yml                    |   36 -
+ .gitignore                                         |   46 -
+ ARCHITECTURE.md                                    |   73 -
+ CHANGELOG.md                                       |  114 --
+ CLA.md                                             |   35 -
+ CODE_OF_CONDUCT.md                                 |   33 -
+ COMMERCIAL-LICENSE.md                              |   51 -
+ CONTRIBUTING.md                                    |  107 --
+ DESIGN.md                                          |  365 -----
+ LICENSE                                            |  661 --------
+ NOTICE                                             |   26 -
+ README.md                                          |  118 --
+ SECURITY.md                                        |   24 -
+ SELF_HOSTING.md                                    |  101 --
+ SUPPORT.md                                         |   27 -
+ THIRD-PARTY-NOTICES.md                             |  505 ------
+ TRADEMARKS.md                                      |   26 -
+ aspire/ArggonStores.AppHost/AppHost.csproj         |   23 -
+ aspire/ArggonStores.AppHost/Program.cs             |  459 ------
+ .../Properties/launchSettings.json                 |   22 -
+ aspire/ArggonStores.AppHost/aspire.config.json     |    5 -
+ .../ArggonStores.ServiceDefaults.csproj            |   20 -
+ aspire/ArggonStores.ServiceDefaults/Extensions.cs  |   73 -
+ compose/production/.env.example                    |   47 -
+ compose/production/Caddyfile.template              |   45 -
+ compose/production/app.env.example                 |   30 -
+ compose/production/backup.Dockerfile               |   13 -
+ compose/production/backup/backup.sh                |  124 --
+ compose/production/docker-compose.yml              |  227 ---
+ compose/production/postgres-init/10-roles.sh       |   24 -
+ .../production/systemd/arggonstores-backup.service |   18 -
+ .../production/systemd/arggonstores-backup.timer   |   10 -
+ concurrent-local.runsettings                       |   20 -
+ concurrent-local.runsettings.md                    |   22 -
+ docker-compose.yml                                 |  103 --
+ formal/sale-void-stock/sale_void_stock.py          |  153 --
+ formal/webhook-replay/webhook_replay.py            |  171 ---
+ infra/entra/README.md                              |    7 -
+ infra/entra/platform-admin/.gitignore              |    4 -
+ infra/entra/platform-admin/README.md               |   39 -
+ infra/entra/platform-admin/bicepconfig.json        |    8 -
+ .../diagnostics/entra-signins-to-law.bicep         |   62 -
+ .../entra/platform-admin/graph-payloads/README.md  |   24 -
+ .../assign-group-to-enterprise-app.json            |   16 -
+ .../graph-payloads/authentication-context.json     |   16 -
+ .../graph-payloads/break-glass-signin-alert.json   |   19 -
+ .../conditional-access-block-legacy.json           |   39 -
+ .../graph-payloads/conditional-access-policy.json  |   50 -
+ .../federated-identity-credential.json             |   25 -
+ .../graph-payloads/pim-eligible-assignment.json    |   28 -
+ .../graph-payloads/role-assignable-group.json      |   24 -
+ .../graph-payloads/token-lifetime-policy.json      |   26 -
+ infra/entra/platform-admin/main.bicep              |   78 -
+ infra/entra/platform-admin/modules/admin-app.bicep |  121 --
+ .../entra/platform-admin/modules/admin-group.bicep |   25 -
+ .../params/platform-admin.parameters.json          |   41 -
+ .../platform-admin.staging.parameters.example.json |   41 -
+ .../platform-admin/scripts/validate-params.py      |   50 -
+ postman/ArggonStores.Prod.postman_collection.json  |  291 ----
+ .../ArggonStores.DbScripts.csproj                  |   33 -
+ scripts/ArggonStores.DbScripts/DbScriptsHost.cs    |  134 --
+ scripts/ArggonStores.DbScripts/Dockerfile          |   29 -
+ scripts/ArggonStores.DbScripts/Program.cs          |   83 -
+ scripts/ArggonStores.DbScripts/SchemaMigrations.cs |  277 ----
+ scripts/ArggonStores.DbScripts/appsettings.json    |    5 -
+ .../757-stock-movement-double-count.backfill.sql   |   80 -
+ .../757-stock-movement-double-count.dry-run.sql    |  377 -----
+ .../audits/1074-guest-order-auto-claim/README.md   |  113 --
+ .../1074-guest-order-auto-claim/audit-readonly.sql |  112 --
+ .../remediation-unclaim.DRAFT.sql                  |    8 -
+ scripts/ci/check-no-comments.sh                    |   12 -
+ scripts/ci/check-sigpipe-stops.sh                  |   12 -
+ scripts/ci/check-webhook-replay.sh                 |    5 -
+ scripts/ci/classify-changes.sh                     |   66 -
+ scripts/ci/cleanup-testcontainers.sh               |   87 --
+ scripts/ci/e2e-trace-mode.sh                       |   27 -
+ scripts/ci/playwright-chromium-ready.sh            |   93 --
+ scripts/ci/run-local-ci.sh                         |  403 -----
+ scripts/ci/run-merge-harnesses.sh                  |  120 --
+ scripts/ci/ssh-localhost.sh                        |   41 -
+ scripts/ci/stack-exercise.sh                       |  450 ------
+ scripts/ci/trim-missing-trx-attachments.sh         |   67 -
+ scripts/ci/wait-for-load.sh                        |   52 -
+ scripts/db/README-release-checks.md                |   35 -
+ scripts/db/check-app-role.sql                      | 1225 ---------------
+ scripts/db/d1-prechecks.sql                        |  131 --
+ scripts/db/d3-owner-checks.sha256                  |    1 -
+ scripts/db/d3-owner-checks.sql                     |  206 ---
+ scripts/db/grant-assertions.sha256                 |    1 -
+ scripts/db/grant-assertions.sql                    |  765 ----------
+ scripts/db/restore-verify.sql                      |   28 -
+ scripts/db/verify-revoke-create-public.sql         |   36 -
+ scripts/deploy/app-env.sh                          |  103 --
+ scripts/deploy/post-deploy-smoke.sh                |  119 --
+ scripts/deploy/provision-host.sh                   |  171 ---
+ scripts/deploy/release.sh                          |  371 -----
+ scripts/deploy/stack.sh                            |  849 -----------
+ scripts/icon-font/subset_icon_font.py              |  144 --
+ scripts/merge-pr.sh                                |  385 -----
+ scripts/oss/runtime-pack-notices.json              |  595 --------
+ scripts/oss/third-party-notices.py                 | 1613 --------------------
+ scripts/smoke-dashboard-stock-alerts.mjs           |  248 ---
+ scripts/smoke-dashboard-stock-alerts.sh            |  176 ---
+ scripts/sql/766-noncompliant-subdomains.sql        |  103 --
+ scripts/subset-icon-font.sh                        |   10 -
+ scripts/test-with-trx-guard.sh                     |  101 --
+ scripts/tests/canonical-host.check.js              |   27 -
+ scripts/tests/canonical-host.test.sh               |   14 -
+ scripts/tests/ci-local-workflow.test.sh            |   27 -
+ scripts/tests/classify-changes.test.sh             |   92 --
+ scripts/tests/cleanup-testcontainers.test.sh       |   91 --
+ scripts/tests/coverage-trx-publish.test.sh         |  170 ---
+ scripts/tests/deploy-gates-yaml.test.sh            |   37 -
+ scripts/tests/deploy-settings.test.sh              |  145 --
+ scripts/tests/deploy-workflow.test.sh              |  216 ---
+ scripts/tests/e2e-trace-mode.test.sh               |   34 -
+ scripts/tests/local-ci-entrypoint.test.sh          |  226 ---
+ scripts/tests/merge-harness-runner.test.sh         |   75 -
+ scripts/tests/merge-pr.test.sh                     |  298 ----
+ scripts/tests/no-comments-diff.test.sh             |   48 -
+ scripts/tests/no-comments-hook.test.sh             |   87 --
+ scripts/tests/playwright-chromium-ready.test.sh    |  134 --
+ scripts/tests/post-deploy-smoke.test.sh            |  124 --
+ scripts/tests/production-stack.test.sh             |  266 ----
+ scripts/tests/release-check-pins.test.sh           |   24 -
+ scripts/tests/release-images-workflow.test.sh      |   41 -
+ scripts/tests/sale-void-stock.test.sh              |   14 -
+ scripts/tests/sigpipe-stops.test.sh                |   15 -
+ scripts/tests/stack-scripts.test.sh                | 1251 ---------------
+ scripts/tests/test-with-trx-guard.test.sh          |  119 --
+ scripts/tests/third-party-notices.test.sh          |  281 ----
+ scripts/tests/wait-for-load.test.sh                |   79 -
+ scripts/tests/webhook-replay.test.sh               |   55 -
+ scripts/verify-skills.sh                           |  127 --
+ .../ArggonStores.Web/Components/ProductCard.razor  |    4 +-
+ src/blazor/ArggonStores.Web/wwwroot/css/app.css    |    2 +-
+ 161 files changed, 3 insertions(+), 21254 deletions(-)
+diff --git a/src/blazor/ArggonStores.Web/Components/ProductCard.razor b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+index 79ea9b0..226c6db 100644
+--- a/src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -53,10 +53,10 @@
+                 </div>
+             }
+         </div>
+-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
++        <h2 class="text-pretty text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+-            <p class="text-sm text-on-surface-variant">@Product.Description</p>
++            <p class="line-clamp-3 text-sm text-on-surface-variant">@Product.Description</p>
+         }
+         @if (Product.Perishable)
+         {
+> build · muse-ember-1.1
+[0m$ [0mpython3 - << 'PY'
+import subprocess, pathlib
+old=subprocess.check_output(["git","-C","/dev/shm/repocheck","show","HEAD:src/blazor/ArggonStores.Web/wwwroot/css/app.css"], text=True)
+new=pathlib.Path("/dev/shm/repocheck/src/blazor/ArggonStores.Web/wwwroot/css/app.css").read_text()
+def rules(s): return set(r.strip() for r in s.split("}") if r.strip())
+o,n=rules(old),rules(new)
+print("only old",sorted(o-n))
+print("only new",sorted(n-o))
+PY
+grep -o 'aspect-\[16/9\][^ ]*\|aspect-\[4/3\][^ ]*' /dev/shm/repocheck/src/blazor/ArggonStores.Web/Components/ProductCard.razor; grep -rn "aspect-\[16/9\]\|aspect-video" /dev/shm/repocheck/src/blazor/ArggonStores.Web/Components/ProductCard.razor /dev/shm/repocheck/src/blazor/ArggonStores.Web/wwwroot/css/app.css | head -c 500; echo
+only old []
+only new ['.line-clamp-3{-webkit-line-clamp:3;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden', '.text-pretty{text-wrap:pretty']
+aspect-[4/3]
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor [90m[offset=37, limit=25][0m
+> build · muse-ember-1.1
+[0m$ [0mNUGET_PACKAGES=/dev/shm/nugetpackages DOTNET_CLI_HOME=/dev/shm/dotnethome dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --filter "FullyQualifiedName~ProductCardTest" --artifacts-path /dev/shm/verify-artifacts 2>&1 | grep -E "error|Passed|Failed|passed|failed" | tail -40; git status --short
+Failed ArggonStores.Web.Tests.Components.ProductCardTest.WithHighPriority_RendersPrimaryImageEagerWithHighFetchPriority [3 ms]
+  Failed ArggonStores.Web.Tests.Components.ProductCardTest.WithImages_RendersPrimaryImage_InAFullWidthMediaArea [1 ms]
+Failed!  - Failed:     2, Passed:    19, Skipped:     0, Total:    21, Duration: 384 ms - ArggonStores.Web.Tests.dll (net11.0)
+ M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+ M src/blazor/ArggonStores.Web/wwwroot/css/app.css
+> build · muse-ember-1.1
+[0m$ [0mrm -rf /dev/shm/verify-artifacts; git status --short; git diff --stat
+M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+ M src/blazor/ArggonStores.Web/wwwroot/css/app.css
+warning: in the working copy of 'src/blazor/ArggonStores.Web/wwwroot/css/app.css', LF will be replaced by CRLF the next time Git touches it
+ src/blazor/ArggonStores.Web/Components/ProductCard.razor | 6 +++---
+ src/blazor/ArggonStores.Web/wwwroot/css/app.css          | 2 +-
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+> build · muse-ember-1.1

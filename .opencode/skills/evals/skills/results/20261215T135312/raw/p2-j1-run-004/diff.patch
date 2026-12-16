@@ -1,0 +1,62 @@
+diff --git c/src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs i/src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+index 7f1d78c..e82f93c 100644
+--- c/src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
++++ i/src/api/ArggonStores.Api/Extensions/ErrorHttpMapper.cs
+@@ -18,20 +18,27 @@ public static class ErrorHttpMapper
+     {
+         var (statusCode, message) = Map(error);
+ 
+-        if (statusCode == StatusCodes.Status400BadRequest
+-            && !string.IsNullOrEmpty(error.Code)
+-            && error.Metadata is not null)
++        var problem = new ProblemDetails
+         {
+-            var problem = new ProblemDetails
++            Title = statusCode switch
+             {
+-                Title = "Bad Request",
+-                Type = "about:blank",
+-                Detail = message,
+-                Status = statusCode
+-            };
++                StatusCodes.Status400BadRequest => "Bad Request",
++                StatusCodes.Status404NotFound => "Not Found",
++                StatusCodes.Status409Conflict => "Conflict",
++                _ => "Internal Server Error"
++            },
++            Type = "about:blank",
++            Detail = string.IsNullOrEmpty(message) ? error.Description : message,
++            Status = statusCode
++        };
+ 
++        if (!string.IsNullOrEmpty(error.Code))
++        {
+             problem.Extensions[CartErrorCodes.CodeKey] = error.Code;
++        }
+ 
++        if (error.Metadata is not null)
++        {
+             foreach (var (key, value) in error.Metadata)
+             {
+                 if (key is nameof(ProblemDetails.Title) or nameof(ProblemDetails.Type)
+@@ -43,16 +50,14 @@ public static class ErrorHttpMapper
+ 
+                 problem.Extensions[key] = value;
+             }
+-
+-            return controller.BadRequest(problem);
+         }
+ 
+         return statusCode switch
+         {
+-            StatusCodes.Status409Conflict => controller.Conflict(message),
+-            StatusCodes.Status404NotFound => controller.NotFound(),
+-            StatusCodes.Status400BadRequest => controller.BadRequest(message),
+-            _ => controller.StatusCode(statusCode, message)
++            StatusCodes.Status409Conflict => controller.Conflict(problem),
++            StatusCodes.Status404NotFound => controller.NotFound(problem),
++            StatusCodes.Status400BadRequest => controller.BadRequest(problem),
++            _ => controller.StatusCode(statusCode, problem)
+         };
+     }
+ }

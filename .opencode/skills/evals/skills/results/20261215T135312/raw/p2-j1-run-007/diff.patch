@@ -1,0 +1,223 @@
+diff --git c/scripts/smoke-dashboard-stock-alerts.mjs i/scripts/smoke-dashboard-stock-alerts.mjs
+index 523a2fd..26e7abd 100644
+--- c/scripts/smoke-dashboard-stock-alerts.mjs
++++ i/scripts/smoke-dashboard-stock-alerts.mjs
+@@ -101,7 +101,8 @@ async function seedAndVerify() {
+   }
+ 
+   const catsResp = await expectOk(await api.get("/api/categories", { headers: auth }), "GET /api/categories");
+-  const categories = await catsResp.json();
++  const categoriesBody = await catsResp.json();
++  const categories = Array.isArray(categoriesBody) ? categoriesBody : categoriesBody.items;
+   if (!Array.isArray(categories) || categories.length === 0) throw new Error("No seeded categories found");
+   const categoryId = categories[0].id;
+ 
+diff --git c/src/api/ArggonStores.Api/Controllers/CategoriesController.cs i/src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+index cb4e110..ef52262 100644
+--- c/src/api/ArggonStores.Api/Controllers/CategoriesController.cs
++++ i/src/api/ArggonStores.Api/Controllers/CategoriesController.cs
+@@ -1,16 +1,22 @@
+ using ArggonStores.Api.Auth;
+ using ArggonStores.Api.Extensions;
++using ArggonStores.Api.Filters;
++using ArggonStores.Api.RateLimiting;
+ using ArggonStores.Application.Categories;
++using ArggonStores.Application.Common;
+ using ArggonStores.Domain.Exceptions;
+ using ArggonStores.Shared.Inventory;
++using ArggonStores.Shared.Products;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
++using Microsoft.AspNetCore.RateLimiting;
+ 
+ namespace ArggonStores.Api.Controllers;
+ 
+ [ApiController]
+ [Route("api/categories")]
+ [Authorize(Policy = StaffAuthDefaults.StoreScopePolicy)]
++[RequireStore]
+ public class CategoriesController : ControllerBase
+ {
+     private readonly ICategoryService _categoryService;
+@@ -23,9 +29,22 @@ public class CategoriesController : ControllerBase
+     }
+ 
+     [HttpGet]
+-    public async Task<ActionResult<List<CategoryListDto>>> GetCategories()
++    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
++    [ProducesResponseType(typeof(PaginatedResponse<CategoryListDto>), StatusCodes.Status200OK)]
++    [ProducesResponseType(StatusCodes.Status403Forbidden)]
++    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
++    public async Task<ActionResult<PaginatedResponse<CategoryListDto>>> GetCategories(
++        [FromQuery] int page = 1,
++        [FromQuery] int pageSize = 20,
++        CancellationToken cancellationToken = default)
+     {
+-        var result = await _categoryService.GetAllCategoriesAsync(HttpContext.RequestAborted);
++        var storeId = User.GetStoreId();
++        if (storeId is null)
++            return Forbid();
++
++        var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
++        var result = await _categoryService.GetCategoriesAsync(
++            normalizedPage, normalizedPageSize, storeId.Value, cancellationToken);
+         return Ok(result);
+     }
+ 
+diff --git c/src/api/ArggonStores.Application/Categories/CategoryService.cs i/src/api/ArggonStores.Application/Categories/CategoryService.cs
+index 5c68ca1..8f04af3 100644
+--- c/src/api/ArggonStores.Application/Categories/CategoryService.cs
++++ i/src/api/ArggonStores.Application/Categories/CategoryService.cs
+@@ -4,6 +4,7 @@ using ArggonStores.Domain.Entities;
+ using ArggonStores.Domain.Enums;
+ using ArggonStores.Domain.Exceptions;
+ using ArggonStores.Shared.Inventory;
++using ArggonStores.Shared.Products;
+ using Microsoft.EntityFrameworkCore;
+ 
+ namespace ArggonStores.Application.Categories;
+@@ -24,12 +25,13 @@ public class CategoryService : ICategoryService
+         _dbExceptionInspector = dbExceptionInspector;
+     }
+ 
+-    public async Task<List<CategoryListDto>> GetAllCategoriesAsync(CancellationToken cancellationToken = default)
++    public async Task<PaginatedResponse<CategoryListDto>> GetCategoriesAsync(int page, int pageSize, Guid storeId, CancellationToken cancellationToken = default)
+     {
+-        var categories = await _categoryRepository.GetAllWithParentNameAsync(cancellationToken);
++        var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
++        var (categories, totalCount) = await _categoryRepository.GetCategoriesPaginatedAsync(
++            storeId, normalizedPage, normalizedPageSize, cancellationToken);
+ 
+-        return categories
+-            .OrderBy(c => c.Name)
++        var items = categories
+             .Select(c => new CategoryListDto
+             {
+                 Id = c.Id,
+@@ -39,6 +41,14 @@ public class CategoryService : ICategoryService
+                 ProductCount = c.Products?.Count ?? 0
+             })
+             .ToList();
++
++        return new PaginatedResponse<CategoryListDto>
++        {
++            Items = items,
++            Page = normalizedPage,
++            PageSize = normalizedPageSize,
++            TotalCount = totalCount
++        };
+     }
+ 
+     public async Task<CategoryListDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+diff --git c/src/api/ArggonStores.Application/Categories/ICategoryService.cs i/src/api/ArggonStores.Application/Categories/ICategoryService.cs
+index e7d47c1..6ed73bf 100644
+--- c/src/api/ArggonStores.Application/Categories/ICategoryService.cs
++++ i/src/api/ArggonStores.Application/Categories/ICategoryService.cs
+@@ -1,12 +1,13 @@
+ using ArggonStores.Domain.Abstractions;
+ using ArggonStores.Domain.Entities;
+ using ArggonStores.Shared.Inventory;
++using ArggonStores.Shared.Products;
+ 
+ namespace ArggonStores.Application.Categories;
+ 
+ public interface ICategoryService
+ {
+-    Task<List<CategoryListDto>> GetAllCategoriesAsync(CancellationToken cancellationToken = default);
++    Task<PaginatedResponse<CategoryListDto>> GetCategoriesAsync(int page, int pageSize, Guid storeId, CancellationToken cancellationToken = default);
+     Task<CategoryListDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+ 
+     Task<CategoryListDto> CreateAsync(CreateCategoryRequest request, Guid storeId, CancellationToken cancellationToken = default);
+diff --git c/src/api/ArggonStores.Domain/Abstractions/ICategoryRepository.cs i/src/api/ArggonStores.Domain/Abstractions/ICategoryRepository.cs
+index cab86d7..7f1fc9f 100644
+--- c/src/api/ArggonStores.Domain/Abstractions/ICategoryRepository.cs
++++ i/src/api/ArggonStores.Domain/Abstractions/ICategoryRepository.cs
+@@ -6,6 +6,7 @@ public interface ICategoryRepository : IRepository<Category>
+ {
+     Task<List<Category>> GetWithChildrenAsync(CancellationToken cancellationToken = default);
+     Task<List<Category>> GetAllWithParentNameAsync(CancellationToken cancellationToken = default);
++    Task<(List<Category> Items, int TotalCount)> GetCategoriesPaginatedAsync(Guid storeId, int page, int pageSize, CancellationToken cancellationToken = default);
+ 
+     Task<bool> ExistsWithNameAsync(
+         string name,
+diff --git c/src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs i/src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs
+index 759ffee..09c7e9c 100644
+--- c/src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs
++++ i/src/api/ArggonStores.Infrastructure/Repositories/CategoryRepository.cs
+@@ -1,5 +1,7 @@
++using ArggonStores.Application.Common;
+ using ArggonStores.Domain.Abstractions;
+ using ArggonStores.Domain.Entities;
++using ArggonStores.Domain.Enums;
+ using ArggonStores.Infrastructure.Data;
+ using Microsoft.EntityFrameworkCore;
+ 
+@@ -29,6 +31,27 @@ public class CategoryRepository : Repository<Category>, ICategoryRepository
+             .ToListAsync(cancellationToken);
+     }
+ 
++    public async Task<(List<Category> Items, int TotalCount)> GetCategoriesPaginatedAsync(
++        Guid storeId, int page, int pageSize, CancellationToken cancellationToken = default)
++    {
++        var query = _context.Categories
++            .AsNoTracking()
++            .Where(c => c.OwnerType == OwnerType.Store && c.OwnerStoreId == storeId);
++
++        var totalCount = await query.CountAsync(cancellationToken);
++
++        var items = await query
++            .Include(c => c.ParentCategory)
++            .Include(c => c.Products)
++            .OrderBy(c => c.Name)
++            .ThenBy(c => c.Id)
++            .Skip(Pagination.ToSkip(page, pageSize))
++            .Take(Pagination.ClampSize(pageSize))
++            .ToListAsync(cancellationToken);
++
++        return (items, totalCount);
++    }
++
+     public async Task<bool> ExistsWithNameAsync(
+         string name,
+         Guid? parentCategoryId,
+diff --git c/src/blazor/ArggonStores.Web/Services/CategoryService.cs i/src/blazor/ArggonStores.Web/Services/CategoryService.cs
+index 69e5bdf..1f95b28 100644
+--- c/src/blazor/ArggonStores.Web/Services/CategoryService.cs
++++ i/src/blazor/ArggonStores.Web/Services/CategoryService.cs
+@@ -1,4 +1,5 @@
+ using ArggonStores.Shared.Inventory;
++using ArggonStores.Shared.Products;
+ using ArggonStores.Web.Services.Abstractions;
+ 
+ namespace ArggonStores.Web.Services;
+@@ -25,11 +26,29 @@ public class CategoryService : ICategoryService
+     {
+         var key = QueryKeys.Categories();
+         return _cache.GetOrFetchAsync(key,
+-            () => _apiClient.GetAsync<List<CategoryListDto>>("/api/categories", ct),
++            () => GetAllCategoryPagesAsync(ct),
+             CategoryListOptions,
+             ct);
+     }
+ 
++    private async Task<List<CategoryListDto>> GetAllCategoryPagesAsync(CancellationToken ct)
++    {
++        var categories = new List<CategoryListDto>();
++        for (var page = 1; ; page++)
++        {
++            var result = await _apiClient.GetAsync<PaginatedResponse<CategoryListDto>>(
++                $"/api/categories?page={page}&pageSize=100", ct);
++            if (result is null)
++                break;
++
++            categories.AddRange(result.Items);
++            if (page >= result.TotalPages)
++                break;
++        }
++
++        return categories;
++    }
++
+     public Task<CategoryListDto> CreateCategoryAsync(CreateCategoryRequest request, CancellationToken ct = default)
+     {
+         _cache.InvalidateByPrefix("categories");

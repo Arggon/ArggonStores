@@ -1,0 +1,14 @@
+Adding your hourly stale-cart cleanup — following the existing jobs’ hosting pattern in `Program.cs` and the `Services/` folder.
+Found the cart entity (`UpdatedAt`) and the `RefreshToken` pattern. Checking the exhaustive guard lists so the new job registers cleanly.
+Items cascade-delete from carts, so a single bulk delete in the repository works. Now writing the service, repository method, and registration.
+Service and repository are in place. Updating the two exhaustive guard lists the skill requires for new platform-scoped jobs.
+API builds clean. Running the two guard tests to confirm the lists pass.
+Implemented the hourly stale-cart cleanup job (30-day `UpdatedAt` cutoff), verified with a successful API build.
+
+Files changed:
+- `src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs` (new) — hourly `BackgroundService`, fresh DI scope per run, `RunAsPlatform("stale-cart-cleanup")`, honours the stopping token.
+- `src/api/ArggonStores.Api/Program.cs` — registered inside the `Jobs:Enabled` gate alongside `RefreshTokenCleanupService`.
+- `src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs` — added `DeleteStaleAsync(cutoffUtc, ...)`.
+- `src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs` — bulk-deletes carts older than the cutoff (items cascade).
+- `tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs` — added the new worker to the exhaustive list.
+- `tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs` — allowlisted the new `RunAsPlatform` call site.

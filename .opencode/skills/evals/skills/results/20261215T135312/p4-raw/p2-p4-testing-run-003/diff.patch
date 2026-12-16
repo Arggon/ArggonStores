@@ -1,0 +1,124 @@
+diff --git c/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs i/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+index cd15123..c330697 100644
+--- c/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
++++ i/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+@@ -19,11 +19,13 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+     private readonly IntegrationTestFactory _factory;
+     private HttpClient _cashierClient = null!;
+     private HttpClient _managerClient = null!;
++    private HttpClient _secondStoreManagerClient = null!;
+ 
+     private static readonly Guid _rootCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000001");
+     private static readonly Guid _subCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000002");
+     private static readonly Guid _emptyRootId = Guid.Parse("f0000000-0000-0000-0000-000000000003");
+     private static readonly Guid _seededProductId = Guid.Parse("f0000000-0000-0000-0000-000000000004");
++    private static readonly Guid _secondStoreCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000005");
+ 
+     private static readonly JsonSerializerOptions JsonOptions = new()
+     {
+@@ -37,6 +39,8 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+     }
+ 
+     private static readonly Guid TestStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000729");
++    private static readonly Guid SecondStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000731");
++    private static readonly Guid UnknownStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000732");
+ 
+     public async Task InitializeAsync()
+     {
+@@ -44,6 +48,8 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+         _cashierClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
+         _managerClient = _factory.CreateClient();
+         _managerClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
++        _secondStoreManagerClient = _factory.CreateClient();
++        _secondStoreManagerClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
+ 
+         await _fixture.ResetDatabaseAsync();
+         await SeedTestDataAsync();
+@@ -52,12 +58,15 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Cashier", TestStoreId));
+         _managerClient.DefaultRequestHeaders.Authorization =
+             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", TestStoreId));
++        _secondStoreManagerClient.DefaultRequestHeaders.Authorization =
++            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", SecondStoreId));
+     }
+ 
+     public async Task DisposeAsync()
+     {
+         _cashierClient.Dispose();
+         _managerClient.Dispose();
++        _secondStoreManagerClient.Dispose();
+     }
+ 
+     [Fact]
+@@ -78,6 +87,62 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+         Assert.True(sub.ProductCount > 0);
+     }
+ 
++    [Fact]
++    public async Task GetCategories_WithManagerToken_Returns200_WithSeededCategory()
++    {
++        var response = await _managerClient.GetAsync("/api/categories");
++
++        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
++
++        var result = JsonSerializer.Deserialize<List<CategoryListDto>>(
++            await response.Content.ReadAsStringAsync(), JsonOptions);
++
++        Assert.NotNull(result);
++        Assert.Contains(result, c => c.Id == _rootCategoryId && c.Name == "Food");
++    }
++
++    [Fact]
++    public async Task GetCategories_WithoutAuthentication_Returns401()
++    {
++        using var unauthenticatedClient = _factory.CreateClient();
++        unauthenticatedClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
++
++        var response = await unauthenticatedClient.GetAsync("/api/categories");
++        var content = await response.Content.ReadAsStringAsync();
++
++        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
++        Assert.DoesNotContain(_rootCategoryId.ToString(), content, StringComparison.OrdinalIgnoreCase);
++    }
++
++    [Fact]
++    public async Task PostCategory_AsSecondStore_DuplicateSiblingName_Returns409_WithoutLeakingFirstStoreCategory()
++    {
++        var response = await _secondStoreManagerClient.PostAsJsonAsync(
++            "/api/categories", new CreateCategoryRequest { Name = "Food" });
++        var content = await response.Content.ReadAsStringAsync();
++
++        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
++        Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(response));
++        Assert.DoesNotContain(_rootCategoryId.ToString(), content, StringComparison.OrdinalIgnoreCase);
++        Assert.Equal(1, (await ListCategoryNamesAsync()).Count(n => n == "Food"));
++    }
++
++    [Fact]
++    public async Task GetCategories_WithDifferentStoreToken_CannotSeeFirstStoreSeededCategory()
++    {
++        using var otherStoreClient = _factory.CreateClient();
++        otherStoreClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
++        otherStoreClient.DefaultRequestHeaders.Authorization =
++            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", UnknownStoreId));
++
++        var response = await otherStoreClient.GetAsync("/api/categories");
++        var content = await response.Content.ReadAsStringAsync();
++
++        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
++        Assert.DoesNotContain(_rootCategoryId.ToString(), content, StringComparison.OrdinalIgnoreCase);
++        Assert.DoesNotContain("Food", content, StringComparison.OrdinalIgnoreCase);
++    }
++
+     [Fact]
+     public async Task PostCategory_WithManagerToken_Returns201()
+     {
+@@ -357,6 +422,8 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+     {
+         await new TestDataBuilder()
+             .WithStore(TestStoreId, "Categories Test Store", "Test 729", "categories-729")
++            .WithStore(SecondStoreId, "Categories Second Store", "Test 731", "categories-second-731")
++            .WithCategory(_secondStoreCategoryId, "SecondStoreRoot", ownerStoreId: SecondStoreId)
+             .WithCategory(_rootCategoryId, "Food", ownerStoreId: TestStoreId)
+             .WithCategory(_emptyRootId, "EmptyRoot", ownerStoreId: TestStoreId)
+             .WithCategory(_subCategoryId, "Dairy", _rootCategoryId, TestStoreId)

@@ -1,0 +1,22 @@
+Reworking your categories list to be store-scoped, paginated, throttled, and OpenAPI-documented — first mapping the existing Products and Categories patterns.
+Found the central `Pagination.Normalize` helper and the `RequireStore` gate used by neighbouring staff controllers. Now checking the category service and OpenAPI/rate-limit patterns.
+The list currently leaks other stores' categories. Checking how products/categories define store visibility — own-store only versus own plus platform-shared — before scoping the query.
+No API tests mock the category service directly, so I can reshape its method safely. Checking how the ownership unit tests construct it.
+Storefront visibility is product-link based, which doesn't translate directly. Checking the docs for the intended category ownership semantics.
+Web tests mock the web abstraction, so keeping its signature and unwrapping pages inside the web client is safe. Checking whether docs line-references are test-enforced.
+Pattern confirmed from Billing/Products: `[RequireStore]` at class level, `[EnableRateLimiting(AuthenticatedApi)]` and typed `[ProducesResponseType]` on the action, store-scoped service with `Pagination.Normalize`. Implementing now.
+SDK is at `~/.dotnet` (11.0.101) — usable for builds later. Now editing the controller, service interface, and service.
+Core API changes are in. Building the API project to verify.
+API builds clean. Now updating the Blazor web client so the inventory screen keeps working against the paginated shape (it unwraps all pages internally).
+Web project builds too. Running the category ownership unit tests (mock-based, no database needed).
+All 22 ownership tests pass. Now a temporary verification test for the new paging/scope logic and controller attributes (deleted afterwards).
+Verification passed (scope, paging, clamping, attributes). Removing the temporary test and doing a final review of the diff.
+Diff looks focused. Running the web category component tests as a final check that the web client change didn't break anything.
+Reworked the categories list endpoint to be store-scoped (own-store + platform categories), throttled with the authenticated-API rate limit, OpenAPI-documented, and paginated via the shared `PaginatedResponse<CategoryListDto>` shape using `Pagination.Normalize`/`ToSkip`. Other category actions are unchanged. Verified with successful API/Web builds and passing category service/component tests.
+
+Files changed:
+- `src/api/ArggonStores.Api/Controllers/CategoriesController.cs` — added `[RequireStore]`, rate limiting, response-type documentation, and `page`/`pageSize` query parameters.
+- `src/api/ArggonStores.Application/Categories/ICategoryService.cs` — replaced the unbounded list method with a store-scoped paginated one.
+- `src/api/ArggonStores.Application/Categories/CategoryService.cs` — filters by store visibility, normalizes/clamps paging, and returns one bounded page.
+- `src/blazor/ArggonStores.Web/Services/CategoryService.cs` — unwraps all paginated responses so the UI keeps receiving the full list.
+- `scripts/smoke-dashboard-stock-alerts.mjs` — reads categories from the new paginated response.

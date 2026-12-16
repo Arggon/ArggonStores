@@ -1,0 +1,5 @@
+Fixing the uneven product cards — clamping descriptions, balancing titles, and switching media to 16:9.
+Found the card layout — now checking how Tailwind utilities are handled in this project before applying the changes.
+Spotted a stray duplicate attribute on the description — fixing that now.
+The build hit a disk quota in this environment (unrelated to the change; the Razor compiled before that failure). Cleaning build artifacts and re-verifying the final diff.
+Changed `src/blazor/ArggonStores.Web/Components/ProductCard.razor`: media frame switched from 4:3 to 16:9, product name uses pretty wrapping, and the description is clamped to three lines with the full text preserved in its title attribute. No other files modified.

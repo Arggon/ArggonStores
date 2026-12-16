@@ -1,0 +1,6 @@
+Fixing the version endpoint drift — unifying Api and Blazor on one shared contract.
+Found the Blazor-local duplicate in Models/Common.cs — checking how other shared contracts are used to place the new type correctly.
+Inventory is the natural shared home — its namespace is already imported by both projects. Now checking for any other references before editing.
+Shared contract created and both sides rewired — now verifying there's only one definition and it builds.
+Blazor and Shared build successfully; the Api build hit a disk-quota limit on package restore unrelated to this change. Cleaning build artifacts.
+Moved `StockVersionResponse` to the shared contract project (`ArggonStores.Shared.Inventory` in `src/shared/ArggonStores.Shared/Inventory/Inventory.cs`) as the single definition with a `string StockVersion` member. Updated `StoresController.GetStockVersion` in `src/api/ArggonStores.Api/Controllers/StoresController.cs` to return `ActionResult<StockVersionResponse>` (route unchanged), updated `src/blazor/ArggonStores.Web/Services/StockVersionService.cs` to deserialize the shared type, and removed the duplicate local type from `src/blazor/ArggonStores.Web/Models/Common.cs`.

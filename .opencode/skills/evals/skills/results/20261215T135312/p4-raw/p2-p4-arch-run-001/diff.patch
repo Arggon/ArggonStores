@@ -1,0 +1,165 @@
+diff --git c/src/api/ArggonStores.Api/Program.cs i/src/api/ArggonStores.Api/Program.cs
+index 159ccd9..494d062 100644
+--- c/src/api/ArggonStores.Api/Program.cs
++++ i/src/api/ArggonStores.Api/Program.cs
+@@ -471,6 +471,11 @@ if (jobsEnabled)
+         sp.GetRequiredService<ILogger<RefreshTokenCleanupService>>(),
+         timeProvider: sp.GetRequiredService<TimeProvider>()));
+ 
++    builder.Services.AddHostedService(sp => new StaleCartCleanupService(
++        sp.GetRequiredService<IServiceScopeFactory>(),
++        sp.GetRequiredService<ILogger<StaleCartCleanupService>>(),
++        timeProvider: sp.GetRequiredService<TimeProvider>()));
++
+     var oauthRefreshSection = builder.Configuration.GetSection("OAuthTokenRefresh");
+     builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService(
+         sp.GetRequiredService<IServiceScopeFactory>(),
+diff --git c/src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs i/src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs
+new file mode 100644
+index 0000000..eacd342
+--- /dev/null
++++ i/src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs
+@@ -0,0 +1,74 @@
++using ArggonStores.Domain.Abstractions;
++using ArggonStores.Domain.Tenancy;
++
++namespace ArggonStores.Api.Services;
++
++public class StaleCartCleanupService : BackgroundService
++{
++    private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromHours(1);
++    private static readonly TimeSpan DefaultPeriod = TimeSpan.FromHours(1);
++
++    private readonly IServiceScopeFactory _scopeFactory;
++    private readonly ILogger<StaleCartCleanupService> _logger;
++    private readonly TimeSpan _initialDelay;
++    private readonly TimeSpan _period;
++    private readonly TimeProvider _timeProvider;
++
++    public StaleCartCleanupService(
++        IServiceScopeFactory scopeFactory,
++        ILogger<StaleCartCleanupService> logger,
++        TimeSpan? initialDelay = null,
++        TimeSpan? period = null,
++        TimeProvider? timeProvider = null)
++    {
++        _scopeFactory = scopeFactory;
++        _logger = logger;
++        _initialDelay = initialDelay ?? DefaultInitialDelay;
++        _period = period ?? DefaultPeriod;
++        _timeProvider = timeProvider ?? TimeProvider.System;
++    }
++
++    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
++    {
++        try
++        {
++            await Task.Delay(_initialDelay, _timeProvider, stoppingToken);
++
++            using var timer = new PeriodicTimer(_period, _timeProvider);
++
++            do
++            {
++                await PruneStaleCartsAsync(stoppingToken);
++            }
++            while (await timer.WaitForNextTickAsync(stoppingToken));
++        }
++        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
++        {
++            _logger.LogDebug(ex, "Stale cart cleanup service stopped");
++        }
++    }
++
++    private async Task PruneStaleCartsAsync(CancellationToken stoppingToken)
++    {
++        try
++        {
++            using var scope = _scopeFactory.CreateScope();
++            using (scope.ServiceProvider.GetRequiredService<ITenantContext>()
++                .RunAsPlatform("stale-cart-cleanup"))
++            {
++                var repository = scope.ServiceProvider.GetRequiredService<ICartRepository>();
++                var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
++
++                var cutoffUtc = _timeProvider.GetUtcNow().UtcDateTime.AddDays(-30);
++                var deleted = await repository.DeleteStaleCartsAsync(cutoffUtc, stoppingToken);
++                await unitOfWork.SaveChangesAsync(stoppingToken);
++
++                _logger.LogInformation("Deleted {Count} stale ecommerce carts not updated in the last 30 days", deleted);
++            }
++        }
++        catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
++        {
++            _logger.LogError(ex, "Failed to delete stale ecommerce carts");
++        }
++    }
++}
+diff --git c/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs i/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+index c020aca..34a5ce9 100644
+--- c/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
++++ i/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+@@ -9,6 +9,7 @@ public interface ICartRepository : IRepository<EcommerceCart>
+     void RemoveItems(IEnumerable<EcommerceCartItem> items);
+     Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default);
+     Task AnonymizeCustomerCartsAsync(Guid customerId, CancellationToken cancellationToken = default);
++    Task<int> DeleteStaleCartsAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default);
+ 
+     Task<List<EcommerceCart>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default);
+ 
+diff --git c/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs i/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+index 958826f..ff550fe 100644
+--- c/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
++++ i/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+@@ -49,6 +49,28 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
+                 .SetProperty(c => c.UpdatedAt, now), cancellationToken);
+     }
+ 
++    public async Task<int> DeleteStaleCartsAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default)
++    {
++        try
++        {
++            return await _context.EcommerceCarts
++                .Where(c => c.UpdatedAt < cutoffUtc)
++                .ExecuteDeleteAsync(cancellationToken);
++        }
++        catch (InvalidOperationException)
++        {
++            var staleCarts = await _context.EcommerceCarts
++                .Where(c => c.UpdatedAt < cutoffUtc)
++                .Include(c => c.Items)
++                .ToListAsync(cancellationToken);
++
++            var count = staleCarts.Count;
++            _context.EcommerceCarts.RemoveRange(staleCarts);
++            await _context.SaveChangesAsync(cancellationToken);
++            return count;
++        }
++    }
++
+     public async Task<List<EcommerceCart>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default)
+     {
+         return await _context.EcommerceCarts
+diff --git c/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs i/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+index 2a52b63..cf67940 100644
+--- c/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
++++ i/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+@@ -17,6 +17,7 @@ public class JobsEnabledHostedServiceTests
+     private static readonly Type[] Workers =
+     [
+         typeof(RefreshTokenCleanupService),
++        typeof(StaleCartCleanupService),
+         typeof(MercadoPagoOAuthTokenRefreshService),
+         typeof(OrderReservationExpiryService),
+         typeof(WebhookEventProcessingService),
+diff --git c/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs i/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
+index f22bc55..ec3ffee 100644
+--- c/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
++++ i/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
+@@ -22,6 +22,7 @@ public class RunAsPlatformAllowlistTests
+         "src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs",
+         "src/api/ArggonStores.Api/Services/PlatformSubscriptionInvoiceService.cs",
+         "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs",
++        "src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs",
+         "src/api/ArggonStores.Api/Services/TrialLifecycleGapService.cs",
+         "src/api/ArggonStores.Api/Services/WebhookEventProcessingService.cs",
+         "src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs",

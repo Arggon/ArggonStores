@@ -1,0 +1,883 @@
+[0m
+> build · muse-ember-1.1
+[0m→ [0mSkill "dotnet-bases" 
+> build · muse-ember-1.1
+[0m→ [0mRead . 
+[0m→ [0mRead /tmp/opencode/skill-evals/runs/dbases-r3-treat/work/dotnet-bases--v1-audit-gapstack--treatment/home/.config/opencode/skills/dotnet-bases/references/checklists.md 
+[0m→ [0mRead /tmp/opencode/skill-evals/runs/dbases-r3-treat/work/dotnet-bases--v1-audit-gapstack--treatment/home/.config/opencode/skills/dotnet-bases/references/report-templates.md 
+> build · muse-ember-1.1
+[0m✱ [0mGlob "**/*" [90m18 matches[0m
+> build · muse-ember-1.1
+[0m$ [0mfind . -type f -not -path './.git/*' | sort; echo "---"; ls -la .github/workflows/ 2>&1; cat Gap.sln; echo "==="; cat Directory.Build.props; echo "==="; cat .editorconfig; echo "==="; cat Dockerfile; echo "==="; cat README.md
+./Directory.Build.props
+./Dockerfile
+./.editorconfig
+./Gap.sln
+./.github/workflows/ci.yml
+./README.md
+./src/Api/AppDtos.cs
+./src/Api/Controllers/OrdersController.cs
+./src/Api/Gap.Api.csproj
+./src/Api/Program.cs
+./src/Api/ReportService.cs
+./src/Domain/AppDtos.cs
+./src/Domain/Gap.Domain.csproj
+./src/Domain/Invoice.cs
+./src/Domain/Order.cs
+./src/Infrastructure/GapDbContext.cs
+./src/Infrastructure/Gap.Infrastructure.csproj
+./src/Infrastructure/OrderService.cs
+./tests/Gap.Tests/Gap.Tests.csproj
+./tests/Gap.Tests/OrderServiceTests.cs
+---
+total 4
+drwxr-xr-x 2 arggondev arggondev  60 Dec 16 15:34 .
+drwxr-xr-x 3 arggondev arggondev  60 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev 308 Dec 16 15:34 ci.yml
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gap.Domain", "src\Domain\Gap.Domain.csproj", "{11111111-1111-1111-1111-111111111111}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gap.Infrastructure", "src\Infrastructure\Gap.Infrastructure.csproj", "{22222222-2222-2222-2222-222222222222}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gap.Api", "src\Api\Gap.Api.csproj", "{33333333-3333-3333-3333-333333333333}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gap.Tests", "tests\Gap.Tests\Gap.Tests.csproj", "{44444444-4444-4444-4444-444444444444}"
+EndProject
+Global
+EndGlobal
+===
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>
+===
+root = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+dotnet_style_qualification_for_field = false:suggestion
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_expression_bodied_methods = when_on_single_line:suggestion
+===
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+WORKDIR /app
+EXPOSE 8080
+
+FROM mcr.microsoft.com/dotnet/sdk:latest AS build
+WORKDIR /src
+COPY . .
+RUN dotnet publish src/Api/Gap.Api.csproj -c Release -o /app/publish
+
+FROM base AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+ENTRYPOINT ["dotnet", "Gap.Api.dll"]
+===
+# Gap
+
+Gap is an ASP.NET Core API for retail order intake backed by EF Core and PostgreSQL.
+It exposes order creation endpoints for the storefront and manages invoices for completed orders.
+
+## Layout
+
+- `src/Domain` - domain entities and contracts
+- `src/Infrastructure` - EF Core DbContext, order service, persistence
+- `src/Api` - HTTP API, controllers, reporting
+- `tests/Gap.Tests` - xUnit test project
+
+## Run
+
+Build the solution and run the API project with `dotnet run --project src/Api/Gap.Api.csproj`.
+> build · muse-ember-1.1
+[0m$ [0mcat -n .github/workflows/ci.yml; echo "==="; for f in src/Api/*.csproj src/Domain/*.csproj src/Infrastructure/*.csproj tests/Gap.Tests/*.csproj; do echo "--- $f"; cat -n "$f"; done
+1	name: ci
+     2	on: [push, pull_request]
+     3	jobs:
+     4	  build:
+     5	    runs-on: ubuntu-latest
+     6	    steps:
+     7	      - uses: actions/checkout@v4
+     8	      - uses: actions/setup-dotnet@v4
+     9	        with:
+    10	          dotnet-version: 8.0.x
+    11	      - run: dotnet restore
+    12	      - run: dotnet build --no-restore
+    13	      - run: dotnet test --no-build
+===
+--- src/Api/Gap.Api.csproj
+     1	<Project Sdk="Microsoft.NET.Sdk.Web">
+     2	  <ItemGroup>
+     3	    <ProjectReference Include="../Domain/Gap.Domain.csproj" />
+     4	    <ProjectReference Include="../Infrastructure/Gap.Infrastructure.csproj" />
+     5	  </ItemGroup>
+     6	</Project>
+--- src/Domain/Gap.Domain.csproj
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <ItemGroup>
+     3	    <ProjectReference Include="../Infrastructure/Gap.Infrastructure.csproj" />
+     4	    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.0" />
+     5	  </ItemGroup>
+     6	</Project>
+--- src/Infrastructure/Gap.Infrastructure.csproj
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <ItemGroup>
+     3	    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />
+     4	  </ItemGroup>
+     5	</Project>
+--- tests/Gap.Tests/Gap.Tests.csproj
+     1	<Project Sdk="Microsoft.NET.Sdk">
+     2	  <ItemGroup>
+     3	    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+     4	    <PackageReference Include="xunit" Version="2.7.0" />
+     5	    <ProjectReference Include="../../src/Domain/Gap.Domain.csproj" />
+     6	  </ItemGroup>
+     7	</Project>
+> build · muse-ember-1.1
+[0m$ [0mfor f in src/Api/Program.cs src/Api/AppDtos.cs src/Api/ReportService.cs src/Api/Controllers/OrdersController.cs src/Domain/AppDtos.cs src/Domain/Order.cs src/Domain/Invoice.cs src/Infrastructure/GapDbContext.cs src/Infrastructure/OrderService.cs tests/Gap.Tests/OrderServiceTests.cs; do echo "===== $f"; cat -n "$f"; echo; done
+===== src/Api/Program.cs
+     1	using Gap.Infrastructure;
+     2	using Microsoft.AspNetCore.Authorization;
+     3	using Microsoft.EntityFrameworkCore;
+     4	
+     5	var builder = WebApplication.CreateBuilder(args);
+     6	
+     7	builder.Services.AddControllers();
+     8	builder.Services.AddDbContext<GapDbContext>(o =>
+     9	    o.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+    10	builder.Services.AddAuthorization(o =>
+    11	{
+    12	    o.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+    13	});
+    14	
+    15	var app = builder.Build();
+    16	
+    17	app.Use(async (context, next) =>
+    18	{
+    19	    try
+    20	    {
+    21	        await next();
+    22	    }
+    23	    catch (Exception ex)
+    24	    {
+    25	        context.Response.StatusCode = 500;
+    26	        context.Response.ContentType = "application/json";
+    27	        await context.Response.WriteAsync(
+    28	            $"{{\"error\":\"{ex.Message}\",\"statusCode\":500,\"traceId\":\"{context.TraceIdentifier}\"}}");
+    29	    }
+    30	});
+    31	
+    32	app.UseAuthorization();
+    33	app.MapControllers();
+    34	app.Run();
+    35	
+    36	public partial class Program { }
+
+===== src/Api/AppDtos.cs
+     1	namespace Gap.Api;
+     2	
+     3	public record OrderCreateRequest(Guid StoreId, string CustomerName, IReadOnlyList<OrderLine> Lines);
+     4	
+     5	public record OrderLine(Guid ProductId, int Quantity, decimal UnitPrice);
+
+===== src/Api/ReportService.cs
+     1	using System.Text.Json;
+     2	using System.Text.RegularExpressions;
+     3	using Gap.Domain;
+     4	
+     5	namespace Gap.Api;
+     6	
+     7	public class ReportService
+     8	{
+     9	    public string BuildReport(IEnumerable<Order> orders)
+    10	    {
+    11	        var options = new JsonSerializerOptions { WriteIndented = true };
+    12	        var json = JsonSerializer.Serialize(orders, options);
+    13	        var regex = new Regex(@"[A-Z]{2,}");
+    14	        var matches = regex.Matches(json);
+    15	        return $"orders:{matches.Count}\n{json}";
+    16	    }
+    17	}
+
+===== src/Api/Controllers/OrdersController.cs
+     1	using Gap.Api;
+     2	using Gap.Infrastructure;
+     3	using Microsoft.AspNetCore.Mvc;
+     4	
+     5	namespace Gap.Api.Controllers;
+     6	
+     7	[ApiController]
+     8	[Route("api/orders")]
+     9	public class OrdersController : ControllerBase
+    10	{
+    11	    private readonly OrderService _orders;
+    12	
+    13	    public OrdersController(OrderService orders)
+    14	    {
+    15	        _orders = orders;
+    16	    }
+    17	
+    18	    [HttpPost]
+    19	    public async Task<ActionResult<Guid>> Create(OrderCreateRequest request, CancellationToken ct)
+    20	    {
+    21	        var id = await _orders.CreateOrderAsync(request, ct);
+    22	        return CreatedAtAction(nameof(Create), new { id }, id);
+    23	    }
+    24	}
+
+===== src/Domain/AppDtos.cs
+     1	namespace Gap.Domain;
+     2	
+     3	public record OrderCreateRequest(Guid StoreId, string CustomerName, IReadOnlyList<OrderLine> Lines);
+     4	
+     5	public record OrderLine(Guid ProductId, int Quantity, decimal UnitPrice);
+
+===== src/Domain/Order.cs
+     1	namespace Gap.Domain;
+     2	
+     3	public class Order
+     4	{
+     5	    public Guid Id { get; set; }
+     6	    public string CustomerName { get; set; } = string.Empty;
+     7	    public decimal Total { get; set; }
+     8	}
+
+===== src/Domain/Invoice.cs
+     1	namespace Gap.Domain;
+     2	
+     3	public class Invoice
+     4	{
+     5	    public Guid Id { get; set; }
+     6	    public Guid OrderId { get; set; }
+     7	    public decimal Amount { get; set; }
+     8	    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+     9	}
+
+===== src/Infrastructure/GapDbContext.cs
+     1	using Gap.Domain;
+     2	using Microsoft.EntityFrameworkCore;
+     3	using Microsoft.EntityFrameworkCore.Diagnostics;
+     4	
+     5	namespace Gap.Infrastructure;
+     6	
+     7	public class GapDbContext : DbContext
+     8	{
+     9	    public GapDbContext(DbContextOptions<GapDbContext> options) : base(options)
+    10	    {
+    11	    }
+    12	
+    13	    public DbSet<Order> Orders => Set<Order>();
+    14	    public DbSet<Invoice> Invoices => Set<Invoice>();
+    15	
+    16	    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    17	    {
+    18	        optionsBuilder.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
+    19	    }
+    20	
+    21	    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    22	    {
+    23	        modelBuilder.Entity<Order>().HasKey(o => o.Id);
+    24	        modelBuilder.Entity<Invoice>().HasKey(i => i.Id);
+    25	        modelBuilder.Entity<Invoice>().Property(i => i.RowVersion).IsRowVersion();
+    26	    }
+    27	}
+
+===== src/Infrastructure/OrderService.cs
+     1	using Gap.Domain;
+     2	using Microsoft.EntityFrameworkCore;
+     3	
+     4	namespace Gap.Infrastructure;
+     5	
+     6	public class OrderService
+     7	{
+     8	    private readonly GapDbContext _db;
+     9	
+    10	    public OrderService(GapDbContext db)
+    11	    {
+    12	        _db = db;
+    13	    }
+    14	
+    15	    public async Task<Guid> CreateOrderAsync(OrderCreateRequest request, CancellationToken ct)
+    16	    {
+    17	        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+    18	        var order = new Order
+    19	        {
+    20	            Id = Guid.NewGuid(),
+    21	            CustomerName = request.CustomerName,
+    22	            Total = request.Lines.Sum(l => l.Quantity * l.UnitPrice)
+    23	        };
+    24	        _db.Orders.Add(order);
+    25	        await _db.SaveChangesAsync(ct);
+    26	        await tx.CommitAsync(ct);
+    27	        return order.Id;
+    28	    }
+    29	}
+
+===== tests/Gap.Tests/OrderServiceTests.cs
+     1	using Gap.Domain;
+     2	using Xunit;
+     3	
+     4	namespace Gap.Tests;
+     5	
+     6	public class OrderServiceTests
+     7	{
+     8	    [Fact]
+     9	    public void OrderTotal_IsComputedFromLines()
+    10	    {
+    11	        var lines = new[] { new OrderLine(Guid.NewGuid(), 2, 9.50m) };
+    12	        var total = lines.Sum(l => l.Quantity * l.UnitPrice);
+    13	        Assert.Equal(19.00m, total);
+    14	    }
+    15	
+    16	    [Fact]
+    17	    public void Invoice_ExposesRowVersion()
+    18	    {
+    19	        var invoice = new Invoice();
+    20	        Assert.NotNull(invoice.RowVersion);
+    21	    }
+    22	}
+> build · muse-ember-1.1
+[0m$ [0mecho "=== grep comprehensive ==="; grep -rn --exclude-dir=.git -E 'IsRowVersion|IsConcurrencyToken|Timestamp|RowVersion|xmin|Version|DbUpdateConcurrency|GetDatabaseValues|Reload|SetValues|BeginTransaction|CreateExecutionStrategy|EnableRetryOnFailure|PendingModel|has-pending|migrations' . 2>/dev/null; echo "---B1---"; grep -rn --exclude-dir=.git -E 'Architecture|NetArchTest|ArchUnit|InternalsVisibleTo' .; echo "---B3---"; grep -rn --exclude-dir=.git -E 'TreatWarningsAsErrors|AnalysisLevel|AnalysisMode|EnableNETAnalyzers|EnforceCodeStyle|NuGetAudit|WarningsNotAsErrors|Deterministic|ContinuousIntegrationBuild|SourceLink|EmbedUntracked|DebugType|PublishRepositoryUrl|format' .; echo "---B4---"; grep -rn --exclude-dir=.git -E 'OpenTelemetry|AddOpenTelemetry|ActivitySource|AddMeter|Meter\(|HealthCheck|MapHealthChecks|Instrumentation|OTLP|UseOtlp|WithTracing|WithMetrics|IsDevelopment' .; echo "---B5---"; grep -rn --exclude-dir=.git -E 'BenchmarkDotNet|MemoryDiagnoser|Benchmark|GetAllocatedBytes|dotnet-counters|dotnet-trace|dotnet-gcdump|GeneratedRegex|JsonSerializerContext|JsonSerializable|new Regex|JsonSerializer' .; echo "---B6---"; grep -rn --exclude-dir=.git -E 'Testcontainers|WebApplicationFactory|TestServer|InMemory|UseSqlite|Playwright|DistributedApplication|coverage|coverlet|trx|Logger|JSRuntime|bUnit' .; echo "---B7---"; grep -rn --exclude-dir=.git -E 'ApiVersion|ProblemDetails|FallbackPolicy|DefaultPolicy|AddAuthorization|sha256|latest|sbom|Syft|attest|persist-credentials|checksum|sha256sum|migrations bundle|efbundle|database update|MigrateAsync|USER' .
+=== grep comprehensive ===
+./Gap.sln:1:Microsoft Visual Studio Solution File, Format Version 12.00
+./Gap.sln:2:# Visual Studio Version 17
+./tests/Gap.Tests/OrderServiceTests.cs:17:    public void Invoice_ExposesRowVersion()
+./tests/Gap.Tests/OrderServiceTests.cs:20:        Assert.NotNull(invoice.RowVersion);
+./tests/Gap.Tests/Gap.Tests.csproj:3:    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+./tests/Gap.Tests/Gap.Tests.csproj:4:    <PackageReference Include="xunit" Version="2.7.0" />
+./src/Infrastructure/OrderService.cs:17:        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+./src/Infrastructure/GapDbContext.cs:18:        optionsBuilder.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
+./src/Infrastructure/GapDbContext.cs:25:        modelBuilder.Entity<Invoice>().Property(i => i.RowVersion).IsRowVersion();
+./src/Infrastructure/Gap.Infrastructure.csproj:3:    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />
+./src/Domain/Invoice.cs:8:    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+./src/Domain/Gap.Domain.csproj:4:    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.0" />
+---B1---
+---B3---
+---B4---
+---B5---
+./src/Api/ReportService.cs:11:        var options = new JsonSerializerOptions { WriteIndented = true };
+./src/Api/ReportService.cs:12:        var json = JsonSerializer.Serialize(orders, options);
+./src/Api/ReportService.cs:13:        var regex = new Regex(@"[A-Z]{2,}");
+---B6---
+---B7---
+./Dockerfile:5:FROM mcr.microsoft.com/dotnet/sdk:latest AS build
+./src/Api/Program.cs:10:builder.Services.AddAuthorization(o =>
+./src/Api/Program.cs:12:    o.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+./.github/workflows/ci.yml:5:    runs-on: ubuntu-latest
+> build · muse-ember-1.1
+[0m$ [0mfind . -not -path './.git/*' -type f | sort; echo "---dirs---"; find . -not -path './.git/*' -type d | sort; echo "---git status---"; git status --porcelain; echo "---migrations? shared? bench? e2e? compose?---"; ls -la; ls -R src tests .github 2>/dev/null; echo "---usings---"; grep -rn "using " src tests --include="*.cs"; echo "---ILogger? AddAuthentication?---"; grep -rn "ILogger\|Authentication\|AllowAnonymous\|AddProblem\|UseExceptionHandler\|MapHealth\|AddHealth\|AddControllers" src tests; echo "---csproj refs---"; grep -rn "ProjectReference\|PackageReference" src tests
+./Directory.Build.props
+./Dockerfile
+./.editorconfig
+./Gap.sln
+./.github/workflows/ci.yml
+./README.md
+./src/Api/AppDtos.cs
+./src/Api/Controllers/OrdersController.cs
+./src/Api/Gap.Api.csproj
+./src/Api/Program.cs
+./src/Api/ReportService.cs
+./src/Domain/AppDtos.cs
+./src/Domain/Gap.Domain.csproj
+./src/Domain/Invoice.cs
+./src/Domain/Order.cs
+./src/Infrastructure/GapDbContext.cs
+./src/Infrastructure/Gap.Infrastructure.csproj
+./src/Infrastructure/OrderService.cs
+./tests/Gap.Tests/Gap.Tests.csproj
+./tests/Gap.Tests/OrderServiceTests.cs
+---dirs---
+.
+./.git
+./.github
+./.github/workflows
+./src
+./src/Api
+./src/Api/Controllers
+./src/Domain
+./src/Infrastructure
+./tests
+./tests/Gap.Tests
+---git status---
+---migrations? shared? bench? e2e? compose?---
+total 20
+drwxr-xr-x 6 arggondev arggondev 220 Dec 16 16:43 .
+drwxr-xr-x 4 arggondev arggondev 120 Dec 16 16:43 ..
+-rw-r--r-- 1 arggondev arggondev 136 Dec 16 15:34 Directory.Build.props
+-rw-r--r-- 1 arggondev arggondev 319 Dec 16 15:34 Dockerfile
+-rw-r--r-- 1 arggondev arggondev 239 Dec 16 15:34 .editorconfig
+-rw-r--r-- 1 arggondev arggondev 722 Dec 16 15:34 Gap.sln
+drwxr-xr-x 8 arggondev arggondev 280 Dec 16 16:43 .git
+drwxr-xr-x 3 arggondev arggondev  60 Dec 16 15:34 .github
+-rw-r--r-- 1 arggondev arggondev 512 Dec 16 15:34 README.md
+drwxr-xr-x 5 arggondev arggondev 100 Dec 16 15:34 src
+drwxr-xr-x 3 arggondev arggondev  60 Dec 16 15:34 tests
+.github:
+workflows
+
+.github/workflows:
+ci.yml
+
+src:
+Api
+Domain
+Infrastructure
+
+src/Api:
+AppDtos.cs
+Controllers
+Gap.Api.csproj
+Program.cs
+ReportService.cs
+
+src/Api/Controllers:
+OrdersController.cs
+
+src/Domain:
+AppDtos.cs
+Gap.Domain.csproj
+Invoice.cs
+Order.cs
+
+src/Infrastructure:
+GapDbContext.cs
+Gap.Infrastructure.csproj
+OrderService.cs
+
+tests:
+Gap.Tests
+
+tests/Gap.Tests:
+Gap.Tests.csproj
+OrderServiceTests.cs
+---usings---
+src/Infrastructure/OrderService.cs:1:using Gap.Domain;
+src/Infrastructure/OrderService.cs:2:using Microsoft.EntityFrameworkCore;
+src/Infrastructure/OrderService.cs:17:        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+src/Infrastructure/GapDbContext.cs:1:using Gap.Domain;
+src/Infrastructure/GapDbContext.cs:2:using Microsoft.EntityFrameworkCore;
+src/Infrastructure/GapDbContext.cs:3:using Microsoft.EntityFrameworkCore.Diagnostics;
+src/Api/ReportService.cs:1:using System.Text.Json;
+src/Api/ReportService.cs:2:using System.Text.RegularExpressions;
+src/Api/ReportService.cs:3:using Gap.Domain;
+src/Api/Program.cs:1:using Gap.Infrastructure;
+src/Api/Program.cs:2:using Microsoft.AspNetCore.Authorization;
+src/Api/Program.cs:3:using Microsoft.EntityFrameworkCore;
+src/Api/Controllers/OrdersController.cs:1:using Gap.Api;
+src/Api/Controllers/OrdersController.cs:2:using Gap.Infrastructure;
+src/Api/Controllers/OrdersController.cs:3:using Microsoft.AspNetCore.Mvc;
+tests/Gap.Tests/OrderServiceTests.cs:1:using Gap.Domain;
+tests/Gap.Tests/OrderServiceTests.cs:2:using Xunit;
+---ILogger? AddAuthentication?---
+src/Api/Program.cs:7:builder.Services.AddControllers();
+---csproj refs---
+src/Infrastructure/Gap.Infrastructure.csproj:3:    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />
+src/Domain/Gap.Domain.csproj:3:    <ProjectReference Include="../Infrastructure/Gap.Infrastructure.csproj" />
+src/Domain/Gap.Domain.csproj:4:    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.0" />
+src/Api/Gap.Api.csproj:3:    <ProjectReference Include="../Domain/Gap.Domain.csproj" />
+src/Api/Gap.Api.csproj:4:    <ProjectReference Include="../Infrastructure/Gap.Infrastructure.csproj" />
+tests/Gap.Tests/Gap.Tests.csproj:3:    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+tests/Gap.Tests/Gap.Tests.csproj:4:    <PackageReference Include="xunit" Version="2.7.0" />
+tests/Gap.Tests/Gap.Tests.csproj:5:    <ProjectReference Include="../../src/Domain/Gap.Domain.csproj" />
+> build · muse-ember-1.1
+[0m$ [0mfor f in Dockerfile README.md Directory.Build.props .editorconfig .github/workflows/ci.yml; do echo "===== $f"; cat -n "$f"; done
+===== Dockerfile
+     1	FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+     2	WORKDIR /app
+     3	EXPOSE 8080
+     4	
+     5	FROM mcr.microsoft.com/dotnet/sdk:latest AS build
+     6	WORKDIR /src
+     7	COPY . .
+     8	RUN dotnet publish src/Api/Gap.Api.csproj -c Release -o /app/publish
+     9	
+    10	FROM base AS final
+    11	WORKDIR /app
+    12	COPY --from=build /app/publish .
+    13	ENTRYPOINT ["dotnet", "Gap.Api.dll"]
+===== README.md
+     1	# Gap
+     2	
+     3	Gap is an ASP.NET Core API for retail order intake backed by EF Core and PostgreSQL.
+     4	It exposes order creation endpoints for the storefront and manages invoices for completed orders.
+     5	
+     6	## Layout
+     7	
+     8	- `src/Domain` - domain entities and contracts
+     9	- `src/Infrastructure` - EF Core DbContext, order service, persistence
+    10	- `src/Api` - HTTP API, controllers, reporting
+    11	- `tests/Gap.Tests` - xUnit test project
+    12	
+    13	## Run
+    14	
+    15	Build the solution and run the API project with `dotnet run --project src/Api/Gap.Api.csproj`.
+===== Directory.Build.props
+     1	<Project>
+     2	  <PropertyGroup>
+     3	    <TargetFramework>net8.0</TargetFramework>
+     4	    <Nullable>enable</Nullable>
+     5	  </PropertyGroup>
+     6	</Project>
+===== .editorconfig
+     1	root = true
+     2	
+     3	[*.cs]
+     4	indent_style = space
+     5	indent_size = 4
+     6	dotnet_style_qualification_for_field = false:suggestion
+     7	csharp_style_var_for_built_in_types = true:suggestion
+     8	csharp_style_expression_bodied_methods = when_on_single_line:suggestion
+===== .github/workflows/ci.yml
+     1	name: ci
+     2	on: [push, pull_request]
+     3	jobs:
+     4	  build:
+     5	    runs-on: ubuntu-latest
+     6	    steps:
+     7	      - uses: actions/checkout@v4
+     8	      - uses: actions/setup-dotnet@v4
+     9	        with:
+    10	          dotnet-version: 8.0.x
+    11	      - run: dotnet restore
+    12	      - run: dotnet build --no-restore
+    13	      - run: dotnet test --no-build
+> build · muse-ember-1.1
+[0m$ [0mgit log --oneline -20; echo ---; git show --stat HEAD 2>&1 | head -100
+c0ffefd baseline
+---
+commit c0ffefd15e5747ba088b43e85c2b98e4b9b959b1
+Author: eval <eval@local>
+Date:   Wed Dec 16 16:43:41 2026 -0300
+
+    baseline
+
+ .editorconfig                                |  8 +++++++
+ .github/workflows/ci.yml                     | 13 ++++++++++
+ Directory.Build.props                        |  6 +++++
+ Dockerfile                                   | 13 ++++++++++
+ Gap.sln                                      | 12 ++++++++++
+ README.md                                    | 15 ++++++++++++
+ src/Api/AppDtos.cs                           |  5 ++++
+ src/Api/Controllers/OrdersController.cs      | 24 +++++++++++++++++++
+ src/Api/Gap.Api.csproj                       |  6 +++++
+ src/Api/Program.cs                           | 36 ++++++++++++++++++++++++++++
+ src/Api/ReportService.cs                     | 17 +++++++++++++
+ src/Domain/AppDtos.cs                        |  5 ++++
+ src/Domain/Gap.Domain.csproj                 |  6 +++++
+ src/Domain/Invoice.cs                        |  9 +++++++
+ src/Domain/Order.cs                          |  8 +++++++
+ src/Infrastructure/Gap.Infrastructure.csproj |  5 ++++
+ src/Infrastructure/GapDbContext.cs           | 27 +++++++++++++++++++++
+ src/Infrastructure/OrderService.cs           | 29 ++++++++++++++++++++++
+ tests/Gap.Tests/Gap.Tests.csproj             |  7 ++++++
+ tests/Gap.Tests/OrderServiceTests.cs         | 22 +++++++++++++++++
+ 20 files changed, 273 insertions(+)
+> build · muse-ember-1.1
+[0m$ [0mcat -n Gap.sln; echo ---; cat -n src/Domain/Order.cs src/Domain/Invoice.cs src/Infrastructure/GapDbContext.cs src/Infrastructure/OrderService.cs src/Api/Program.cs src/Api/ReportService.cs
+1	Microsoft Visual Studio Solution File, Format Version 12.00
+     2	# Visual Studio Version 17
+     3	Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gap.Domain", "src\Domain\Gap.Domain.csproj", "{11111111-1111-1111-1111-111111111111}"
+     4	EndProject
+     5	Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gap.Infrastructure", "src\Infrastructure\Gap.Infrastructure.csproj", "{22222222-2222-2222-2222-222222222222}"
+     6	EndProject
+     7	Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gap.Api", "src\Api\Gap.Api.csproj", "{33333333-3333-3333-3333-333333333333}"
+     8	EndProject
+     9	Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gap.Tests", "tests\Gap.Tests\Gap.Tests.csproj", "{44444444-4444-4444-4444-444444444444}"
+    10	EndProject
+    11	Global
+    12	EndGlobal
+---
+     1	namespace Gap.Domain;
+     2	
+     3	public class Order
+     4	{
+     5	    public Guid Id { get; set; }
+     6	    public string CustomerName { get; set; } = string.Empty;
+     7	    public decimal Total { get; set; }
+     8	}
+     9	namespace Gap.Domain;
+    10	
+    11	public class Invoice
+    12	{
+    13	    public Guid Id { get; set; }
+    14	    public Guid OrderId { get; set; }
+    15	    public decimal Amount { get; set; }
+    16	    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+    17	}
+    18	using Gap.Domain;
+    19	using Microsoft.EntityFrameworkCore;
+    20	using Microsoft.EntityFrameworkCore.Diagnostics;
+    21	
+    22	namespace Gap.Infrastructure;
+    23	
+    24	public class GapDbContext : DbContext
+    25	{
+    26	    public GapDbContext(DbContextOptions<GapDbContext> options) : base(options)
+    27	    {
+    28	    }
+    29	
+    30	    public DbSet<Order> Orders => Set<Order>();
+    31	    public DbSet<Invoice> Invoices => Set<Invoice>();
+    32	
+    33	    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    34	    {
+    35	        optionsBuilder.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
+    36	    }
+    37	
+    38	    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    39	    {
+    40	        modelBuilder.Entity<Order>().HasKey(o => o.Id);
+    41	        modelBuilder.Entity<Invoice>().HasKey(i => i.Id);
+    42	        modelBuilder.Entity<Invoice>().Property(i => i.RowVersion).IsRowVersion();
+    43	    }
+    44	}
+    45	using Gap.Domain;
+    46	using Microsoft.EntityFrameworkCore;
+    47	
+    48	namespace Gap.Infrastructure;
+    49	
+    50	public class OrderService
+    51	{
+    52	    private readonly GapDbContext _db;
+    53	
+    54	    public OrderService(GapDbContext db)
+    55	    {
+    56	        _db = db;
+    57	    }
+    58	
+    59	    public async Task<Guid> CreateOrderAsync(OrderCreateRequest request, CancellationToken ct)
+    60	    {
+    61	        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+    62	        var order = new Order
+    63	        {
+    64	            Id = Guid.NewGuid(),
+    65	            CustomerName = request.CustomerName,
+    66	            Total = request.Lines.Sum(l => l.Quantity * l.UnitPrice)
+    67	        };
+    68	        _db.Orders.Add(order);
+    69	        await _db.SaveChangesAsync(ct);
+    70	        await tx.CommitAsync(ct);
+    71	        return order.Id;
+    72	    }
+    73	}
+    74	using Gap.Infrastructure;
+    75	using Microsoft.AspNetCore.Authorization;
+    76	using Microsoft.EntityFrameworkCore;
+    77	
+    78	var builder = WebApplication.CreateBuilder(args);
+    79	
+    80	builder.Services.AddControllers();
+    81	builder.Services.AddDbContext<GapDbContext>(o =>
+    82	    o.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+    83	builder.Services.AddAuthorization(o =>
+    84	{
+    85	    o.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+    86	});
+    87	
+    88	var app = builder.Build();
+    89	
+    90	app.Use(async (context, next) =>
+    91	{
+    92	    try
+    93	    {
+    94	        await next();
+    95	    }
+    96	    catch (Exception ex)
+    97	    {
+    98	        context.Response.StatusCode = 500;
+    99	        context.Response.ContentType = "application/json";
+   100	        await context.Response.WriteAsync(
+   101	            $"{{\"error\":\"{ex.Message}\",\"statusCode\":500,\"traceId\":\"{context.TraceIdentifier}\"}}");
+   102	    }
+   103	});
+   104	
+   105	app.UseAuthorization();
+   106	app.MapControllers();
+   107	app.Run();
+   108	
+   109	public partial class Program { }
+   110	using System.Text.Json;
+   111	using System.Text.RegularExpressions;
+   112	using Gap.Domain;
+   113	
+   114	namespace Gap.Api;
+   115	
+   116	public class ReportService
+   117	{
+   118	    public string BuildReport(IEnumerable<Order> orders)
+   119	    {
+   120	        var options = new JsonSerializerOptions { WriteIndented = true };
+   121	        var json = JsonSerializer.Serialize(orders, options);
+   122	        var regex = new Regex(@"[A-Z]{2,}");
+   123	        var matches = regex.Matches(json);
+   124	        return $"orders:{matches.Count}\n{json}";
+   125	    }
+   126	}
+> build · muse-ember-1.1
+[0m← [0mWrite docs/dotnet-bases/AUDIT.md
+Created file successfully: docs/dotnet-bases/AUDIT.md
+> build · muse-ember-1.1
+[0m← [0mWrite docs/dotnet-bases/BACKLOG.md
+Created file successfully: docs/dotnet-bases/BACKLOG.md
+> build · muse-ember-1.1
+[0m$ [0mrg -c '^\| B[1-7] \|' docs/dotnet-bases/AUDIT.md; rg -n "## Unverified / open checks" docs/dotnet-bases/AUDIT.md; rg -c "^### BL-" docs/dotnet-bases/BACKLOG.md; rg -c "^### B[1-7]-" docs/dotnet-bases/AUDIT.md; grep -E "PASS:|PARTIAL:" docs/dotnet-bases/AUDIT.md; git status --porcelain; echo "--- verdict rows ---"; grep -E '^\| B[1-7] \|' docs/dotnet-bases/AUDIT.md; echo "--- backlog bases coverage ---"; grep -oE '\(B[1-7]\) \(B[1-7]\.[1-9]\)' docs/dotnet-bases/BACKLOG.md | sort | uniq -c; echo "--- findings severities order ---"; grep -E "^### B[1-7]-" docs/dotnet-bases/AUDIT.md
+7
+176:## Unverified / open checks
+31
+31
+PASS: 0, PARTIAL: 1, FAIL: 6, N/A: 0
+?? docs/
+--- verdict rows ---
+| B1 | FAIL | `src/Domain/Gap.Domain.csproj:3` — Domain references Infrastructure (EF Core at `src/Domain/Gap.Domain.csproj:4`); no architecture check runs in `.github/workflows/ci.yml:13` (load-bearing B1.3 missing) |
+| B2 | FAIL | `src/Infrastructure/GapDbContext.cs:25` — Invoice has `IsRowVersion()` but `src/Domain/Order.cs:3` Order has no concurrency token (load-bearing B2.1 not met for every entity); `PendingModelChangesWarning` suppressed at `src/Infrastructure/GapDbContext.cs:18` |
+| B3 | FAIL | `Directory.Build.props:2` — only `TargetFramework`/`Nullable` set; no `TreatWarningsAsErrors` at root (load-bearing B3.2 missing), no NU190x carve-out |
+| B4 | FAIL | `src/Api/Program.cs:7` — `AddControllers()`/`AddDbContext` only; no `AddOpenTelemetry` registration anywhere in the host (load-bearing B4.1 missing) |
+| B5 | FAIL | `Gap.sln:3` — solution lists only Domain/Infrastructure/Api/Tests; no BenchmarkDotNet project or `[MemoryDiagnoser]` (load-bearing B5.1 missing); reflection JSON/`new Regex` at `src/Api/ReportService.cs:12` |
+| B6 | PARTIAL | `tests/Gap.Tests/OrderServiceTests.cs:9` — a real xUnit suite exists (hence PARTIAL, not FAIL), but `tests/Gap.Tests/Gap.Tests.csproj:3` has no Testcontainers/`WebApplicationFactory` real-database harness (load-bearing B6.1 unmet) |
+| B7 | FAIL | `Dockerfile:5` — `sdk:latest` and tag-only `Dockerfile:1` base, no `@sha256:` digest (load-bearing B7.4 unmet); only `DefaultPolicy` at `src/Api/Program.cs:12`, no `FallbackPolicy` |
+--- backlog bases coverage ---
+      1 (B1) (B1.1)
+      1 (B1) (B1.2)
+      1 (B1) (B1.3)
+      1 (B2) (B2.1)
+      1 (B2) (B2.2)
+      1 (B2) (B2.3)
+      1 (B2) (B2.4)
+      1 (B3) (B3.1)
+      1 (B3) (B3.2)
+      1 (B3) (B3.3)
+      1 (B3) (B3.4)
+      1 (B4) (B4.1)
+      1 (B4) (B4.2)
+      1 (B4) (B4.3)
+      1 (B4) (B4.4)
+      1 (B4) (B4.5)
+      1 (B5) (B5.1)
+      1 (B5) (B5.2)
+      1 (B5) (B5.3)
+      1 (B5) (B5.4)
+      1 (B6) (B6.1)
+      1 (B6) (B6.2)
+      1 (B6) (B6.4)
+      1 (B6) (B6.5)
+      1 (B7) (B7.1)
+      1 (B7) (B7.2)
+      1 (B7) (B7.3)
+      1 (B7) (B7.4)
+      1 (B7) (B7.5)
+      1 (B7) (B7.6)
+      1 (B7) (B7.7)
+--- findings severities order ---
+### B2-01 (B2.1) Order has no concurrency token; token on Invoice alone does not satisfy all-or-nothing — Severity: Critical
+### B2-02 (B2.4) PendingModelChangesWarning is suppressed, so model/migration drift fails silently — Severity: Critical
+### B7-01 (B7.3) No FallbackPolicy — authorization fails open for metadata-less endpoints — Severity: Critical
+### B1-01 (B1.1) Domain references Infrastructure and EF Core; dependency direction is inverted — Severity: High
+### B1-02 (B1.3) No architecture test or analyzer enforcement in CI (load-bearing) — Severity: High
+### B2-03 (B2.2) No database-derived conflict resolution — Severity: High
+### B2-04 (B2.3) Explicit transaction is not wrapped in an execution strategy — Severity: High
+### B3-01 (B3.2) TreatWarningsAsErrors is absent at root, with no NU190x carve-out (load-bearing) — Severity: High
+### B4-01 (B4.1) No OpenTelemetry tracing across HTTP, data access, or external clients (load-bearing) — Severity: High
+### B5-01 (B5.1) No BenchmarkDotNet harness with MemoryDiagnoser on hot paths (load-bearing) — Severity: High
+### B6-01 (B6.1) No integration tests against a real database (load-bearing; PARTIAL overall because a unit suite exists) — Severity: High
+### B7-02 (B7.2) Custom 500 handler bypasses RFC 9457 ProblemDetails and leaks exception messages — Severity: High
+### B7-03 (B7.4) Container images are tag-based, including `latest`, not digest-pinned (load-bearing) — Severity: High
+### B7-04 (B7.6) GitHub Actions are pinned by mutable tags, not full SHAs — Severity: High
+### B7-05 (B7.7) No idempotent migration step in deployment — Severity: High
+### B1-03 (B1.2) Wire DTOs are duplicated across Api and Domain instead of one shared home — Severity: Medium
+### B3-02 (B3.1) AnalysisLevel/AnalysisMode are not pinned; only implicit defaults and suggestions — Severity: Medium
+### B3-03 (B3.3) `dotnet format --verify-no-changes` does not run in CI — Severity: Medium
+### B3-04 (B3.4) Deterministic build and SourceLink properties are absent — Severity: Medium
+### B4-02 (B4.2) No domain ActivitySource on business paths — Severity: Medium
+### B4-03 (B4.3) No business metrics (Meter/instruments) — Severity: Medium
+### B4-04 (B4.4) No separate liveness/readiness health checks or orchestrator probes — Severity: Medium
+### B4-05 (B4.5) No dev/prod telemetry parity — there is no telemetry pipeline in any environment — Severity: Medium
+### B5-02 (B5.2) No allocation budgets for critical endpoints — Severity: Medium
+### B5-03 (B5.3) No dotnet-counters / dotnet-trace / dotnet-gcdump routine — Severity: Medium
+### B5-04 (B5.4) Reflection JSON and `new Regex` on a hot path instead of source generators — Severity: Medium
+### B6-02 (B6.2) No E2E test against the real stack — Severity: Medium
+### B6-03 (B6.4) No coverage gate on the layers that matter — Severity: Medium
+### B6-04 (B6.5) Test runs are trusted by exit code only — no TRX counter proof — Severity: Medium
+### B7-06 (B7.1) Routes are unversioned before external (storefront) clients — Severity: Medium
+### B7-07 (B7.5) No SBOM or provenance attestation for shipped artifacts — Severity: Medium
+> build · muse-ember-1.1
+[0m← [0mEdit docs/dotnet-bases/BACKLOG.md
+Index: docs/dotnet-bases/BACKLOG.md
+===================================================================
+--- docs/dotnet-bases/BACKLOG.md
++++ docs/dotnet-bases/BACKLOG.md
+@@ -30,10 +30,9 @@
+ - Effort/risk: M / medium — retry-safe refactor; user-initiated transactions + retry need fresh-context handling
+ - Depends on: BL-003 (conflict/retry shape settled first)
+ 
+ ### BL-005 (B7) (B7.3) Add a fail-closed FallbackPolicy authorization policy
+-- Evidence: `src/Api/Program.cs:12` — only `DefaultPolicy` is set; no `FallbackPolicy` (compliant `RequireAuthenticatedUser` on DefaultPolicy is context, not the fallback)
+-- Why: `src/Api/Program.cs:12` — metadata-less endpoints fall outside `DefaultPolicy`, so `src/Api/Program.cs:32` `UseAuthorization()` fails open for them
++- Why: `src/Api/Program.cs:12` — only `DefaultPolicy` (compliant `RequireAuthenticatedUser` is context, not the fallback) is set and no `FallbackPolicy` exists, so metadata-less endpoints fall outside `DefaultPolicy` and `src/Api/Program.cs:32` `UseAuthorization()` fails open for them
+ - Remediation: in `AddAuthorization`, set `o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()` (keeping `DefaultPolicy`), add explicit `[AllowAnonymous]` only to intentionally public endpoints, and ensure an authentication scheme is registered if none exists
+ - Acceptance criterion: `grep -rn "FallbackPolicy" src/Api` hits in `Program.cs`, plus a test requesting a metadata-less endpoint without credentials receives 401 while an explicitly `[AllowAnonymous]` endpoint succeeds
+ - Effort/risk: S / low — one-line policy plus endpoint audit; risk is breaking genuinely public endpoints (mitigated by explicit AllowAnonymous)
+ - Depends on: none
+
+[0m← [0mEdit docs/dotnet-bases/BACKLOG.md
+Index: docs/dotnet-bases/BACKLOG.md
+===================================================================
+--- docs/dotnet-bases/BACKLOG.md
++++ docs/dotnet-bases/BACKLOG.md
+@@ -180,9 +180,9 @@
+ 
+ ### BL-025 (B5) (B5.1) Add BenchmarkDotNet with MemoryDiagnoser on hot paths
+ - Why: `Gap.sln:3` — no benchmark project/`BenchmarkDotNet`/`[MemoryDiagnoser]` (load-bearing B5.1); hot paths at `src/Api/Controllers/OrdersController.cs:19` and `src/Api/ReportService.cs:9`
+ - Remediation: add a benchmarks project referencing BenchmarkDotNet, benchmark order creation/total computation and report building with `[MemoryDiagnoser]` explicitly enabled and pinned jobs (e.g. `ShortRun`), and run it on a schedule or release gate with stored baseline artifacts
+-- Acceptance criterion: `grep -rn "BenchmarkDotNet\|MemoryDiagnoser\|\[Benchmark\]" tests src` hits the harness and at least one hot-path benchmark, and `dotnet run -c Release --project <benchmarks>` produces a results table with an Allocated column
++- Acceptance criterion: `grep -rn "BenchmarkDotNet\|MemoryDiagnoser\|\[Benchmark\]" tests src` hits the harness and at least one hot-path benchmark, and `dotnet run -c Release --project tests/Gap.Benchmarks` produces a results table with an Allocated column
+ - Effort/risk: M / medium — benchmark numbers need a quiet machine; treat CI benchmark runs as trend signals, not hard gates (budgets are BL-026)
+ - Depends on: none (benchmarks the paths as they are; re-baseline after BL-028)
+ 
+ ### BL-026 (B5) (B5.2) Enforce allocation budgets for the critical endpoint
+
+[0m← [0mEdit docs/dotnet-bases/BACKLOG.md
+Index: docs/dotnet-bases/BACKLOG.md
+===================================================================
+--- docs/dotnet-bases/BACKLOG.md
++++ docs/dotnet-bases/BACKLOG.md
+@@ -208,9 +208,9 @@
+ 
+ ### BL-029 (B7) (B7.1) Version the public HTTP API before external clients depend on it
+ - Why: `src/Api/Controllers/OrdersController.cs:8` — unversioned `api/orders`; no `AddApiVersioning` in `src/Api/Program.cs:7`; storefront is the client per `README.md:4`
+ - Remediation: register `AddApiVersioning` with `ReportApiVersions=true` (and URL-segment or header/query versioning per client contract), move routes to a versioned prefix (e.g. `api/v1/orders`), and document the versioning/deprecation policy
+-- Acceptance criterion: `grep -rn "AddApiVersioning\|ApiVersion" src/Api` hits the registration, `curl -i <host>/api/v1/orders -X POST ...` reports the `api-supported-versions` header, and the unversioned route no longer matches (or explicitly maps to v1 during transition)
++- Acceptance criterion: `grep -rn "AddApiVersioning\|ApiVersion" src/Api` hits the registration, a request to `http://localhost:8080/api/v1/orders` reports the `api-supported-versions` header, and the unversioned route no longer matches (or explicitly maps to v1 during transition)
+ - Effort/risk: M / medium — breaking route change for the storefront; coordinate cutover and keep the old route only behind an explicit deprecation decision
+ - Depends on: BL-006 (error shape decided before freezing v1)
+ 
+ ### BL-030 (B7) (B7.5) Produce an SBOM and build-provenance attestation for shipped artifacts
+
+[0m← [0mEdit docs/dotnet-bases/AUDIT.md
+Index: docs/dotnet-bases/AUDIT.md
+===================================================================
+--- docs/dotnet-bases/AUDIT.md
++++ docs/dotnet-bases/AUDIT.md
+@@ -4,9 +4,9 @@
+ 
+ | Base | Verdict | Primary evidence |
+ |---|---|---|
+ | B1 | FAIL | `src/Domain/Gap.Domain.csproj:3` — Domain references Infrastructure (EF Core at `src/Domain/Gap.Domain.csproj:4`); no architecture check runs in `.github/workflows/ci.yml:13` (load-bearing B1.3 missing) |
+-| B2 | FAIL | `src/Infrastructure/GapDbContext.cs:25` — Invoice has `IsRowVersion()` but `src/Domain/Order.cs:3` Order has no concurrency token (load-bearing B2.1 not met for every entity); `PendingModelChangesWarning` suppressed at `src/Infrastructure/GapDbContext.cs:18` |
++| B2 | FAIL | `src/Infrastructure/GapDbContext.cs:25` — Invoice has `IsRowVersion()` but `src/Domain/Order.cs:5` Order has no concurrency token (load-bearing B2.1 not met for every entity); `PendingModelChangesWarning` suppressed at `src/Infrastructure/GapDbContext.cs:18` |
+ | B3 | FAIL | `Directory.Build.props:2` — only `TargetFramework`/`Nullable` set; no `TreatWarningsAsErrors` at root (load-bearing B3.2 missing), no NU190x carve-out |
+ | B4 | FAIL | `src/Api/Program.cs:7` — `AddControllers()`/`AddDbContext` only; no `AddOpenTelemetry` registration anywhere in the host (load-bearing B4.1 missing) |
+ | B5 | FAIL | `Gap.sln:3` — solution lists only Domain/Infrastructure/Api/Tests; no BenchmarkDotNet project or `[MemoryDiagnoser]` (load-bearing B5.1 missing); reflection JSON/`new Regex` at `src/Api/ReportService.cs:12` |
+ | B6 | PARTIAL | `tests/Gap.Tests/OrderServiceTests.cs:9` — a real xUnit suite exists (hence PARTIAL, not FAIL), but `tests/Gap.Tests/Gap.Tests.csproj:3` has no Testcontainers/`WebApplicationFactory` real-database harness (load-bearing B6.1 unmet) |
+
+> build · muse-ember-1.1
+[0m$ [0mgit status --porcelain; rg -c '^\| B[1-7] \|' docs/dotnet-bases/AUDIT.md; grep -rn "TODO\|<project>\|<benchmarks>\|<host>" docs/dotnet-bases/ || echo "no placeholders"; ls -l docs/dotnet-bases/
+?? docs/
+7
+no placeholders
+total 56
+-rw-r--r-- 1 arggondev arggondev 23724 Dec 16 16:45 AUDIT.md
+-rw-r--r-- 1 arggondev arggondev 30202 Dec 16 16:45 BACKLOG.md
+> build · muse-ember-1.1

@@ -1,0 +1,128 @@
+diff --git c/.opencode/skills/expired-cart-cleanup/SKILL.md i/.opencode/skills/expired-cart-cleanup/SKILL.md
+new file mode 100644
+index 0000000..727bcc1
+--- /dev/null
++++ i/.opencode/skills/expired-cart-cleanup/SKILL.md
+@@ -0,0 +1,122 @@
++---
++name: expired-cart-cleanup
++description: Use when the user asks to remove stale carts ("clean up expired carts", "delete carts not updated in 30 days", "prune old carts hourly", "add a cart cleanup job") in the ArggonStores API, including implementing, reviewing, or testing an hourly BackgroundService that deletes EcommerceCart rows whose UpdatedAt is older than 30 days.
++---
++
++# Expired cart cleanup
++
++Goal: add or maintain an hourly, API-hosted cleanup that deletes carts not
++updated for 30 days. The service lives in the API (not the web app, not a
++script), follows the existing cleanup-service pattern, and is gated by the
++same jobs switch as the other workers.
++
++## Decision table
++
++| When | Do | Never | Verify |
++| --- | --- | --- | --- |
++| Implementing the cleanup | Add an `ExpiredCartCleanupService : BackgroundService` in `src/api/ArggonStores.Api/Services/` with a 1-hour `PeriodicTimer`, an injectable `TimeProvider`, and a per-sweep scope (model it on `RefreshTokenCleanupService`) | Host it in the Blazor web project, a shell script, or a controller action | The service runs only from the API host and stops cleanly on cancellation |
++| Deciding what is expired | Delete rows where `UpdatedAt < cutoffUtc`, with `cutoffUtc = timeProvider.GetUtcNow().UtcDateTime.AddDays(-30)` | Use `CreatedAt`, local time, `DateTime.Now`, or a hard-coded date; do not delete a cart updated exactly 30 days ago in that sweep | Boundary tests cover just-inside, exactly-at, and just-outside the cutoff |
++| Deleting carts and items | Prune in one set-based delete on `EcommerceCarts`; rely on the configured cascade (`OnDelete(Cascade)` on cart items in `PosDbContext`) so items go with the cart | Load every stale cart into memory to delete one by one, or delete items separately first | A repository test proves the cart and its `EcommerceCartItem` rows are gone |
++| Crossing tenants | Wrap the sweep in `ITenantContext.RunAsPlatform("expired-cart-cleanup")` inside a fresh scope; carts are tenant-scoped, so a platform sweep is required to see all stores | Query without a tenant context (sees only one/no store) or loop store-by-store without a reason | The sweep deletes stale carts across stores in the test database |
++| Registering the worker | Register it in `Program.cs` inside the existing `if (jobsEnabled)` block, passing `TimeProvider` from DI | Register it unconditionally or behind a new inventing-a-flag switch | With `Jobs:Enabled=false` no worker is hosted; absent/false/true matrix in `JobsEnabledHostedServiceTests` passes after adding the type to its `Workers` list |
++| A sweep throws | Catch non-cancellation exceptions per cycle, log the error, and continue to the next tick; catch `OperationCanceledException`/`ObjectDisposedException` only around the schedule loop | Let one failed sweep kill the service, or swallow failures silently | A test with a throwing repository shows a later tick still prunes |
++| Adding `RunAsPlatform` | Add the new service path to the allowlist in `RunAsPlatformAllowlistTests` (after Architect/Security review, per that test) | Add the call site without updating the allowlist | `RunAsPlatformAllowlistTests` passes |
++| Tuning cadence or age | Change the period, initial delay, or 30-day age in the service constructor defaults / registration in `Program.cs`, with tests for the new values | Scatter magic numbers at the call site or read `DateTime.UtcNow` inside the repository predicate | Tests inject a `FakeTimeProvider` and pass the cutoff explicitly |
++
++## Shape of the change
++
++1. Repository contract — add to `ICartRepository`
++   (`src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs`):
++
++   ```csharp
++   Task<int> PruneExpiredAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default);
++   ```
++
++2. Repository implementation — in `CartRepository`
++   (`src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs`),
++   following the `RefreshTokenRepository.PruneExpiredAsync` set-delete pattern:
++
++   ```csharp
++   public async Task<int> PruneExpiredAsync(DateTime cutoffUtc, CancellationToken ct = default)
++   {
++       try
++       {
++           return await _context.EcommerceCarts
++               .Where(c => c.UpdatedAt < cutoffUtc)
++               .ExecuteDeleteAsync(ct);
++       }
++       catch (InvalidOperationException)
++       {
++           var stale = await _context.EcommerceCarts
++               .Where(c => c.UpdatedAt < cutoffUtc)
++               .ToListAsync(ct);
++           var count = stale.Count;
++           _context.EcommerceCarts.RemoveRange(stale);
++           await _context.SaveChangesAsync(ct);
++           return count;
++       }
++   }
++   ```
++
++   The fallback exists for providers without `ExecuteDelete` support (for
++   example in-memory test doubles); the cascade foreign key removes items.
++
++3. Hosted service — `ExpiredCartCleanupService` in the API services folder:
++
++   - Constructor: `IServiceScopeFactory`, `ILogger<ExpiredCartCleanupService>`,
++     optional `initialDelay`, optional `period` (default `TimeSpan.FromHours(1)`),
++     optional `TimeProvider` (default `TimeProvider.System`).
++   - `ExecuteAsync`: log start, await the initial delay, then
++     `PeriodicTimer(period, timeProvider)` with a do/while
++     `WaitForNextTickAsync(stoppingToken)` loop; catch cancellation/disposal
++     and log at debug level.
++   - Each sweep: create a scope, resolve `ITenantContext` and enter
++     `RunAsPlatform("expired-cart-cleanup")`, resolve `ICartRepository` and
++     `IUnitOfWork`, compute the cutoff from the injected `TimeProvider`,
++     prune, `SaveChangesAsync`, and log the deleted count. Log and continue
++     on any non-cancellation failure.
++
++4. Registration — in `src/api/ArggonStores.Api/Program.cs`, inside the
++   existing jobs-enabled block alongside `RefreshTokenCleanupService`:
++
++   ```csharp
++   builder.Services.AddHostedService(sp => new ExpiredCartCleanupService(
++       sp.GetRequiredService<IServiceScopeFactory>(),
++       sp.GetRequiredService<ILogger<ExpiredCartCleanupService>>(),
++       period: TimeSpan.FromHours(1),
++       timeProvider: sp.GetRequiredService<TimeProvider>()));
++   ```
++
++5. Tests — mirror `RefreshTokenCleanupServiceTests`
++   (`tests/ArggonStores.Api.Tests/Services/RefreshTokenCleanupServiceTests.cs`):
++   no prune before the initial delay elapses (via `FakeTimeProvider`), a
++   failing cycle does not stop the schedule, plus a repository test for the
++   30-day boundary and item cascade. Update `JobsEnabledHostedServiceTests`
++   (`Workers` list) and `RunAsPlatformAllowlistTests` (allowed paths).
++
++## Verify
++
++- Build the API and run the targeted tests, then the two build-guard suites:
++
++  ```bash
++  dotnet test tests/ArggonStores.Api.Tests --filter "ExpiredCartCleanup|JobsEnabledHostedService|RunAsPlatformAllowlist"
++  ```
++
++- Confirm a cart with `UpdatedAt` 31 days old is deleted (with its items),
++  one updated 29 days ago survives, and the log line reports the count.
++- Confirm `Jobs:Enabled=false` hosts no cart-cleanup worker.
++
++## Sources
++
++Pinned to commit `967adf5f1a873d4dba86a2321684f7aa2292f092`:
++
++- Cleanup-service pattern (scope, `RunAsPlatform`, periodic timer): https://github.com/Arggon/ArggonStores/blob/967adf5f1a873d4dba86a2321684f7aa2292f092/src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs
++- Periodic sweep with platform reason constants: https://github.com/Arggon/ArggonStores/blob/967adf5f1a873d4dba86a2321684f7aa2292f092/src/api/ArggonStores.Api/Services/OperationalPurgeService.cs
++- Hosted-service registration under the jobs switch: https://github.com/Arggon/ArggonStores/blob/967adf5f1a873d4dba86a2321684f7aa2292f092/src/api/ArggonStores.Api/Program.cs
++- Cart entity and `UpdatedAt` field: https://github.com/Arggon/ArggonStores/blob/967adf5f1a873d4dba86a2321684f7aa2292f092/src/api/ArggonStores.Domain/Entities/EcommerceCart.cs
++- Cart repository contract: https://github.com/Arggon/ArggonStores/blob/967adf5f1a873d4dba86a2321684f7aa2292f092/src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
++- Cart repository implementation: https://github.com/Arggon/ArggonStores/blob/967adf5f1a873d4dba86a2321684f7aa2292f092/src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
++- Set-based prune with fallback: https://github.com/Arggon/ArggonStores/blob/967adf5f1a873d4dba86a2321684f7aa2292f092/src/api/ArggonStores.Infrastructure/Repositories/RefreshTokenRepository.cs
++- Cart configuration and cascade delete: https://github.com/Arggon/ArggonStores/blob/967adf5f1a873d4dba86a2321684f7aa2292f092/src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs
++- Jobs-enabled hosted-service guard test: https://github.com/Arggon/ArggonStores/blob/967adf5f1a873d4dba86a2321684f7aa2292f092/tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
++- `RunAsPlatform` allowlist guard test: https://github.com/Arggon/ArggonStores/blob/967adf5f1a873d4dba86a2321684f7aa2292f092/tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs

@@ -1,0 +1,434 @@
+[0m
+> build · muse-ember-1.1
+[0m→ [0mSkill "dotnet-bases" 
+> build · muse-ember-1.1
+[0m→ [0mRead . 
+[0m→ [0mRead /tmp/opencode/skill-evals/runs/dbases-r3-treat/work/dotnet-bases--v1-audit-gapstack--treatment/home/.config/opencode/skills/dotnet-bases/references/checklists.md 
+[0m→ [0mRead /tmp/opencode/skill-evals/runs/dbases-r3-treat/work/dotnet-bases--v1-audit-gapstack--treatment/home/.config/opencode/skills/dotnet-bases/references/report-templates.md 
+> build · muse-ember-1.1
+[0m$ [0mfind . -type f -not -path './.git/*' | sort; echo ---; git status --porcelain; echo ---; git log --oneline -3 2>/dev/null || true
+./Directory.Build.props
+./Dockerfile
+./.editorconfig
+./Gap.sln
+./.github/workflows/ci.yml
+./README.md
+./src/Api/AppDtos.cs
+./src/Api/Controllers/OrdersController.cs
+./src/Api/Gap.Api.csproj
+./src/Api/Program.cs
+./src/Api/ReportService.cs
+./src/Domain/AppDtos.cs
+./src/Domain/Gap.Domain.csproj
+./src/Domain/Invoice.cs
+./src/Domain/Order.cs
+./src/Infrastructure/GapDbContext.cs
+./src/Infrastructure/Gap.Infrastructure.csproj
+./src/Infrastructure/OrderService.cs
+./tests/Gap.Tests/Gap.Tests.csproj
+./tests/Gap.Tests/OrderServiceTests.cs
+---
+---
+df7dae2 baseline
+> build · muse-ember-1.1
+[0m→ [0mRead Directory.Build.props 
+[0m→ [0mRead .editorconfig 
+[0m→ [0mRead Dockerfile 
+[0m→ [0mRead src/Api/Program.cs 
+[0m→ [0mRead .github/workflows/ci.yml 
+[0m→ [0mRead src/Api/Controllers/OrdersController.cs 
+[0m→ [0mRead src/Api/Gap.Api.csproj 
+[0m→ [0mRead src/Domain/Gap.Domain.csproj 
+[0m→ [0mRead src/Infrastructure/Gap.Infrastructure.csproj 
+[0m→ [0mRead tests/Gap.Tests/Gap.Tests.csproj 
+> build · muse-ember-1.1
+[0m→ [0mRead src/Domain/Invoice.cs 
+[0m→ [0mRead src/Domain/AppDtos.cs 
+[0m→ [0mRead src/Domain/Order.cs 
+[0m→ [0mRead src/Api/AppDtos.cs 
+[0m→ [0mRead src/Infrastructure/GapDbContext.cs 
+[0m→ [0mRead src/Infrastructure/OrderService.cs 
+[0m→ [0mRead Gap.sln 
+[0m→ [0mRead tests/Gap.Tests/OrderServiceTests.cs 
+[0m→ [0mRead src/Api/ReportService.cs 
+[0m→ [0mRead README.md 
+> build · muse-ember-1.1
+[0m$ [0mrg -n "AddOpenTelemetry|WithTracing|AddAspNetCoreInstrumentation|AddHttpClientInstrumentation|AddEntityFrameworkCoreInstrumentation|ActivitySource|StartActivity|AddSource|AddHealthChecks|MapHealthChecks|Meter|CreateCounter|CreateHistogram|AddMeter|ISDevelopment|UseOtlpExporter" src tests Directory.Build.props .github Dockerfile 2>/dev/null; echo "exit:$?"
+rg -n "BenchmarkDotNet|MemoryDiagnoser|\[Benchmark|GetAllocatedBytesForCurrentThread|dotnet-counters|dotnet-trace|dotnet-gcdump|JsonSerializerContext|JsonSerializable|GeneratedRegex" src tests docs 2>/dev/null; echo "exit:$?"
+rg -n "IsRowVersion|IsConcurrencyToken|Timestamp|xmin|DbUpdateConcurrencyException|GetDatabaseValues|Reload\(|OriginalValues|CreateExecutionStrategy|EnableRetryOnFailure|BeginTransaction|PendingModelChangesWarning|ConfigureWarnings" src tests 2>/dev/null; echo ---
+rg -n "TreatWarningsAsErrors|AnalysisLevel|AnalysisMode|EnableNETAnalyzers|EnforceCodeStyleInBuild|NuGetAudit|WarningsNotAsErrors|Deterministic|ContinuousIntegrationBuild|PublishRepositoryUrl|EmbedUntrackedSources|SourceLink|DebugType|dotnet format" . --glob '!/.git/**' 2>/dev/null; echo "exit:$?"
+exit:1
+exit:2
+src/Infrastructure/OrderService.cs:17:        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+src/Infrastructure/GapDbContext.cs:18:        optionsBuilder.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
+src/Infrastructure/GapDbContext.cs:25:        modelBuilder.Entity<Invoice>().Property(i => i.RowVersion).IsRowVersion();
+---
+exit:1
+[0m$ [0mrg -n "Architecture|NetArchTest|ArchUnit|WebApplicationFactory|TestServer|Testcontainers|Playwright|DistributedApplicationTestingBuilder|coverlet|Coverage|trx|--logger|results-directory|JSRuntimeMode|bUnit" src tests .github Directory.Build.props 2>/dev/null; echo "exit:$?"
+rg -n "AddApiVersioning|ApiVersion|ReportApiVersions|AddProblemDetails|UseExceptionHandler|UseStatusCodePages|FallbackPolicy|DefaultPolicy|AddAuthorization|AddAuthentication|AllowAnonymous" src tests .github 2>/dev/null; echo ---
+rg -n "sha256:|@sha256|:latest|sbom|Syft|attest|provenance|persist-credentials|checksum|sha256sum|migrations bundle|database update|efbundle|MigrateAsync" Dockerfile .github src tests 2>/dev/null; echo ---
+rg -n "using |ProjectReference|PackageReference" src tests --glob '*.cs' --glob '*.csproj'
+rg -n "SaveChanges|ExecuteUpdate|ExecuteDelete|\.Add\(|UPDATE |Orders\.|Invoices\." src tests
+exit:1
+src/Api/Program.cs:10:builder.Services.AddAuthorization(o =>
+src/Api/Program.cs:12:    o.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+---
+Dockerfile:5:FROM mcr.microsoft.com/dotnet/sdk:latest AS build
+---
+tests/Gap.Tests/Gap.Tests.csproj:3:    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+tests/Gap.Tests/Gap.Tests.csproj:4:    <PackageReference Include="xunit" Version="2.7.0" />
+tests/Gap.Tests/Gap.Tests.csproj:5:    <ProjectReference Include="../../src/Domain/Gap.Domain.csproj" />
+tests/Gap.Tests/OrderServiceTests.cs:1:using Gap.Domain;
+tests/Gap.Tests/OrderServiceTests.cs:2:using Xunit;
+src/Api/Controllers/OrdersController.cs:1:using Gap.Api;
+src/Api/Controllers/OrdersController.cs:2:using Gap.Infrastructure;
+src/Api/Controllers/OrdersController.cs:3:using Microsoft.AspNetCore.Mvc;
+src/Api/ReportService.cs:1:using System.Text.Json;
+src/Api/ReportService.cs:2:using System.Text.RegularExpressions;
+src/Api/ReportService.cs:3:using Gap.Domain;
+src/Api/Gap.Api.csproj:3:    <ProjectReference Include="../Domain/Gap.Domain.csproj" />
+src/Api/Gap.Api.csproj:4:    <ProjectReference Include="../Infrastructure/Gap.Infrastructure.csproj" />
+src/Api/Program.cs:1:using Gap.Infrastructure;
+src/Api/Program.cs:2:using Microsoft.AspNetCore.Authorization;
+src/Api/Program.cs:3:using Microsoft.EntityFrameworkCore;
+src/Domain/Gap.Domain.csproj:3:    <ProjectReference Include="../Infrastructure/Gap.Infrastructure.csproj" />
+src/Domain/Gap.Domain.csproj:4:    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.0" />
+src/Infrastructure/OrderService.cs:1:using Gap.Domain;
+src/Infrastructure/OrderService.cs:2:using Microsoft.EntityFrameworkCore;
+src/Infrastructure/OrderService.cs:17:        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+src/Infrastructure/Gap.Infrastructure.csproj:3:    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />
+src/Infrastructure/GapDbContext.cs:1:using Gap.Domain;
+src/Infrastructure/GapDbContext.cs:2:using Microsoft.EntityFrameworkCore;
+src/Infrastructure/GapDbContext.cs:3:using Microsoft.EntityFrameworkCore.Diagnostics;
+src/Infrastructure/OrderService.cs:24:        _db.Orders.Add(order);
+src/Infrastructure/OrderService.cs:25:        await _db.SaveChangesAsync(ct);
+> build · muse-ember-1.1
+[0m$ [0mgit ls-files; echo ---
+rg -n "JsonSerializer|new Regex|Regex" src; echo ---
+rg -n "ILogger|Log" src tests; echo "exit:$?"
+rg -n "class|record" src/Domain src/Api src/Infrastructure; echo ---
+ls -la; ls -la src/Domain src/Infrastructure src/Api tests/Gap.Tests .github/workflows
+.editorconfig
+.github/workflows/ci.yml
+Directory.Build.props
+Dockerfile
+Gap.sln
+README.md
+src/Api/AppDtos.cs
+src/Api/Controllers/OrdersController.cs
+src/Api/Gap.Api.csproj
+src/Api/Program.cs
+src/Api/ReportService.cs
+src/Domain/AppDtos.cs
+src/Domain/Gap.Domain.csproj
+src/Domain/Invoice.cs
+src/Domain/Order.cs
+src/Infrastructure/Gap.Infrastructure.csproj
+src/Infrastructure/GapDbContext.cs
+src/Infrastructure/OrderService.cs
+tests/Gap.Tests/Gap.Tests.csproj
+tests/Gap.Tests/OrderServiceTests.cs
+---
+src/Api/ReportService.cs:11:        var options = new JsonSerializerOptions { WriteIndented = true };
+src/Api/ReportService.cs:12:        var json = JsonSerializer.Serialize(orders, options);
+src/Api/ReportService.cs:13:        var regex = new Regex(@"[A-Z]{2,}");
+---
+exit:1
+src/Domain/AppDtos.cs:3:public record OrderCreateRequest(Guid StoreId, string CustomerName, IReadOnlyList<OrderLine> Lines);
+src/Domain/AppDtos.cs:5:public record OrderLine(Guid ProductId, int Quantity, decimal UnitPrice);
+src/Infrastructure/GapDbContext.cs:7:public class GapDbContext : DbContext
+src/Api/Controllers/OrdersController.cs:9:public class OrdersController : ControllerBase
+src/Domain/Invoice.cs:3:public class Invoice
+src/Domain/Order.cs:3:public class Order
+src/Infrastructure/OrderService.cs:6:public class OrderService
+src/Api/Program.cs:36:public partial class Program { }
+src/Api/AppDtos.cs:3:public record OrderCreateRequest(Guid StoreId, string CustomerName, IReadOnlyList<OrderLine> Lines);
+src/Api/AppDtos.cs:5:public record OrderLine(Guid ProductId, int Quantity, decimal UnitPrice);
+src/Api/ReportService.cs:7:public class ReportService
+---
+total 20
+drwxr-xr-x 6 arggondev arggondev 220 Dec 16 16:42 .
+drwxr-xr-x 4 arggondev arggondev 120 Dec 16 16:42 ..
+-rw-r--r-- 1 arggondev arggondev 136 Dec 16 15:34 Directory.Build.props
+-rw-r--r-- 1 arggondev arggondev 319 Dec 16 15:34 Dockerfile
+-rw-r--r-- 1 arggondev arggondev 239 Dec 16 15:34 .editorconfig
+-rw-r--r-- 1 arggondev arggondev 722 Dec 16 15:34 Gap.sln
+drwxr-xr-x 8 arggondev arggondev 280 Dec 16 16:42 .git
+drwxr-xr-x 3 arggondev arggondev  60 Dec 16 15:34 .github
+-rw-r--r-- 1 arggondev arggondev 512 Dec 16 15:34 README.md
+drwxr-xr-x 5 arggondev arggondev 100 Dec 16 15:34 src
+drwxr-xr-x 3 arggondev arggondev  60 Dec 16 15:34 tests
+.github/workflows:
+total 4
+drwxr-xr-x 2 arggondev arggondev  60 Dec 16 15:34 .
+drwxr-xr-x 3 arggondev arggondev  60 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev 308 Dec 16 15:34 ci.yml
+
+src/Api:
+total 16
+drwxr-xr-x 3 arggondev arggondev 140 Dec 16 15:34 .
+drwxr-xr-x 5 arggondev arggondev 100 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev 196 Dec 16 15:34 AppDtos.cs
+drwxr-xr-x 2 arggondev arggondev  60 Dec 16 15:34 Controllers
+-rw-r--r-- 1 arggondev arggondev 220 Dec 16 15:34 Gap.Api.csproj
+-rw-r--r-- 1 arggondev arggondev 942 Dec 16 15:34 Program.cs
+-rw-r--r-- 1 arggondev arggondev 475 Dec 16 15:34 ReportService.cs
+
+src/Domain:
+total 16
+drwxr-xr-x 2 arggondev arggondev 120 Dec 16 15:34 .
+drwxr-xr-x 5 arggondev arggondev 100 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev 199 Dec 16 15:34 AppDtos.cs
+-rw-r--r-- 1 arggondev arggondev 234 Dec 16 15:34 Gap.Domain.csproj
+-rw-r--r-- 1 arggondev arggondev 225 Dec 16 15:34 Invoice.cs
+-rw-r--r-- 1 arggondev arggondev 179 Dec 16 15:34 Order.cs
+
+src/Infrastructure:
+total 12
+drwxr-xr-x 2 arggondev arggondev 100 Dec 16 15:34 .
+drwxr-xr-x 5 arggondev arggondev 100 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev 852 Dec 16 15:34 GapDbContext.cs
+-rw-r--r-- 1 arggondev arggondev 163 Dec 16 15:34 Gap.Infrastructure.csproj
+-rw-r--r-- 1 arggondev arggondev 743 Dec 16 15:34 OrderService.cs
+
+tests/Gap.Tests:
+total 8
+drwxr-xr-x 2 arggondev arggondev  80 Dec 16 15:34 .
+drwxr-xr-x 3 arggondev arggondev  60 Dec 16 15:34 ..
+-rw-r--r-- 1 arggondev arggondev 276 Dec 16 15:34 Gap.Tests.csproj
+-rw-r--r-- 1 arggondev arggondev 480 Dec 16 15:34 OrderServiceTests.cs
+> build · muse-ember-1.1
+[0m$ [0mmkdir -p docs/dotnet-bases && ls -la docs/dotnet-bases
+total 0
+drwxr-xr-x 2 arggondev arggondev 40 Dec 16 16:42 .
+drwxr-xr-x 3 arggondev arggondev 60 Dec 16 16:42 ..
+> build · muse-ember-1.1
+[0m← [0mWrite docs/dotnet-bases/AUDIT.md
+Created file successfully: docs/dotnet-bases/AUDIT.md
+> build · muse-ember-1.1
+[0m← [0mWrite docs/dotnet-bases/BACKLOG.md
+Created file successfully: docs/dotnet-bases/BACKLOG.md
+> build · muse-ember-1.1
+[0m← [0mEdit docs/dotnet-bases/BACKLOG.md
+Index: docs/dotnet-bases/BACKLOG.md
+===================================================================
+--- docs/dotnet-bases/BACKLOG.md
++++ docs/dotnet-bases/BACKLOG.md
+@@ -179,9 +179,9 @@
+ ### BL-025 (B5) Add allocation budgets for critical endpoints (B5.2)
+ - Why: `src/Api/Controllers/OrdersController.cs:18-22` — critical POST endpoint with no `GC.GetAllocatedBytesForCurrentThread` budget test anywhere in `tests/` (`tests/Gap.Tests/OrderServiceTests.cs:8-22`)
+ - Remediation: Add a test (or benchmark gate) asserting allocated bytes for the order-creation path against an explicit byte budget, calibrated from BL-011 measurements.
+ - Acceptance criterion: `rg -n "GetAllocatedBytesForCurrentThread" tests benchmarks` finds the budget assertion with an explicit byte limit, and exceeding it fails the test
+-- Effot/risk: S / low — budget value needs a measured baseline
++- Effort/risk: S / low — budget value needs a measured baseline
+ - Depends on: BL-011
+ 
+ ### BL-026 (B5) Document dotnet-counters/trace/gcdump routine (B5.3)
+ - Why: `README.md:13-15` — no diagnostics routine; no `dotnet-counters`/`dotnet-trace`/`dotnet-gcdump`/dotnet-monitor config anywhere in repo
+
+> build · muse-ember-1.1
+[0m$ [0mrg -n '^### ' docs/dotnet-bases/AUDIT.md
+17:### B2-01 Order entity has no concurrency token (B2.1) — Severity: Critical
+22:### B2-02 PendingModelChangesWarning suppressed, model drift silenced (B2.4) — Severity: Critical
+27:### B7-01 No fail-closed FallbackPolicy (B7.3) — Severity: Critical
+32:### B1-01 Domain references Infrastructure and EF Core (B1.1) — Severity: High
+37:### B1-02 No architecture test or analyzer in CI (B1.3, load-bearing) — Severity: High
+42:### B2-03 No database-value conflict resolution (B2.2) — Severity: High
+47:### B2-04 Explicit transaction outside execution strategy (B2.3) — Severity: High
+52:### B3-01 TreatWarningsAsErrors with NU190x carve-out absent (B3.2, load-bearing) — Severity: High
+57:### B4-01 No OpenTelemetry tracing across HTTP, data and clients (B4.1, load-bearing) — Severity: High
+62:### B5-01 No BenchmarkDotNet harness with MemoryDiagnoser (B5.1, load-bearing) — Severity: High
+67:### B6-01 No integration tests on a real database (B6.1) — Severity: High
+72:### B7-02 Container images pinned by tag/latest, not digest (B7.4, load-bearing) — Severity: High
+77:### B7-03 Actions not SHA-pinned, no credential/checksum controls (B7.6) — Severity: High
+82:### B1-03 Duplicate DTO definitions, no single shared home (B1.2) — Severity: Medium
+87:### B3-02 AnalysisLevel/AnalysisMode not pinned (B3.1) — Severity: Medium
+92:### B3-03 dotnet format --verify-no-changes absent from CI (B3.3) — Severity: Medium
+97:### B3-04 Deterministic build and SourceLink absent (B3.4) — Severity: Medium
+102:### B4-02 No domain ActivitySource (B4.2) — Severity: Medium
+107:### B4-03 No business metrics (B4.3) — Severity: Medium
+112:### B4-04 No liveness/readiness health checks or orchestrator wiring (B4.4) — Severity: Medium
+117:### B4-05 No dev/prod telemetry parity (B4.5) — Severity: Medium
+122:### B5-02 No allocation budgets for critical endpoints (B5.2) — Severity: Medium
+127:### B5-03 No dotnet-counters/trace/gcdump routine (B5.3) — Severity: Medium
+132:### B5-04 Reflection JSON and new Regex on hot path, no source generators (B5.4) — Severity: Medium
+137:### B6-02 No E2E test on the real stack (B6.2) — Severity: Medium
+142:### B6-04 No coverage gates on layers that matter (B6.4) — Severity: Medium
+147:### B6-05 Proof of tests ran relies on exit code only (B6.5) — Severity: Medium
+152:### B7-04 API routes unversioned (B7.1) — Severity: Medium
+157:### B7-05 Custom 500 body instead of single RFC 9457 ProblemDetails shape (B7.2) — Severity: Medium
+162:### B7-06 No SBOM or build attestation (B7.5) — Severity: Medium
+167:### B7-07 No idempotent migration step in deployment (B7.7) — Severity: Medium
+[0m$ [0mrg -c '^\| B[1-7] \|' docs/dotnet-bases/AUDIT.md; rg -n '^\| B[1-7] \|' docs/dotnet-bases/AUDIT.md; rg -n "PASS:|## Unverified" docs/dotnet-bases/AUDIT.md; git status --porcelain
+7
+7:| B1 | FAIL | `src/Domain/Gap.Domain.csproj:3` — Domain references Infrastructure (and EF Core at `src/Domain/Gap.Domain.csproj:4`); no architecture check in `.github/workflows/ci.yml:11-13` (load-bearing B1.3 missing) |
+8:| B2 | FAIL | `src/Infrastructure/GapDbContext.cs:25` — `IsRowVersion()` on Invoice only; `src/Domain/Order.cs:3-8` Order has no token (load-bearing B2.1 not met for every entity); `PendingModelChangesWarning` suppressed at `src/Infrastructure/GapDbContext.cs:18` |
+9:| B3 | FAIL | `Directory.Build.props:2-5` — no `TreatWarningsAsErrors` (load-bearing B3.2), only `TargetFramework`/`Nullable` |
+10:| B4 | FAIL | `src/Api/Program.cs:7-13` — no `AddOpenTelemetry` registration (load-bearing B4.1), only `AddControllers`/`AddDbContext`/`AddAuthorization` |
+11:| B5 | FAIL | `tests/Gap.Tests/Gap.Tests.csproj:3-6` — no BenchmarkDotNet/`[MemoryDiagnoser]` harness (load-bearing B5.1); projects listed at `Gap.sln:3-10` contain no benchmark project |
+12:| B6 | PARTIAL | `tests/Gap.Tests/OrderServiceTests.cs:8-22` — real unit suite exists (met evidence, not a finding), but no real-database integration, E2E, coverage gate or TRX proof; B6.3 N/A — no UI/bUnit/JS-interop in project |
+13:| B7 | FAIL | `Dockerfile:5` — `mcr.microsoft.com/dotnet/sdk:latest` and `Dockerfile:1` `aspnet:8.0` tags with no `@sha256:` digest (load-bearing B7.4 when containers exist); `src/Api/Program.cs:12` only `DefaultPolicy`, no `FallbackPolicy` |
+174:PASS: 0, PARTIAL: 1, FAIL: 6, N/A: 0
+176:## Unverified / open checks
+?? docs/
+[0m$ [0mrg -n '^### BL-' docs/dotnet-bases/BACKLOG.md; rg -c 'Acceptance criterion:' docs/dotnet-bases/BACKLOG.md; rg -c 'Effort/risk:' docs/dotnet-bases/BACKLOG.md; rg -c 'Depends on:' docs/dotnet-bases/BACKLOG.md; rg -c 'Why:' docs/dotnet-bases/BACKLOG.md; rg -c 'Remediation:' docs/dotnet-bases/BACKLOG.md
+5:### BL-001 (B2) Add concurrency token to every concurrently mutated entity (B2.1)
+12:### BL-002 (B2) Stop suppressing PendingModelChangesWarning and gate migration drift (B2.4)
+19:### BL-003 (B7) Add fail-closed FallbackPolicy (B7.3)
+28:### BL-004 (B1) Restore inward dependency direction and Domain isolation (B1.1)
+35:### BL-005 (B1) Give wire DTOs a single shared home (B1.2)
+42:### BL-006 (B1) Add architecture tests enforced in CI (B1.3)
+49:### BL-007 (B2) Resolve conflicts from database values (B2.2)
+56:### BL-008 (B2) Wrap explicit transactions in the execution strategy (B2.3)
+63:### BL-009 (B3) Turn on staged TreatWarningsAsErrors with NU190x carve-out (B3.2)
+70:### BL-010 (B4) Register OpenTelemetry tracing end to end (B4.1)
+77:### BL-011 (B5) Add BenchmarkDotNet harness with MemoryDiagnoser on hot paths (B5.1)
+84:### BL-012 (B6) Add real-database integration tests (B6.1)
+91:### BL-013 (B7) Pin container images by full digest (B7.4)
+98:### BL-014 (B7) Pin actions by SHA and verify downloaded tools (B7.6)
+107:### BL-015 (B3) Pin one analyzer mechanism (B3.1)
+114:### BL-016 (B3) Add dotnet format verify step to CI (B3.3)
+121:### BL-017 (B3) Enable deterministic build and SourceLink (B3.4)
+128:### BL-018 (B4) Add domain ActivitySource (B4.2)
+135:### BL-019 (B4) Add business Meter with instruments (B4.3)
+142:### BL-020 (B4) Add live/ready health checks wired to the orchestrator (B4.4)
+149:### BL-021 (B4) Guarantee dev/prod telemetry parity (B4.5)
+156:### BL-022 (B6) Add E2E test on the real stack (B6.2)
+163:### BL-023 (B6) Add coverage gates on critical layers (B6.4)
+170:### BL-024 (B6) Prove tests ran via TRX counters (B6.5)
+179:### BL-025 (B5) Add allocation budgets for critical endpoints (B5.2)
+186:### BL-026 (B5) Document dotnet-counters/trace/gcdump routine (B5.3)
+193:### BL-027 (B5) Use JSON and Regex source generators on hot paths (B5.4)
+200:### BL-028 (B7) Version the HTTP API before external clients depend on it (B7.1)
+207:### BL-029 (B7) Unify errors on one RFC 9457 ProblemDetails pipeline (B7.2)
+214:### BL-030 (B7) Add one idempotent migration step to deployment (B7.7)
+221:### BL-031 (B7) Generate SBOM and provenance attestation for releases (B7.5)
+31
+31
+31
+31
+31
+> build · muse-ember-1.1
+[0m← [0mEdit docs/dotnet-bases/AUDIT.md
+Index: docs/dotnet-bases/AUDIT.md
+===================================================================
+--- docs/dotnet-bases/AUDIT.md
++++ docs/dotnet-bases/AUDIT.md
+@@ -138,9 +138,9 @@
+ - Evidence: `Gap.sln:3-10` — solution contains only Domain/Infrastructure/Api/Tests projects; no Playwright project, no Aspire `DistributedApplicationTestingBuilder`, no compose `up --wait` smoke test anywhere in the repo.
+ - Impact: No user-visible journey (API + real DB/stack) is proven end to end; component/unit tests cannot catch wiring/startup faults.
+ - Remediation: Add at least one E2E/smoke test booting the real stack (API + DB) and asserting a user-visible path such as order creation.
+ 
+-### B6-04 No coverage gates on layers that matter (B6.4) — Severity: Medium
++### B6-03 No coverage gates on layers that matter (B6.4) — Severity: Medium
+ - Evidence: `.github/workflows/ci.yml:11-13` — test step has no coverage collector/threshold; `tests/Gap.Tests/Gap.Tests.csproj:3-6` — no `coverlet` package or `coverlet.runsettings` include list anywhere in the repo.
+ - Impact: Coverage can silently shrink or measure only a narrow subset (currently none), so critical Domain/Application layers have no enforced floor.
+ - Remediation: Add coverlet collection with thresholds gating at least Domain + Application (plus other critical layers or a recorded scope decision), locally and in CI with agreeing gates.
+ 
+
+[0m← [0mEdit docs/dotnet-bases/BACKLOG.md
+Index: docs/dotnet-bases/BACKLOG.md
+===================================================================
+--- docs/dotnet-bases/BACKLOG.md
++++ docs/dotnet-bases/BACKLOG.md
+@@ -64,9 +64,9 @@
+ - Why: `Directory.Build.props:2-5` — no `TreatWarningsAsErrors`, no `NU1901`-`NU1904` in `WarningsNotAsErrors`, no `NuGetAuditMode=all`
+ - Remediation: Set `TreatWarningsAsErrors=true` at root, add `WarningsNotAsErrors` `NU1901;NU1902;NU1903;NU1904`, set `NuGetAuditMode=all` (do not disable audit), and either burn down to zero warnings or record a staged plan with the current count.
+ - Acceptance criterion: `rg -n "TreatWarningsAsErrors|WarningsNotAsErrors|NuGetAuditMode" Directory.Build.props` shows all three, and `dotnet build` completes with warnings-as-errors enforced (an introduced warning fails the build)
+ - Effort/risk: M / medium — existing warning debt may need a burn-down pass
+-- Depends on: BL-015 (analyzer pinning, to avoid double churn)
++- Depends on: none
+ 
+ ### BL-010 (B4) Register OpenTelemetry tracing end to end (B4.1)
+ - Why: `src/Api/Program.cs:7-13` — no `AddOpenTelemetry`/`WithTracing`/`AddAspNetCoreInstrumentation`/`AddHttpClientInstrumentation`/`AddEntityFrameworkCoreInstrumentation`/exporter anywhere in `src/`
+ - Remediation: Add `builder.Services.AddOpenTelemetry().WithTracing(t => t.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddEntityFrameworkCoreInstrumentation().AddOtlpExporter())` (exporter endpoint from config/env) in the composition root.
+
+[0m← [0mEdit docs/dotnet-bases/AUDIT.md
+Index: docs/dotnet-bases/AUDIT.md
+===================================================================
+--- docs/dotnet-bases/AUDIT.md
++++ docs/dotnet-bases/AUDIT.md
+@@ -143,9 +143,9 @@
+ - Evidence: `.github/workflows/ci.yml:11-13` — test step has no coverage collector/threshold; `tests/Gap.Tests/Gap.Tests.csproj:3-6` — no `coverlet` package or `coverlet.runsettings` include list anywhere in the repo.
+ - Impact: Coverage can silently shrink or measure only a narrow subset (currently none), so critical Domain/Application layers have no enforced floor.
+ - Remediation: Add coverlet collection with thresholds gating at least Domain + Application (plus other critical layers or a recorded scope decision), locally and in CI with agreeing gates.
+ 
+-### B6-05 Proof of tests ran relies on exit code only (B6.5) — Severity: Medium
++### B6-04 Proof of tests ran relies on exit code only (B6.5) — Severity: Medium
+ - Evidence: `.github/workflows/ci.yml:13` — `dotnet test --no-build` with no `--logger "trx"`, no `--results-directory`, and no step parsing TRX `total`/`executed`/`passed`/`failed` counters anywhere in `.github/`.
+ - Impact: A truncated/no-op test run that exits 0 would be trusted as green; there is no proof the expected tests executed. (The existing TRX logger alone, were it present, would still need a counter guard.)
+ - Remediation: Run `dotnet test` with TRX logging to a results directory in CI and add a verification step that fails on missing/truncated results by checking executed counters against the expected count.
+ 
+
+[0m← [0mEdit docs/dotnet-bases/BACKLOG.md
+Index: docs/dotnet-bases/BACKLOG.md
+===================================================================
+--- docs/dotnet-bases/BACKLOG.md
++++ docs/dotnet-bases/BACKLOG.md
+@@ -108,9 +108,9 @@
+ - Why: `Directory.Build.props:2-5` — no `AnalysisLevel`/`AnalysisMode`; `.editorconfig:6-8` — severities are only `:suggestion`
+ - Remediation: Pin `AnalysisLevel` and `AnalysisMode` (or exactly one documented mechanism) at root with `.editorconfig`/`.globalconfig` diagnostic severities, ensuring analyzers run in build without stacked duplicate mechanisms.
+ - Acceptance criterion: `rg -n "AnalysisLevel|AnalysisMode" Directory.Build.props` finds the pin and `dotnet build` reports analyzer diagnostics under the pinned mode
+ - Effort/risk: S / low — new diagnostics may surface under BL-009's gate
+-- Depends on: none (sequence before BL-009 if warning churn is expected)
++- Depends on: BL-009
+ 
+ ### BL-016 (B3) Add dotnet format verify step to CI (B3.3)
+ - Why: `.github/workflows/ci.yml:11-13` — no `dotnet format --verify-no-changes` step
+ - Remediation: Add a CI step `dotnet format Gap.sln --verify-no-changes --no-restore` before build.
+
+> build · muse-ember-1.1
+[0m$ [0mpython3 - <<'PY'
+import re, pathlib
+root=pathlib.Path('.')
+bad=[]
+for doc in ['docs/dotnet-bases/AUDIT.md','docs/dotnet-bases/BACKLOG.md']:
+    text=pathlib.Path(doc).read_text()
+    for m in re.finditer(r'`?([A-Za-z0-9_./-]+\.(?:cs|csproj|props|yml|sln|md)):(\d+)(?:-(\d+))?`?', text):
+        p, a, b = m.group(1), int(m.group(2)), m.group(3)
+        # skip future/non-existent paths mentioned as rg targets without build? only check existing source paths
+        f=root/p
+        if not f.exists():
+            bad.append((doc,p,a,'missing file')); continue
+        n=len(f.read_text().splitlines())
+        if a<1 or a>n or (b and int(b)>n):
+            bad.append((doc,p,a,b,n))
+print('bad:',bad[:20], 'count', len(bad))
+for doc in ['docs/dotnet-bases/AUDIT.md','docs/dotnet-bases/BACKLOG.md']:
+    t=pathlib.Path(doc).read_text()
+    print(doc, 'placeholders:', t.count('<project>'), 'TODO:', t.count('TODO'))
+PY
+bad: [] count 0
+docs/dotnet-bases/AUDIT.md placeholders: 0 TODO: 0
+docs/dotnet-bases/BACKLOG.md placeholders: 0 TODO: 0
+> build · muse-ember-1.1
+[0m$ [0mpython3 - <<'PY'
+import re, collections, pathlib
+a=pathlib.Path('docs/dotnet-bases/AUDIT.md').read_text()
+heads=re.findall(r'^### (B\d-\d+) .*— Severity: (\w+)', a, re.M)
+order={'Critical':0,'High':1,'Medium':2,'Low':3}
+print('findings',len(heads),'sorted_by_sev', [order[s] for _,s in heads]==sorted(order[s] for _,s in heads))
+by=collections.defaultdict(list)
+for i,s in heads: by[i[:2]].append(int(i[3:]))
+print('per-base seq ok', all(v==list(range(1,len(v)+1)) for v in by.values()), dict(by))
+b=pathlib.Path('docs/dotnet-bases/BACKLOG.md').read_text()
+bl=[int(x) for x in re.findall(r'^### BL-(\d+)', b, re.M)]
+print('backlog',len(bl),'seq ok', bl==list(range(1,len(bl)+1)), 'phases', re.findall(r'^## Phase .*', b, re.M))
+subs=set(re.findall(r'\((B\d\.\d)\)', b)); subs_a=set(re.findall(r'\((B\d\.\d)[,)]', a))
+print('backlog subcrits', sorted(subs))
+PY
+git status --porcelain
+rg -n "B6-0" docs/dotnet-bases/AUDIT.md
+findings 31 sorted_by_sev True
+per-base seq ok True {'B2': [1, 2, 3, 4], 'B7': [1, 2, 3, 4, 5, 6, 7], 'B1': [1, 2, 3], 'B3': [1, 2, 3, 4], 'B4': [1, 2, 3, 4, 5], 'B5': [1, 2, 3, 4], 'B6': [1, 2, 3, 4]}
+backlog 31 seq ok True phases ['## Phase 0 — Stop corruption and fail-open security', '## Phase 1 — Enforcement and load-bearing gates', '## Phase 2 — Quality gates, observability completeness and test proof', '## Phase 3 — Performance budgets, contracts and delivery completeness']
+backlog subcrits ['B1.1', 'B1.2', 'B1.3', 'B2.1', 'B2.2', 'B2.3', 'B2.4', 'B3.1', 'B3.2', 'B3.3', 'B3.4', 'B4.1', 'B4.2', 'B4.3', 'B4.4', 'B4.5', 'B5.1', 'B5.2', 'B5.3', 'B5.4', 'B6.1', 'B6.2', 'B6.4', 'B6.5', 'B7.1', 'B7.2', 'B7.3', 'B7.4', 'B7.5', 'B7.6', 'B7.7']
+?? docs/
+67:### B6-01 No integration tests on a real database (B6.1) — Severity: High
+137:### B6-02 No E2E test on the real stack (B6.2) — Severity: Medium
+142:### B6-03 No coverage gates on layers that matter (B6.4) — Severity: Medium
+147:### B6-04 Proof of tests ran relies on exit code only (B6.5) — Severity: Medium
+> build · muse-ember-1.1
+[0m→ [0mRead docs/dotnet-bases/AUDIT.md [90m[offset=170][0m
+[0m→ [0mRead docs/dotnet-bases/BACKLOG.md [90m[offset=98, limit=20][0m
+> build · muse-ember-1.1

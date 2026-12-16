@@ -1,0 +1,9 @@
+Extending Money.Round tests to distinguish AwayFromZero from ToEven — first inspecting the existing tests and production rounding.
+Production `Money.Round` uses AwayFromZero at 2 decimals. Adding a Theory where the even candidate is the lower cent — those rows fail under ToEven — plus non-midpoint rows.
+The mise shim isn't exposing the SDK (11.0.101 is under `~/.dotnet`); rerunning via that binary directly.
+Decimal literals aren't valid attribute constants (CS0182) — switching the Theory rows to invariant-culture strings, the pattern already used in this repo for decimal InlineData.
+Build failed copying outputs — disk quota exceeded on `/tmp`. Checking what's filling it before retrying.
+12 passed in the console run. Reading the TRX counters directly to confirm execution, per the skill guidance.
+Extended `tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs` with a `[Theory]`/`[InlineData]` covering 5 midpoints where `AwayFromZero` and `ToEven` disagree (including negative midpoints `-1.005` and `-2.345`) plus 2 non-midpoint cases, each asserting the exact `Money.Round` result (invariant-string rows, since decimal literals aren’t valid attribute constants). No production code changed.
+
+Filtered `MoneyTests` run: **12 passed, 0 failed** — TRX outcome `Completed` (total 12, executed 12, passed 12).

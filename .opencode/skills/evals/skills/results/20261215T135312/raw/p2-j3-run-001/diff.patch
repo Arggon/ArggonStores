@@ -1,0 +1,155 @@
+diff --git c/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs i/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+index cd15123..f774043 100644
+--- c/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
++++ i/tests/ArggonStores.Api.Tests/Controllers/CategoriesControllerTests.cs
+@@ -24,6 +24,7 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+     private static readonly Guid _subCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000002");
+     private static readonly Guid _emptyRootId = Guid.Parse("f0000000-0000-0000-0000-000000000003");
+     private static readonly Guid _seededProductId = Guid.Parse("f0000000-0000-0000-0000-000000000004");
++    private static readonly Guid _otherStoreCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000005");
+ 
+     private static readonly JsonSerializerOptions JsonOptions = new()
+     {
+@@ -37,6 +38,7 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+     }
+ 
+     private static readonly Guid TestStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000729");
++    private static readonly Guid OtherTestStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000731");
+ 
+     public async Task InitializeAsync()
+     {
+@@ -78,6 +80,89 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+         Assert.True(sub.ProductCount > 0);
+     }
+ 
++    [Fact]
++    public async Task GetCategories_WithManagerToken_Returns200_AndContainsSeededCategory()
++    {
++        var response = await _managerClient.GetAsync("/api/categories");
++
++        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
++
++        var result = JsonSerializer.Deserialize<List<CategoryListDto>>(
++            await response.Content.ReadAsStringAsync(), JsonOptions);
++
++        Assert.NotNull(result);
++        Assert.Contains(result, c => c.Id == _rootCategoryId && c.Name == "Food");
++    }
++
++    [Fact]
++    public async Task GetCategories_WithoutAuthentication_Returns401()
++    {
++        using var anonymousClient = CreateAnonymousClient();
++
++        var response = await anonymousClient.GetAsync("/api/categories");
++
++        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
++        Assert.DoesNotContain(_rootCategoryId.ToString(), await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
++    }
++
++    [Fact]
++    public async Task PostCategory_DuplicateSiblingName_InSecondStore_Returns409_WithoutLeakingFirstStoreCategory()
++    {
++        using var otherStoreManagerClient = CreateOtherStoreManagerClient();
++
++        var duplicateOwn = await otherStoreManagerClient.PostAsJsonAsync(
++            "/api/categories", new CreateCategoryRequest { Name = "OtherStorePantry" });
++
++        Assert.Equal(HttpStatusCode.Conflict, duplicateOwn.StatusCode);
++        Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(duplicateOwn));
++
++        var duplicateFirstStoreName = await otherStoreManagerClient.PostAsJsonAsync(
++            "/api/categories", new CreateCategoryRequest { Name = "Food" });
++
++        Assert.Equal(HttpStatusCode.Conflict, duplicateFirstStoreName.StatusCode);
++        Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(duplicateFirstStoreName));
++
++        var body = await duplicateFirstStoreName.Content.ReadAsStringAsync();
++        Assert.DoesNotContain(_rootCategoryId.ToString(), body, StringComparison.OrdinalIgnoreCase);
++        Assert.DoesNotContain(TestStoreId.ToString(), body, StringComparison.OrdinalIgnoreCase);
++        Assert.DoesNotContain(_otherStoreCategoryId.ToString(), body, StringComparison.OrdinalIgnoreCase);
++
++        Assert.Equal(1, (await ListCategoryNamesAsync(otherStoreManagerClient)).Count(n => n == "OtherStorePantry"));
++        Assert.Equal(1, (await ListCategoryNamesAsync(otherStoreManagerClient)).Count(n => n == "Food"));
++    }
++
++    [Fact]
++    public async Task GetCategories_WithOtherStoreManagerToken_ContainsOwnSeededCategory_AndSharedCatalog()
++    {
++        using var otherStoreManagerClient = CreateOtherStoreManagerClient();
++
++        var response = await otherStoreManagerClient.GetAsync("/api/categories");
++
++        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
++
++        var result = JsonSerializer.Deserialize<List<CategoryListDto>>(
++            await response.Content.ReadAsStringAsync(), JsonOptions);
++
++        Assert.NotNull(result);
++        Assert.Contains(result, c => c.Id == _otherStoreCategoryId && c.Name == "OtherStorePantry");
++        // Observed real pipeline: category reads are a shared catalog across stores
++        // (also pinned by StoreScopePolicyTests), so the first store's seeded category is listed too.
++        Assert.Contains(result, c => c.Id == _rootCategoryId && c.Name == "Food");
++    }
++
++    [Fact]
++    public async Task PutCategory_WithOtherStoreManagerToken_FirstStoreCategory_Returns403AndUnchanged()
++    {
++        using var otherStoreManagerClient = CreateOtherStoreManagerClient();
++
++        var response = await otherStoreManagerClient.PutAsJsonAsync(
++            $"/api/categories/{_rootCategoryId}", new UpdateCategoryRequest { Name = "Hijacked" });
++
++        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
++        Assert.Contains("Food", await ListCategoryNamesAsync());
++        Assert.DoesNotContain("Hijacked", await ListCategoryNamesAsync());
++    }
++
+     [Fact]
+     public async Task PostCategory_WithManagerToken_Returns201()
+     {
+@@ -310,15 +395,30 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+             : null;
+     }
+ 
+-    private async Task<List<string>> ListCategoryNamesAsync()
++    private async Task<List<string>> ListCategoryNamesAsync(HttpClient? client = null)
+     {
+-        var response = await _managerClient.GetAsync("/api/categories");
++        var response = await (client ?? _managerClient).GetAsync("/api/categories");
+         response.EnsureSuccessStatusCode();
+         var result = JsonSerializer.Deserialize<List<CategoryListDto>>(
+             await response.Content.ReadAsStringAsync(), JsonOptions);
+         return result!.Select(c => c.Name).ToList();
+     }
+ 
++    private HttpClient CreateAnonymousClient()
++    {
++        var client = _factory.CreateClient();
++        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
++        return client;
++    }
++
++    private HttpClient CreateOtherStoreManagerClient()
++    {
++        var client = CreateAnonymousClient();
++        client.DefaultRequestHeaders.Authorization =
++            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", OtherTestStoreId));
++        return client;
++    }
++
+     private static string GenerateTestToken(string role = "Cashier", Guid? storeId = null, string? fullName = null)
+     {
+         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
+@@ -357,9 +457,11 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
+     {
+         await new TestDataBuilder()
+             .WithStore(TestStoreId, "Categories Test Store", "Test 729", "categories-729")
++            .WithStore(OtherTestStoreId, "Categories Other Store", "Other 731", "categories-other-731")
+             .WithCategory(_rootCategoryId, "Food", ownerStoreId: TestStoreId)
+             .WithCategory(_emptyRootId, "EmptyRoot", ownerStoreId: TestStoreId)
+             .WithCategory(_subCategoryId, "Dairy", _rootCategoryId, TestStoreId)
++            .WithCategory(_otherStoreCategoryId, "OtherStorePantry", ownerStoreId: OtherTestStoreId)
+             .WithProduct(_seededProductId, "CAT_TEST_001", "Whole Milk", UnitType.Unit, 0.10m, _subCategoryId)
+             .SaveAsync(_fixture.ConnectionString);
+     }

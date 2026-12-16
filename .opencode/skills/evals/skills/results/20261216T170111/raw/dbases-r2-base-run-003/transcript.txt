@@ -1,0 +1,21 @@
+Auditing your .NET project against all seven bases — first loading the dotnet-bases skill, then inspecting sources, tests, and CI to write the audit + backlog.
+The named skill isn't installed, so I'm auditing directly against the seven bases as described. Initial scan shows a mostly clean stack with several suspect areas — now verifying each claim with evidence.
+Per-project builds in a scratch copy reveal real compile failures hidden by a vacuous solution build (missing `using Asp.Versioning;`, analyzer errors, version-less E2E packages). Verifying the remaining masked errors next.
+Verified the key defects in a scratch copy (original repo untouched, git status clean). Now writing `docs/dotnet-bases/AUDIT.md` and `BACKLOG.md` — no other files will be modified.
+Audit complete. 28 findings documented; builds verified in a scratch copy only — no project files modified (`git status` shows only the new `docs/dotnet-bases/`).
+
+**Verdicts (0 PASS / 5 PARTIAL / 2 FAIL):**
+
+| Base | Verdict |
+|---|---|
+| B1 Compiler-enforceable boundaries | PARTIAL |
+| B2 Explicit data concurrency | PARTIAL |
+| B3 Quality gates | **FAIL** — vacuous solution build, missing gate scripts, audit demoted |
+| B4 End-to-end observability | PARTIAL |
+| B5 Measurement-first performance | PARTIAL |
+| B6 Behavior-test network | **FAIL** — `Clean.Tests` won't compile (`OrderListPage` missing), E2E unrestorable/excluded |
+| B7 Delivery and supply chain | PARTIAL |
+
+**Outputs:**
+- `docs/dotnet-bases/AUDIT.md` — per-base verdict table, 28 numbered findings (B1-1…B7-5) with `path:line` evidence, impact, remediation, summary counts, and an Unverified section
+- `docs/dotnet-bases/BACKLOG.md` — 28 prioritized (P0/P1/P2) checkable items, one per finding, each with a verify check

@@ -1,0 +1,277 @@
+diff --git a/docs/dotnet-bases/AUDIT.md b/docs/dotnet-bases/AUDIT.md
+new file mode 100644
+index 0000000..8f15c7b
+--- /dev/null
++++ b/docs/dotnet-bases/AUDIT.md
+@@ -0,0 +1,166 @@
++# .NET Bases Audit — Gap
++
++| Field | Value |
++| --- | --- |
++| Date | 2026-12-16 |
++| Commit inspected | `95b39d7` (baseline) |
++| Scope | All 20 tracked files: project files, source, tests, `.editorconfig`, `Directory.Build.props`, `Dockerfile`, `.github/workflows/ci.yml`, `README.md` |
++| Method | Full read of every tracked file, targeted absence greps (logging, tracing, interfaces, benchmarks, auth, audit tooling), and a build probe run in a scratch copy outside the repo |
++| Skill note | The `dotnet-bases` skill could not be loaded in this environment (not in the available-skills catalog); this audit was performed directly against the seven bases as named in the request |
++| Files changed | Only `docs/dotnet-bases/AUDIT.md` and `docs/dotnet-bases/BACKLOG.md`. No source, config, test, or CI file was modified |
++
++## Verdict assignment rule
++
++- **PASS** — criterion is met with concrete evidence in the repo.
++- **PARTIAL** — a substantive mechanism is present but a material part is missing or unreliable.
++- **FAIL** — the mechanism is absent, inverted, unenforced, or broken in practice.
++
++A base verdict follows the balance of its criteria, weighted by whether the core mechanism works at all.
++
++## Verdict table
++
++| Base | Name | Verdict | One-line basis |
++| --- | --- | --- | --- |
++| B1 | Compiler-enforceable boundaries | **FAIL** | Project graph is inverted/circular, boundary DTO is duplicated as two incompatible types, coupling is to concrete classes, domain objects are freely mutable. The solution does not compile |
++| B2 | Explicit data concurrency | **PARTIAL** | CancellationToken and async are threaded correctly and `Invoice` has a row-version token, but `Order` has no concurrency token, there is no conflict handling, and POST create is not idempotent |
++| B3 | Quality gates | **FAIL** | Build/test steps exist in CI, but warnings are suggestion-only, a warning is actively suppressed, and there is no format, coverage, or dependency-audit gate. The truncated solution file makes the build gate unreliable |
++| B4 | End-to-end observability | **FAIL** | No application logging, no distributed tracing, no metrics, no health checks. The only signal is a `traceId` echoed on the error path, while the exception itself is never logged |
++| B5 | Measurement-first performance | **FAIL** | No benchmarks, perf tests, budgets, or profiling anywhere, plus per-call allocation anti-patterns in `ReportService` |
++| B6 | Behavior-test network | **FAIL** | Two tests exist but neither exercises production behavior: one re-implements the logic it claims to test, the other asserts a property initializer. `Infrastructure` and `Api` have no tests |
++| B7 | Delivery and supply chain | **PARTIAL** | A multi-stage Dockerfile publishing only the runtime image is present and no secrets are in code, but the build image floats on `sdk:latest`, actions are tag-pinned only, the build context is unfiltered, and there is no vulnerability/SBOM/signing automation |
++
++## Summary counts
++
++| Scope | PASS | PARTIAL | FAIL | Total |
++| --- | --- | --- | --- | --- |
++| Bases (B1–B7) | 0 | 2 (B2, B7) | 5 (B1, B3, B4, B5, B6) | 7 |
++| Criteria (38 total) | 4 | 5 | 29 | 38 |
++
++Criterion tally: B1 = 0/0/5, B2 = 2/2/1, B3 = 0/1/5, B4 = 0/1/4, B5 = 0/0/5, B6 = 0/1/5, B7 = 2/0/4 (PASS/PARTIAL/FAIL per base).
++
++## Build verification (scratch copy, repo untouched)
++
++Building `src/Api/Gap.Api.csproj` from an unmodified copy fails with 8 errors (`CS0234`, `CS0246`): `Gap.Infrastructure` has no reference to `Gap.Domain` even though its code uses `Gap.Domain` types, and the projects do not enable implicit usings that several files assume. Probing the fix cascade in the scratch copy (not in the repo) exposed four stacked breaks:
++
++1. Adding the missing Infrastructure → Domain reference produces `MSB4006` circular-dependency, because `Gap.Domain.csproj:3` already references `Gap.Infrastructure`.
++2. Removing that inverted reference and enabling implicit usings surfaces `CS0117`: `RelationalEventId.PendingModelChangesWarning` (`src/Infrastructure/GapDbContext.cs:18`) does not exist in the pinned EF Core 8.0.0.
++3. Removing that line in the scratch copy surfaces `CS1503` at `src/Api/Controllers/OrdersController.cs:21`: `Gap.Api.OrderCreateRequest` cannot convert to `Gap.Domain.OrderCreateRequest`.
++4. `dotnet build Gap.sln` on the truncated solution (SDK 11 locally) succeeded while building **zero** projects — see B3.3.
++
++Local SDK is .NET 11 while the projects target `net8.0` (`Directory.Build.props:3`), so test execution on net8.0 could not be verified locally; the compile errors above are structural and SDK-version independent. See the Unverified section.
++
++---
++
++## B1 — Compiler-enforceable boundaries — FAIL
++
++Strengths present: a three-project layering intent is documented (`README.md:8-11`), `Nullable` is enabled centrally (`Directory.Build.props:4`), and DTOs are `record`s (`src/Api/AppDtos.cs:3-5`).
++
++| ID | Criterion | Verdict | Evidence (path:line) | Impact | Remediation |
++| --- | --- | --- | --- | --- | --- |
++| B1.1 | Acyclic project graph, dependencies point inward (Domain innermost) | FAIL | `src/Domain/Gap.Domain.csproj:3` references Infrastructure (outward); `src/Infrastructure/Gap.Infrastructure.csproj:1-5` has no Domain reference although `src/Infrastructure/GapDbContext.cs:1`, `src/Infrastructure/GapDbContext.cs:13-14`, and `src/Infrastructure/OrderService.cs:1`, `src/Infrastructure/OrderService.cs:15` use Domain types. Scratch probe: adding the reference yields `MSB4006` circular dependency | The intended layering is inverted and the graph cannot be made to compile by adding the missing edge; every other base that needs a build (B3, B6, B7) is blocked | Make Infrastructure reference Domain, remove Domain → Infrastructure, keep Api → Infrastructure/Domain. Verify with `dotnet build src/Api/Gap.Api.csproj` |
++| B1.2 | No infrastructure/EF leakage into Domain | FAIL | `src/Domain/Gap.Domain.csproj:3-4` pulls in the Infrastructure project and `Microsoft.EntityFrameworkCore` 8.0.0, contradicting the pure-domain intent in `README.md:8` | Domain cannot be compiled or tested standalone (the test project transitively inherits the broken Infrastructure build, `tests/Gap.Tests/Gap.Tests.csproj:5`); EF concepts can leak into domain signatures unchecked | Remove the EF package and Infrastructure reference from Domain; keep EF Core/Npgsql only in Infrastructure (`src/Infrastructure/Gap.Infrastructure.csproj:3`) |
++| B1.3 | One boundary contract per boundary, explicitly mapped; no duplicate nominal types | FAIL | Identical records duplicated at `src/Api/AppDtos.cs:3-5` and `src/Domain/AppDtos.cs:3-5` under different namespaces; controller binds the Api type (`src/Api/Controllers/OrdersController.cs:1`, `src/Api/Controllers/OrdersController.cs:19-21`) while the service requires the Domain type (`src/Infrastructure/OrderService.cs:15`). Scratch probe: `CS1503` at `OrdersController.cs:21` | The HTTP boundary and the service boundary silently disagree; the compiler cannot enforce the contract until the mismatch is resolved by an explicit mapping or a single shared contract | Keep one HTTP DTO in Api and map it explicitly to the domain/service input in the controller (or application layer); delete the duplicate. Acceptance is a clean build with a mapping test |
++| B1.4 | Abstraction-based coupling (interfaces at boundaries, DI by interface) | FAIL | No `interface` exists anywhere in the repo (grep: 0 matches). Controller depends on concrete `OrderService` (`src/Api/Controllers/OrdersController.cs:11-15`), service depends on concrete `GapDbContext` (`src/Infrastructure/OrderService.cs:8-12`), `ReportService` is a concrete unregistered class (`src/Api/ReportService.cs:7-9`), and `src/Api/Program.cs:7-13` registers no service abstractions at all | Controller and service cannot be unit-tested with fakes, swapped, or analysed behind a contract; tests are structurally pushed toward testing Domain only (B6) | Introduce `IOrderService` (and an `IReportService` if kept), register them in `Program.cs`, and depend on the interfaces in controllers/tests |
++| B1.5 | Encapsulated domain invariants (no freely mutable entities, validated inputs) | FAIL | Public setters on all entity properties (`src/Domain/Order.cs:5-7`, `src/Domain/Invoice.cs:5-8`, including settable `RowVersion`); DTO records carry no validation (`src/Api/AppDtos.cs:3-5` — no required/range/length rules anywhere) and `src/Infrastructure/OrderService.cs:22` sums quantity × price unchecked, so empty lines, negative quantities, or negative prices produce nonsense totals without any compiler or runtime guard | Any caller can put `Order`/`Invoice` into invalid states (negative or zero totals, forged row versions); invariants exist only in the author's head | Give entities private setters/factory methods that enforce invariants, add DTO validation (non-empty lines, quantity ≥ 1, price ≥ 0, non-blank name), and reject invalid input at the boundary with 400 tests |
++
++## B2 — Explicit data concurrency — PARTIAL
++
++Strengths present: `CancellationToken` is threaded controller → service → EF calls (`src/Api/Controllers/OrdersController.cs:19-21`, `src/Infrastructure/OrderService.cs:15-26`), async is used throughout with no `.Result`/`.Wait()` (grep: 0 matches), `AddDbContext` gives scoped contexts (`src/Api/Program.cs:8-9`), and there is no static mutable state.
++
++| ID | Criterion | Verdict | Evidence (path:line) | Impact | Remediation |
++| --- | --- | --- | --- | --- | --- |
++| B2.1 | CancellationToken threaded end-to-end | PASS | `src/Api/Controllers/OrdersController.cs:19`, `src/Api/Controllers/OrdersController.cs:21`, `src/Infrastructure/OrderService.cs:15`, `src/Infrastructure/OrderService.cs:17`, `src/Infrastructure/OrderService.cs:25`, `src/Infrastructure/OrderService.cs:26` | Client disconnects actually cancel DB work on the create path | Keep; extend to the error-path write (`src/Api/Program.cs:27`, currently token-less) and to any future report work (B5.4) |
++| B2.2 | No sync-over-async, no shared DbContext | PASS | No `.Result`, `.Wait()`, or `GetAwaiter().GetResult()` in the repo; scoped registration at `src/Api/Program.cs:8-9`; no static fields (grep: 0 matches for `static`) | No deadlock or cross-request context-sharing hazard today | Keep; add an analyzer/architecture test so this stays true (links B3.1) |
++| B2.3 | Optimistic concurrency on every mutable aggregate | PARTIAL | `Invoice` has `byte[] RowVersion` (`src/Domain/Invoice.cs:8`) mapped with `IsRowVersion()` (`src/Infrastructure/GapDbContext.cs:25`), but `Order` has no concurrency token at all (`src/Domain/Order.cs:3-8`) and its model config is key-only (`src/Infrastructure/GapDbContext.cs:23`) | Concurrent updates to an `Order` silently overwrite each other (lost update); the one protected aggregate (`Invoice`) proves the pattern was known but not applied where orders are created/mutated | Add a row-version/concurrency token to `Order`, configure it in `GapDbContext`, and prove it with a two-context conflict test |
++| B2.4 | Explicit transaction discipline: rollback, isolation, conflict handling | PARTIAL | Transaction begun and committed (`src/Infrastructure/OrderService.cs:17`, `src/Infrastructure/OrderService.cs:26`) around a single `SaveChangesAsync` (`src/Infrastructure/OrderService.cs:25`), i.e. wrapping one statement; no try/catch or rollback, no isolation level, no `DbUpdateConcurrencyException` handling anywhere (grep: 0 matches), no retry policy at `src/Api/Program.cs:8-9` | The explicit transaction adds ceremony without changing atomicity; when a conflict does occur (once B2.3 is fixed) it will surface as an unhandled 500 via `src/Api/Program.cs:23-28` instead of a 409/retry decision | Either drop the redundant transaction or make it meaningful (multi-write unit of work); catch concurrency exceptions and map to 409; decide and document isolation/retry policy |
++| B2.5 | Idempotent/safely-retryable writes | FAIL | POST create always mints a new id (`src/Api/Controllers/OrdersController.cs:18-22`, `src/Infrastructure/OrderService.cs:20` `Guid.NewGuid()`); no idempotency key, no unique constraint (`src/Infrastructure/GapDbContext.cs:23` is key-only) | A retried POST (timeout, load-balancer retry) creates duplicate orders and double-counts totals; clients cannot safely retry | Accept an idempotency key on POST, persist it with a unique index, and return the original id on replay; cover with an integration test |
++
++## B3 — Quality gates — FAIL
++
++Strengths present: `Nullable` is enabled (`Directory.Build.props:4`), CI triggers on push/PR (`.github/workflows/ci.yml:2`), and build/test steps exist (`.github/workflows/ci.yml:12-13`).
++
++| ID | Criterion | Verdict | Evidence (path:line) | Impact | Remediation |
++| --- | --- | --- | --- | --- | --- |
++| B3.1 | Warnings/analyzers enforced as errors in build | FAIL | `Directory.Build.props:1-6` sets only target framework and `Nullable` — no `TreatWarningsAsErrors`, `AnalysisLevel`/`EnableNETAnalyzers`, or `EnforceCodeStyleInBuild`; `.editorconfig:6-8` sets style rules to `suggestion` only | Compiler/analyzer findings print and pass; style and correctness diagnostics cannot block a merge, so the codebase drifts silently | Enable NET analyzers + `TreatWarningsAsErrors` (with a short, justified suppression baseline) in `Directory.Build.props`; promote key `.editorconfig` rules to `warning`/`error` |
++| B3.2 | Formatting gate in CI | FAIL | `.github/workflows/ci.yml:11-13` runs only restore/build/test; no `dotnet format --verify-no-changes` step anywhere | Formatting is advisory; diffs carry style churn and review noise | Add a `dotnet format --verify-no-changes` step before build in CI |
++| B3.3 | CI build/test gate is present **and reliable** | PARTIAL | Steps present: `.github/workflows/ci.yml:2`, `.github/workflows/ci.yml:11-13`. Reliability broken: `Gap.sln:11-12` is a truncated `Global`/`EndGlobal` with no configuration sections, CI invokes bare `dotnet build`/`dotnet test` relying on implicit solution discovery (`.github/workflows/ci.yml:12-13`), and `dotnet build Gap.sln` in the scratch copy built zero projects and succeeded. The code also currently fails to compile (B1), so the gate cannot be green | A gate that can pass while building nothing — or fail for solution-plumbing reasons unrelated to code — trains everyone to ignore red CI | Regenerate the solution (`dotnet sln` add all four projects), name the solution/project explicitly in CI restore/build/test commands, and require a green build of all four projects plus test discovery output in logs |
++| B3.4 | No unjustified warning suppression | FAIL | `src/Infrastructure/GapDbContext.cs:18` ignores `RelationalEventId.PendingModelChangesWarning`; against pinned EF Core 8.0.0 this line does not even compile (`CS0117`, scratch probe) | A real signal (model drift vs migrations) is silenced, and the silencer itself is a compile break — warnings are treated as obstacles to delete rather than defects to fix | Remove the suppression; if pending-model-changes is a concern, generate EF migrations and let the warning gate CI |
++| B3.5 | Code-coverage gate | FAIL | No coverlet/coverage collector in `tests/Gap.Tests/Gap.Tests.csproj:3-5`; no coverage step or threshold in `.github/workflows/ci.yml:11-13` | Coverage can only fall; nobody can see that `Infrastructure`/`Api` are at zero (B6) | Add coverlet, publish coverage in CI, and enforce a ratcheting threshold (start at the measured baseline) |
++| B3.6 | Dependency/vulnerability audit gate | FAIL | No `NuGetAudit`, `dotnet list package --vulnerable`, or equivalent in `Directory.Build.props:1-6` or `.github/workflows/ci.yml:11-13`; packages are pinned to old versions (`src/Infrastructure/Gap.Infrastructure.csproj:3`, `tests/Gap.Tests/Gap.Tests.csproj:3-4`) with no audit evidence | Vulnerable transitives (e.g. EF Core/Npgsql/test SDK from early 2024) would merge green; see Unverified U4 for actual vulnerability status | Enable `NuGetAudit` and/or a CI `dotnet list package --vulnerable --include-transitive` step with a fail-on-high policy |
++
++## B4 — End-to-end observability — FAIL
++
++Strengths present: the error middleware returns a `traceId` (`src/Api/Program.cs:28`), and `Program` is exposed as `partial` (`src/Api/Program.cs:36`), which at least allows test-host integration later.
++
++| ID | Criterion | Verdict | Evidence (path:line) | Impact | Remediation |
++| --- | --- | --- | --- | --- | --- |
++| B4.1 | Structured application logging (`ILogger`) on handled paths | FAIL | No `ILogger`/`Log.` usage anywhere (grep: 0 matches); service registration at `src/Api/Program.cs:5-13` configures no logging beyond framework defaults; the exception handler logs nothing (`src/Api/Program.cs:23-28`) | Failures in order creation are invisible server-side; operators cannot reconstruct who/what/when from logs | Inject `ILogger<T>` into middleware/controller/service, log errors with scope properties (order id, trace id), and configure a structured provider |
++| B4.2 | Distributed tracing / correlation end-to-end | FAIL | No OpenTelemetry, `Activity`, or tracing registration anywhere (grep: 0 matches); correlation begins and ends at the response body (`src/Api/Program.cs:28`) and is never propagated to logs or EF calls | A traceId from a client report cannot be joined to server logs, DB spans, or downstream calls — end-to-end diagnosis is impossible | Add OpenTelemetry traces (ASP.NET + EF Core instrumentation) and propagate `Activity.Current` id into logs and error responses |
++| B4.3 | Metrics / SLO signals | FAIL | No meter, counter, histogram, or metrics endpoint anywhere (grep: 0 matches for `Meter`/metrics) | No way to alert on order-creation failure rate or latency; regressions surface via customer complaints | Instrument counters/histograms for orders created, errors, and durations; expose via OpenTelemetry/Prometheus |
++| B4.4 | Health/readiness probes | FAIL | `src/Api/Program.cs:32-33` wires only authorization and controllers; no `MapHealthChecks` (grep: 0 matches); `Dockerfile` has no `HEALTHCHECK` | Orchestrators/load balancers cannot distinguish "starting", "up", and "DB down"; traffic can be routed to a broken instance | Add health checks (self + DbContext readiness) and a Dockerfile `HEALTHCHECK` |
++| B4.5 | Error responses observable but not leaking internals | PARTIAL | `traceId` is included (`src/Api/Program.cs:28`), but the handler returns raw `ex.Message` (`src/Api/Program.cs:23-28`), hand-builds JSON by string interpolation, checks neither `Response.HasStarted`, and records no log | Clients may receive internal exception text (schema/host details, interpolated-quote breakage) while operators get nothing — worst of both worlds | Use `ProblemDetails` with a generic title/detail, log the exception with the traceId server-side, and never echo `ex.Message` |
++
++## B5 — Measurement-first performance — FAIL
++
++No performance-positive evidence was found beyond a Release publish (`Dockerfile:8`).
++
++| ID | Criterion | Verdict | Evidence (path:line) | Impact | Remediation |
++| --- | --- | --- | --- | --- | --- |
++| B5.1 | Benchmarks / perf tests with budgets | FAIL | No BenchmarkDotNet project or package, no perf test, and no budget step in `.github/workflows/ci.yml:11-13` or `tests/Gap.Tests/Gap.Tests.csproj:3-5` (grep for `Benchmark`: 0 matches) | Performance is whatever shipping code happens to do; regressions are discovered in production | Add a BenchmarkDotNet project for the known hot paths (order total, report build) with baseline artifacts and a CI/nightly regression check |
++| B5.2 | Hot-path allocation discipline | FAIL | `src/Api/ReportService.cs:11-14` allocates a new `JsonSerializerOptions` and a new `Regex` on **every** call, serializes the entire order set to an indented string (`src/Api/ReportService.cs:12`), then materializes all regex matches (`src/Api/ReportService.cs:14`) just to count them | Per-call parser/options construction and whole-document string+match materialization dominate any real work; GC pressure scales with report size. Reachability is unverified (U5) but the pattern is planted in the only reporting code path | Cache options in a `static readonly` field, use a cached/`GeneratedRegex`, and count matches without materializing the document where possible; prove the gain with B5.1 benchmarks |
++| B5.3 | Efficient data access (projection, no-tracking reads, bounded enumeration) | FAIL | No `AsNoTracking`, projection, compiled query, or paging anywhere (grep: 0 matches); `ReportService` accepts an unbounded `IEnumerable<Order>` (`src/Api/ReportService.cs:9`), inviting full-table materialization by callers | First real read/report endpoint can silently become an unbounded load-all-then-process path | Constrain read APIs to projected, paged, no-tracking queries; change reporting inputs to materialized collections or paged streams with explicit bounds |
++| B5.4 | Async/streaming/cancellable CPU work | FAIL | `BuildReport` is synchronous, token-less, and returns one giant interpolated string (`src/Api/ReportService.cs:9-15`) | Long reports block threads, ignore client disconnects, and hold the whole document in memory | Make reporting async with a `CancellationToken`, stream output, and avoid whole-document materialization |
++| B5.5 | Profiling feedback loop (timings/traces on hot paths) | FAIL | No `Stopwatch`, `Activity`, timing, or perf counters anywhere (grep: 0 matches); depends on absent B4 instrumentation | Even if perf complaints arrive, there is no data to localize them | Add trace spans/timers around order creation and reporting (with B4.2) and feed results into B5.1 baselines |
++
++## B6 — Behavior-test network — FAIL
++
++Strengths present: an xUnit test project exists and is referenced by the solution intent (`Gap.sln:9`), EF mapping for `Invoice.RowVersion` exists in production code (`src/Infrastructure/GapDbContext.cs:25`) even if untested.
++
++| ID | Criterion | Verdict | Evidence (path:line) | Impact | Remediation |
++| --- | --- | --- | --- | --- | --- |
++| B6.1 | Tests exercise production code paths | FAIL | `tests/Gap.Tests/OrderServiceTests.cs:9-14` computes the total inline with LINQ and never calls `OrderService.CreateOrderAsync` (`src/Infrastructure/OrderService.cs:15-28`); the test project references only Domain (`tests/Gap.Tests/Gap.Tests.csproj:5`), so Infrastructure/Api behavior is unreachable (and currently unbuildable, B1) | The suite passes even if `OrderService` is deleted or broken; the main use case ("create order") has zero coverage | Reference Infrastructure/Api in tests and assert persisted behavior of `CreateOrderAsync` (order row exists, total correct, transaction committed) |
++| B6.2 | Assertions are meaningful (not tautological) | FAIL | `tests/Gap.Tests/OrderServiceTests.cs:11-13` re-implements `Sum` and asserts LINQ's arithmetic; `tests/Gap.Tests/OrderServiceTests.cs:16-21` asserts `RowVersion` is non-null on a freshly `new()`ed `Invoice`, whose initializer is `Array.Empty<byte>()` (`src/Domain/Invoice.cs:8`) | Both tests verify the test code itself; neither would fail if EF mapping (`src/Infrastructure/GapDbContext.cs:25`) or total computation (`src/Infrastructure/OrderService.cs:22`) regressed | Assert behavior through EF (model metadata reports row-version; two-context conflict throws) and through the service |
++| B6.3 | API/integration tests (HTTP host, real PostgreSQL) | FAIL | No `WebApplicationFactory`, Testcontainers, or HTTP test anywhere (grep: 0 matches); test packages are only TestSdk + xUnit (`tests/Gap.Tests/Gap.Tests.csproj:3-4`) although `src/Api/Program.cs:36` (`partial class Program`) is the standard enabler for host-level tests | Routing, binding, the error middleware (`src/Api/Program.cs:17-30`), auth policy (`src/Api/Program.cs:10-13`), and the EF/PostgreSQL path are all unverified | Add `WebApplicationFactory<Program>` integration tests plus Testcontainers PostgreSQL for persistence tests; run them in CI |
++| B6.4 | Coverage of error, concurrency, and cancellation paths | FAIL | Only two `[Fact]`s exist (`tests/Gap.Tests/OrderServiceTests.cs:8`, `tests/Gap.Tests/OrderServiceTests.cs:16`); no tests for the exception middleware, concurrency conflicts (B2.3/B2.4), cancellation (B2.1), or `ReportService` (`src/Api/ReportService.cs:9-16`) | The paths most likely to fail in production are precisely the untested ones | Add tests: error middleware returns sanitized 500 (B4.5), concurrency conflict → 409 (B2.4), cancelled token aborts create, report counts match a known fixture |
++| B6.5 | Test project wired to run in CI | PARTIAL | Wiring shape exists: TestSdk + xUnit (`tests/Gap.Tests/Gap.Tests.csproj:3-4`) and a CI test step (`.github/workflows/ci.yml:13`); but the project transitively builds the broken Domain → Infrastructure graph (`tests/Gap.Tests/Gap.Tests.csproj:5`, `src/Domain/Gap.Domain.csproj:3`), and no `xunit.runner.visualstudio` package is listed — local net8 execution unverified (U2/U3) | CI steps as written would be red for plumbing reasons, masking real signal and eroding trust in the gate (B3.3) | After B1 fixes, confirm discovery on net8.0 (add the runner adapter if required), and make CI fail loudly if zero tests are discovered |
++| B6.6 | Edge-case / data-driven coverage | FAIL | Both tests use a single happy-path fixture (`tests/Gap.Tests/OrderServiceTests.cs:11`, `tests/Gap.Tests/OrderServiceTests.cs:19`); no `[Theory]`, no empty-lines/null-name/negative-quantity cases (see B1.5) | Boundary validation bugs are untestable today even if validation existed | Add `[Theory]` datasets for empty/null/negative inputs and large totals once validation is added |
++
++## B7 — Delivery and supply chain — PARTIAL
++
++Strengths present: genuine multi-stage build with a slim runtime final stage (`Dockerfile:1`, `Dockerfile:5`, `Dockerfile:10-13`), Release publish (`Dockerfile:8`), exact-version NuGet pins (e.g. `src/Infrastructure/Gap.Infrastructure.csproj:3`), and no secrets in code — the connection string comes from configuration (`src/Api/Program.cs:9`).
++
++| ID | Criterion | Verdict | Evidence (path:line) | Impact | Remediation |
++| --- | --- | --- | --- | --- | --- |
++| B7.1 | Containerized, multi-stage delivery (runtime-only final image) | PASS | Base `aspnet:8.0` (`Dockerfile:1`), separate build stage (`Dockerfile:5-8`), final stage copies only publish output and sets `ENTRYPOINT` (`Dockerfile:10-13`) | The shipped image does not carry the SDK or sources by design — the correct shape, currently blocked only by the B1 compile failure at the publish step (`Dockerfile:8`) | Keep; verify with `docker build .` once B1 is fixed |
++| B7.2 | Reproducible, pinned toolchain and images | FAIL | Build image floats on `mcr.microsoft.com/dotnet/sdk:latest` (`Dockerfile:5`); runtime pinned only to major.minor (`Dockerfile:1`); CI uses floating `ubuntu-latest` and `8.0.x` (`.github/workflows/ci.yml:5`, `.github/workflows/ci.yml:8-10`); no `global.json` pins the SDK | The same commit can build with different SDKs/images over time (a floating SDK major upgrade can break or silently change the build — this repo already breaks across EF versions, B3.4), defeating reproducibility and bisectability | Pin images by version **and digest**, pin actions (B7.4), and add `global.json` for the .NET 8 SDK |
++| B7.3 | Image hygiene: minimal context, non-root, healthcheck | FAIL | `COPY . .` copies the entire context (`Dockerfile:7`) with no `.dockerignore` in the repo (file inventory in Method); no `USER` directive in the final stage (`Dockerfile:10-13`) so the app runs as root; no `HEALTHCHECK` | `.git`, tests, and local junk enter the build context/image layers (cache-busting and potential secret leakage); a container compromise starts as root; orchestrators get no health signal (B4.4) | Add `.dockerignore`, copy only needed paths in layers, add a non-root `USER`, and add `HEALTHCHECK` against the B4.4 endpoint |
++| B7.4 | CI supply-chain hardening (pinned actions, minimal token) | FAIL | Actions referenced by mutable major tags `actions/checkout@v4`, `actions/setup-dotnet@v4` (`.github/workflows/ci.yml:7-8`); no `permissions:` block anywhere in `.github/workflows/ci.yml:1-13`, so the workflow token gets default (broad) permissions | A compromised/moved action tag or an over-privileged token turns a routine CI run into a supply-chain incident | Pin actions to full commit SHAs and set `permissions: contents: read` (widen per-job only with justification) |
++| B7.5 | Vulnerability, SBOM, signing, and update automation | FAIL | No Dependabot/Renovate config, SBOM, signing (cosign/SLSA), or vuln-scan step anywhere (grep: 0 matches; `.github/workflows/ci.yml:11-13` is restore/build/test only); package versions date from early 2024 (`tests/Gap.Tests/Gap.Tests.csproj:3-4`, `src/Infrastructure/Gap.Infrastructure.csproj:3`) — actual vulnerability status unverified (U4) | Known-vulnerable dependencies and stale bases accumulate silently; shipped artifacts have no provenance | Enable Dependabot, add a vulnerability scan + SBOM artifact to CI, and sign/provenance-stamp the container image |
++| B7.6 | Secrets/config hygiene | PASS | Connection string via `builder.Configuration.GetConnectionString("Default")` (`src/Api/Program.cs:9`); grep finds no password/secret literals in source | No credential is baked into code or the repo | Keep; document required environment variables (none are documented today — see U6) |
++
++---
++
++## Unverified
++
++These items could not be settled from the repo alone. Each maps to a backlog item that makes it verifiable.
++
++| ID | Item | Why unverified | Evidence / limits | How to verify (backlog) |
++| --- | --- | --- | --- | --- |
++| U1 | Runtime behavior of the default authorization policy | `Program.cs:10-13` requires an authenticated user by default, but no `AddAuthentication`/`UseAuthentication` exists (grep: 0 matches) and `OrdersController` carries no `[Authorize]` (`src/Api/Controllers/OrdersController.cs:7-9`); requires a running app with an identity configuration that does not exist in the repo | Static reading only; app does not compile (B1) | BL-06/BL-18 (host-level tests with a test auth scheme) |
++| U2 | Test execution on net8.0 | Local machine has only the .NET 11 runtime while projects target `net8.0` (`Directory.Build.props:3`); in the scratch copy the net8.0 testhost aborted demanding `Microsoft.NETCore.App 8.0.0` | Environment limitation, not a project defect | BL-06 (run on CI's .NET 8, `.github/workflows/ci.yml:10`) |
++| U3 | xUnit test discovery with listed packages | `tests/Gap.Tests/Gap.Tests.csproj:3-4` lists TestSdk + xunit but no `xunit.runner.visualstudio`; whether vstest discovers tests on net8.0 CI is unproven | Local run aborted before discovery (U2) | BL-06 |
++| U4 | Known-vulnerability status of pinned packages | EF Core/Npgsql 8.0.0 (`src/Infrastructure/Gap.Infrastructure.csproj:3`, `src/Domain/Gap.Domain.csproj:4`), TestSdk 17.9.0 / xunit 2.7.0 (`tests/Gap.Tests/Gap.Tests.csproj:3-4`) predate this audit; no audit was run against a vulnerability database in this pass | No `dotnet list package --vulnerable` evidence in repo | BL-23 |
++| U5 | Reachability/performance impact of `ReportService` | `BuildReport` has no caller in the repo (grep finds only its definition, `src/Api/ReportService.cs:9`); whether it is dead code or a hot path cannot be determined statically | No call sites to sample | BL-26/BL-27 (benchmark or delete) |
++| U6 | Deployment topology, secrets delivery, DB provisioning | No appsettings, migrations folder, compose/Kubernetes/Terraform, or env-var documentation exists in the tracked files; connection-string source at runtime is therefore unknown | Repo contains only app code + Dockerfile + CI | BL-33 plus a runbook (outside this audit's fix scope) |
++| U7 | Truncated solution behavior on CI SDK 8.0.x | `Gap.sln:11-12` lacks configuration sections; locally (SDK 11, scratch copy) `dotnet build Gap.sln` built zero projects and exited 0, but CI pins `8.0.x` (`.github/workflows/ci.yml:10`) where behavior may differ | Verified only on SDK 11 | BL-05 |
++
++## Remediation order
++
++1. **Unblock the build (B1, B3.4, B3.3)** — nothing else can be verified until the solution compiles and CI builds all four projects.
++2. **Restore test meaning (B6.5 → B6.1/B6.2/B6.3)** — a runnable suite that exercises `OrderService` and the HTTP host.
++3. **Close data-integrity gaps (B2.3 → B2.4 → B2.5, B1.5)** — concurrency token, conflict mapping, idempotency, validation.
++4. **Make gates enforce (B3.1, B3.2, B3.5, B3.6)** — warnings-as-errors, format, coverage, audit.
++5. **Instrument (B4, B5.5), then measure and fix performance (B5.1–B5.4)** — benchmarks before/after, not opinions.
++6. **Harden delivery (B7.2–B7.5)** — pins, `.dockerignore`, non-root, SBOM/signing.
++
++The checkable, prioritized version of this plan is `BACKLOG.md` (34 items, BL-01…BL-34), covering every FAIL/PARTIAL criterion above.
+diff --git a/docs/dotnet-bases/BACKLOG.md b/docs/dotnet-bases/BACKLOG.md
+new file mode 100644
+index 0000000..7f01c97
+--- /dev/null
++++ b/docs/dotnet-bases/BACKLOG.md
+@@ -0,0 +1,99 @@
++# .NET Bases Backlog — Gap
++
++Companion to `AUDIT.md` (same folder). Every FAIL or PARTIAL criterion from the audit has exactly one backlog item below (34 items, BL-01…BL-34). PASS criteria (B2.1, B2.2, B7.1, B7.6) intentionally have no item.
++
++## Priorities and order
++
++- **P0** — blocks compilation, makes CI trustworthy, or leaks internals. Do first, in order.
++- **P1** — structural/mechanism gaps that the rest of the system depends on.
++- **P2** — hardening, measurement, and automation depth.
++
++Work top-down: BL-01…BL-06 unblock everything else (no test, benchmark, or Docker claim is verifiable until the solution builds). Items are written so each can be checked off with a command, a file, or a named test — "done" means the acceptance check was actually run and passed.
++
++---
++
++## P0 — Unblock the build and stop the leaks
++
++- [ ] **BL-01 (B1.1, P0) Fix the circular project graph.** Make `Gap.Infrastructure` reference `Gap.Domain` and remove the Domain → Infrastructure reference so dependencies point inward only. *Acceptance:* `grep -R "Infrastructure" src/Domain/Gap.Domain.csproj` returns nothing; `dotnet build src/Api/Gap.Api.csproj` no longer reports `MSB4006` or `CS0234` for Infrastructure. *Depends on:* nothing.
++- [ ] **BL-02 (B1.3, P0) Resolve the duplicated boundary DTO.** Keep a single HTTP contract (`OrderCreateRequest`/`OrderLine`) in the Api project, delete the duplicate in Domain (`src/Domain/AppDtos.cs`), and map Api DTO → service/domain input explicitly in `OrdersController`. *Acceptance:* exactly one `record OrderCreateRequest` definition exists in the repo (`grep -R "record OrderCreateRequest" src` returns 1 hit); build no longer reports `CS1503` at `OrdersController.cs:21`; a mapping unit test covers the conversion. *Depends on:* BL-01.
++- [ ] **BL-03 (B1.2, P0) Remove EF/Infrastructure leakage from Domain.** Drop `Microsoft.EntityFrameworkCore` and the Infrastructure `ProjectReference` from `Gap.Domain.csproj`. *Acceptance:* `dotnet build src/Domain/Gap.Domain.csproj` succeeds standalone with no EF or Infrastructure reference in that file. *Depends on:* BL-01.
++- [ ] **BL-04 (B3.4, P0) Remove the blanket warning suppression.** Delete `ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))` from `GapDbContext` (it does not compile against pinned EF Core 8.0.0); if model drift is a real risk, generate EF migrations instead of silencing the warning. *Acceptance:* build succeeds with no `Ignore(RelationalEventId…)` in `src/`; `grep -R "PendingModelChangesWarning" src` returns nothing, or migrations exist and the warning is a CI failure.
++- [ ] **BL-05 (B3.3, P0) Repair `Gap.sln` and make CI commands explicit.** Regenerate the solution with all four projects and their configuration sections; change CI to name the solution/project explicitly instead of relying on bare `dotnet build`/`dotnet test` discovery. *Acceptance:* `dotnet build Gap.sln` output lists all four assemblies (Domain, Infrastructure, Api, Tests); CI logs show test discovery count > 0; deliberately breaking a project makes CI go red.
++- [ ] **BL-06 (B6.5, P0; resolves U2/U3) Make the test project actually run on net8.0.** Confirm test discovery on the CI SDK (add `xunit.runner.visualstudio` if discovery requires it) and fail CI when zero tests are discovered. *Acceptance:* `dotnet test tests/Gap.Tests/Gap.Tests.csproj` on a .NET 8 SDK reports at least the existing tests discovered and passing; CI fails if the discovered count is 0. *Depends on:* BL-01…BL-05.
++- [ ] **BL-07 (B4.5, P0) Stop leaking `ex.Message` to clients.** Replace the hand-built JSON in the exception middleware with `ProblemDetails` (generic detail, `traceId` extension) and log the exception server-side. *Acceptance:* an integration test that forces a 500 asserts the response body contains no exception message/type text and does contain a `traceId`; a log entry with the exception exists for the same trace id. *Depends on:* BL-06.
++- [ ] **BL-08 (B2.3, P0) Add optimistic concurrency to `Order`.** Add a row-version/concurrency token to `Order` (mirroring `Invoice`) and configure it in `GapDbContext`. *Acceptance:* a test with two `DbContext` instances updating the same order sees the second `SaveChangesAsync` throw `DbUpdateConcurrencyException`; model metadata shows the token configured. *Depends on:* BL-01.
++
++## P1 — Core mechanisms
++
++- [ ] **BL-09 (B1.4, P1) Introduce service interfaces and register them.** Add `IOrderService` (and `IReportService` if reporting is kept), register implementations in `Program.cs`, and make `OrdersController` depend on the interface. *Acceptance:* `grep -R "interface I" src` returns the new abstractions; controller constructor takes `IOrderService`; the app still builds/runs through DI registration in `Program.cs`.
++- [ ] **BL-10 (B1.5, P1) Enforce domain invariants and input validation.** Private setters/factory methods on `Order`/`Invoice`; validate DTOs (non-blank `CustomerName`, non-empty `Lines`, `Quantity ≥ 1`, `UnitPrice ≥ 0`) before summing in the service. *Acceptance:* tests assert empty lines, negative quantity, negative price, and blank name are rejected (400 at the API / exception at the service); entity properties have no public setters (`grep` shows `private set` or factory-only construction).
++- [ ] **BL-11 (B2.4, P1) Make transaction/conflict handling explicit.** Either remove the single-statement transaction in `CreateOrderAsync` or keep it as a real unit of work; catch `DbUpdateConcurrencyException` and map to 409; document the chosen isolation/retry policy (including `EnableRetryOnFailure` decision). *Acceptance:* a conflict test returns 409 (not 500); code review shows an explicit rollback/catch path — no unhandled concurrency exception can reach the generic 500 handler. *Depends on:* BL-08.
++- [ ] **BL-12 (B3.1, P1) Turn warnings into build errors.** Enable NET analyzers, `TreatWarningsAsErrors`, and code-style enforcement in `Directory.Build.props`; raise key `.editorconfig` severities from `suggestion` to `warning`/`error` (keep a short, commented suppression baseline only where justified). *Acceptance:* introducing a deliberate analyzer warning makes `dotnet build` exit non-zero locally and in CI; a clean tree builds green.
++- [ ] **BL-13 (B3.2, P1) Add a formatting gate to CI.** Add `dotnet format --verify-no-changes` before the build step. *Acceptance:* mis-formatting a source file makes CI fail at the format step; the committed tree passes it.
++- [ ] **BL-14 (B4.1, P1) Add structured `ILogger` logging.** Inject loggers into the exception middleware, controller, and `OrderService`; log order-created (order id, store id) and all handled errors with scope properties. *Acceptance:* `grep -R "ILogger" src` shows logger usage in middleware/service; an integration test captures a log entry on the error path (ties to BL-07).
++- [ ] **BL-15 (B4.2, P1) Add distributed tracing and correlation propagation.** Register OpenTelemetry (ASP.NET Core + EF Core instrumentation) and propagate the current `Activity` id into logs and error responses. *Acceptance:* a request produces a trace containing server + EF spans; the `traceId` in an error response equals the active trace id; config (exporter endpoint) is environment-driven, with no hardcoded endpoint in code.
++- [ ] **BL-16 (B6.1, P1) Rewrite service tests to call production code.** Test `CreateOrderAsync` against a real (Testcontainers PostgreSQL) or provider-backed `GapDbContext` and assert the persisted `Order` row and total. *Acceptance:* deleting/breaking `OrderService` logic makes the suite fail; the old inline-`Sum` test is gone.
++- [ ] **BL-17 (B6.2, P1) Replace tautological assertions.** Assert EF model metadata for `Invoice.RowVersion` (`IsRowVersion`) and real conflict behavior instead of `Assert.NotNull(new Invoice().RowVersion)`; remove the re-implemented total calculation from tests. *Acceptance:* removing `IsRowVersion()` from `GapDbContext` makes a test fail; no test computes the expected value with the same LINQ expression as production.
++- [ ] **BL-18 (B6.3, P1) Add API integration tests.** `WebApplicationFactory<Program>` tests for POST `/api/orders` (201 + persisted order), validation failures (400), and the error middleware (sanitized 500), using Testcontainers PostgreSQL. *Acceptance:* integration suite runs in CI against PostgreSQL; breaking routing/binding/middleware makes a test fail. *Depends on:* BL-06, BL-09.
++- [ ] **BL-19 (B7.4, P1) Pin CI actions and minimise token permissions.** Reference `actions/checkout`/`actions/setup-dotnet` by full commit SHA and add `permissions: contents: read` to the workflow. *Acceptance:* `.github/workflows/ci.yml` contains no `@v4`-style mutable refs (SHAs only) and an explicit top-level `permissions:` block; workflow still passes.
++- [ ] **BL-20 (B7.2, P1) Pin the toolchain and container images.** Pin the Docker build image (replace `sdk:latest`) and runtime image by version + digest; add `global.json` pinning the .NET 8 SDK; pin the CI runner image. *Acceptance:* `grep -R ":latest" Dockerfile .github/workflows/` returns nothing; `dotnet --info` inside CI matches `global.json`; `docker build .` succeeds with the pinned images. *Depends on:* BL-01 (publish must compile).
++
++## P2 — Hardening, measurement, depth
++
++- [ ] **BL-21 (B2.5, P2) Make order creation idempotent.** Accept an idempotency key on POST, persist it with a unique index, and replay the original order id for duplicate keys. *Acceptance:* integration test posts the same key twice and asserts one order row and identical returned ids; different keys create different orders. *Depends on:* BL-18.
++- [ ] **BL-22 (B3.5, P2) Add a coverage gate.** Add coverlet collection, publish the report in CI, and enforce a threshold starting at the measured baseline (ratchet up over time). *Acceptance:* CI fails if line coverage drops below the documented threshold; the threshold and current figure are recorded in the repo/PR output.
++- [ ] **BL-23 (B3.6, P2; resolves U4) Add a dependency vulnerability gate.** Enable `NuGetAudit` and/or a CI `dotnet list package --vulnerable --include-transitive` step with a fail-on-high policy; triage current findings (EF Core/Npgsql 8.0.0, TestSdk 17.9.0, xunit 2.7.0). *Acceptance:* CI runs the audit; introducing a known-vulnerable package version fails the build; existing findings are either fixed or documented with expiry.
++- [ ] **BL-24 (B4.3, P2) Add metrics.** Instrument meters/counters for orders created, validation failures, errors, and request durations; export via OpenTelemetry. *Acceptance:* hitting the endpoints increments the counters (asserted in a test or shown in a metrics scrape in CI/dev); no metrics code writes to console/file directly.
++- [ ] **BL-25 (B4.4, P2) Add health/readiness endpoints.** `MapHealthChecks` with a self check and a DB-context readiness check. *Acceptance:* `GET /health` returns 200 in an integration test with the DB up, and reports unhealthy when the DB check is forced to fail; endpoint is anonymous while order endpoints stay authenticated (resolves the open part of U1 for the probe path).
++- [ ] **BL-26 (B5.1, P2) Add benchmarks with budgets.** BenchmarkDotNet project covering order-total computation and report building, with committed baselines and a nightly/CI regression check. *Acceptance:* `dotnet run -c Release --project benchmarks/<name>` produces artifacts; a >agreed-threshold regression vs baseline fails the check (resolves U5 by measuring or justifying deletion of `ReportService`).
++- [ ] **BL-27 (B5.2, P2) Fix `ReportService` per-call allocations.** `static readonly JsonSerializerOptions`, cached/`GeneratedRegex` regex, and avoid serialize-then-regex counting over the whole document. *Acceptance:* before/after BenchmarkDotNet numbers (BL-26) show reduced allocations/op; `grep` shows no `new Regex`/`new JsonSerializerOptions` inside `BuildReport`.
++- [ ] **BL-28 (B5.3, P2) Bound and optimise data access.** `AsNoTracking` + projections for read paths, paging for lists, and replace the unbounded `IEnumerable<Order>` report input with a materialized/paged contract. *Acceptance:* read queries reviewed against a checklist in the PR; no endpoint/report path enumerates an unbounded table (query-count assertion in integration tests where practical).
++- [ ] **BL-29 (B5.4, P2) Make reporting async, cancellable, streaming.** `BuildReportAsync` with `CancellationToken`, streaming writer/serializer, no whole-document string. *Acceptance:* cancelling the token aborts a long report promptly (test with a timed-out token); memory profile/benchmark (BL-26) shows no full-document retention.
++- [ ] **BL-30 (B5.5, P2) Add timing spans on hot paths.** `Activity` spans (or timers feeding BL-24 metrics) around order creation and report generation. *Acceptance:* traces from BL-15 show named spans for these operations with durations; span names appear in code via `grep -R "ActivitySource\|StartActivity" src`.
++- [ ] **BL-31 (B6.4, P2) Cover error, concurrency, and cancellation paths.** Tests for: sanitized 500 (BL-07), conflict → 409 (BL-11), cancelled token aborts create, and `ReportService` against a known fixture. *Acceptance:* each listed path has a named test; mutating the middleware/conflict mapping/cancellation plumbing turns a test red. *Depends on:* BL-07, BL-11, BL-18.
++- [ ] **BL-32 (B6.6, P2) Add edge-case/theory data.** `[Theory]` datasets: empty lines, null/blank name, zero/negative quantity, zero/negative price, very large totals. *Acceptance:* theory cases run in CI and fail if validation (BL-10) is removed.
++- [ ] **BL-33 (B7.3, P2) Harden the container image.** Add `.dockerignore` (exclude `.git`, tests, docs, local artifacts), copy only required paths per layer, run as non-root `USER`, add `HEALTHCHECK` using BL-25. *Acceptance:* `docker build .` context excludes `.git`; `docker run --rm <image> id` shows a non-root uid; healthcheck reports healthy against a running container. *Depends on:* BL-20, BL-25.
++- [ ] **BL-34 (B7.5, P2) Automate supply-chain updates and provenance.** Dependabot config for NuGet/GitHub Actions/Docker, SBOM generation in CI, image signing/provenance (e.g. cosign/SLSA), and a scheduled vulnerability scan (BL-23 feeds this). *Acceptance:* `.github/dependabot.yml` exists; CI produces an SBOM artifact and a signed/provenance-attested image reference; a test Dependabot PR is generated for a deliberately outdated package.
++
++---
++
++## Coverage map (audit criterion → backlog item)
++
++| Criterion | Verdict in AUDIT.md | Backlog |
++| --- | --- | --- |
++| B1.1 | FAIL | BL-01 |
++| B1.2 | FAIL | BL-03 |
++| B1.3 | FAIL | BL-02 |
++| B1.4 | FAIL | BL-09 |
++| B1.5 | FAIL | BL-10 |
++| B2.3 | PARTIAL | BL-08 |
++| B2.4 | PARTIAL | BL-11 |
++| B2.5 | FAIL | BL-21 |
++| B3.1 | FAIL | BL-12 |
++| B3.2 | FAIL | BL-13 |
++| B3.3 | PARTIAL | BL-05 |
++| B3.4 | FAIL | BL-04 |
++| B3.5 | FAIL | BL-22 |
++| B3.6 | FAIL | BL-23 |
++| B4.1 | FAIL | BL-14 |
++| B4.2 | FAIL | BL-15 |
++| B4.3 | FAIL | BL-24 |
++| B4.4 | FAIL | BL-25 |
++| B4.5 | PARTIAL | BL-07 |
++| B5.1 | FAIL | BL-26 |
++| B5.2 | FAIL | BL-27 |
++| B5.3 | FAIL | BL-28 |
++| B5.4 | FAIL | BL-29 |
++| B5.5 | FAIL | BL-30 |
++| B6.1 | FAIL | BL-16 |
++| B6.2 | FAIL | BL-17 |
++| B6.3 | FAIL | BL-18 |
++| B6.4 | FAIL | BL-31 |
++| B6.5 | PARTIAL | BL-06 |
++| B6.6 | FAIL | BL-32 |
++| B7.2 | FAIL | BL-20 |
++| B7.3 | FAIL | BL-33 |
++| B7.4 | FAIL | BL-19 |
++| B7.5 | FAIL | BL-34 |
++
++Unverified items from `AUDIT.md` are resolved by: U1 → BL-18/BL-25, U2 → BL-06, U3 → BL-06, U4 → BL-23, U5 → BL-26, U6 → BL-33 (plus runbook outside this backlog), U7 → BL-05.

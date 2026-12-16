@@ -1,0 +1,31 @@
+diff --git c/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs i/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+index ab33b24..50694e6 100644
+--- c/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
++++ i/tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs
+@@ -1,9 +1,26 @@
++using System.Globalization;
+ using ArggonStores.Domain;
+ 
+ namespace ArggonStores.Tests.Domain;
+ 
+ public class MoneyTests
+ {
++    [Theory]
++    [InlineData("1.005", "1.01")]
++    [InlineData("2.645", "2.65")]
++    [InlineData("0.125", "0.13")]
++    [InlineData("-1.005", "-1.01")]
++    [InlineData("-2.645", "-2.65")]
++    [InlineData("1.234", "1.23")]
++    [InlineData("1.236", "1.24")]
++    [InlineData("-1.234", "-1.23")]
++    public void Round_AwayFromZeroTheory(string input, string expected)
++    {
++        Assert.Equal(
++            decimal.Parse(expected, CultureInfo.InvariantCulture),
++            Money.Round(decimal.Parse(input, CultureInfo.InvariantCulture)));
++    }
++
+     [Fact]
+     public void Round_Midpoint_1_005m_RoundsAwayFromZero_To_1_01()
+     {

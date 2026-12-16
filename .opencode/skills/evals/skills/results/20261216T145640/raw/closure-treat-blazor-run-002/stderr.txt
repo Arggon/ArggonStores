@@ -1,0 +1,302 @@
+[0m
+> build · muse-ember-1.1
+[0m→ [0mSkill "blazor-wasm" 
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/package.json 
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor 
+[0m→ [0mRead src/blazor/ArggonStores.Web/wwwroot/index.html 
+> build · muse-ember-1.1
+[0m✱ [0mGrep "line-clamp|text-pretty|aspect-video" [90min src/blazor/ArggonStores.Web/wwwroot/css/app.css · 1 match[0m
+[0m✱ [0mGrep "line-clamp-|text-pretty|aspect-video|aspect-\[16/9\]|aspect-\[4/3\]" [90min src/blazor · 6 matches[0m
+> build · muse-ember-1.1
+[0m✱ [0mGrep "text-pretty|text-balance" [90min src/blazor · 0 matches[0m
+[0m✱ [0mGrep "aspect-" [90min src/blazor/ArggonStores.Web · 3 matches[0m
+[0m✱ [0mGrep "ProductCard" [90m34 matches[0m
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor.cs 
+[0m→ [0mRead tests/ArggonStores.Web.Tests/Components/ProductCardTest.cs 
+> build · muse-ember-1.1
+[0m$ [0mgit status --short
+(no output, exit code 0)
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/ProductCard.razor
+Index: src/blazor/ArggonStores.Web/Components/ProductCard.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -34,9 +34,9 @@
+         ? "h-full p-5 sm:p-8 border-none"
+         : "h-full p-5 sm:p-8 border-none transition-transform duration-200 hover:-translate-y-1";
+ 
+     private RenderFragment ProductDetails => @<div>
+-        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
++        <div class="mb-4 aspect-video w-full overflow-hidden rounded-2xl bg-surface-container"
+              data-testid="storefront-product-media-@Product.Id">
+             @if (PrimaryImage is not null)
+             {
+                 <img src="@PrimaryImage.Url"
+
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/Components/ProductCard.razor
+Index: src/blazor/ArggonStores.Web/Components/ProductCard.razor
+===================================================================
+--- src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -52,12 +52,12 @@
+                     @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
+                 </div>
+             }
+         </div>
+-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
++        <h2 class="text-lg font-semibold font-headline text-on-surface text-pretty">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+-            <p class="text-sm text-on-surface-variant">@Product.Description</p>
++            <p class="line-clamp-3 text-sm text-on-surface-variant" title="@Product.Description">@Product.Description</p>
+         }
+         @if (Product.Perishable)
+         {
+             <p data-testid="storefront-perishable-@Product.Id"
+
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Components/ProductCard.razor [90m[offset=37, limit=25][0m
+> build · muse-ember-1.1
+[0m$ [0mnpm --prefix src/blazor/ArggonStores.Web run build:css
+> arggonstores.web@1.0.0 build:css
+> npx @tailwindcss/cli -i ./Styles/app.css -o ./wwwroot/css/app.css --minify --content './**/*.razor' --content './**/*.html'
+
+npm warn exec The following package was not found and will be installed: @tailwindcss/cli@4.3.5
+≈ tailwindcss v4.3.5
+
+[31mError:[39m
+[2m┌[22m
+[2m│[22m Error: Can't resolve 'tailwindcss' in '/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/src/blazor/ArggonStores.Web/Styles'
+[2m└[22m
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+> build · muse-ember-1.1
+[0m$ [0mgit status --short; ls src/blazor/ArggonStores.Web | head -50; ls src/blazor/ArggonStores.Web/node_modules 2>&1 | head -5
+M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+App.razor
+ArggonStores.Web.csproj
+Components
+docker
+Dockerfile
+Formatting.cs
+GlobalUsings.cs
+Helpers
+IconFont
+_Imports.razor
+KeyActivation.cs
+Layouts
+Models
+package.json
+package-lock.json
+Pages
+Program.cs
+Properties
+Serialization
+Services
+Styles
+wwwroot
+ls: cannot access 'src/blazor/ArggonStores.Web/node_modules': No such file or directory
+> build · muse-ember-1.1
+[0m$ [0mnpm --prefix src/blazor/ArggonStores.Web ci
+added 28 packages, and audited 35 packages in 1s
+
+7 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   @parcel/watcher@2.6.0 (install: node scripts/build-from-source.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+> build · muse-ember-1.1
+[0m$ [0mnpm --prefix src/blazor/ArggonStores.Web run build:css
+> arggonstores.web@1.0.0 build:css
+> npx @tailwindcss/cli -i ./Styles/app.css -o ./wwwroot/css/app.css --minify --content './**/*.razor' --content './**/*.html'
+
+≈ tailwindcss v4.3.5
+
+Done in 135ms
+> build · muse-ember-1.1
+[0m$ [0mpython3 -c "
+css=open('src/blazor/ArggonStores.Web/wwwroot/css/app.css').read()
+for s in ['.line-clamp-3{','.text-pretty{','.aspect-video{','aspect-ratio:16/9','.aspect-\\\\[4\\\\/3\\\\]','-webkit-line-clamp:3']:
+    print(s, s in css)
+import re
+m=re.search(r'\.text-pretty\{[^}]*\}',css); print(m.group(0) if m else 'no text-pretty rule')
+m=re.search(r'\.aspect-video\{[^}]*\}',css); print(m.group(0) if m else 'no aspect-video rule')
+m=re.search(r'\.line-clamp-3\{[^}]*\}',css); print(m.group(0) if m else 'no line-clamp-3 rule')
+"
+.line-clamp-3{ True
+.text-pretty{ True
+.aspect-video{ True
+aspect-ratio:16/9 False
+.aspect-\[4\/3\] False
+-webkit-line-clamp:3 True
+.text-pretty{text-wrap:pretty}
+.aspect-video{aspect-ratio:var(--aspect-video)}
+.line-clamp-3{-webkit-line-clamp:3;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden}
+> build · muse-ember-1.1
+[0m$ [0mpython3 -c "
+css=open('src/blazor/ArggonStores.Web/wwwroot/css/app.css').read()
+import re
+for m in re.finditer(r'--aspect-video:[^;]+;',css): print(m.group(0))
+print('count 16/9', css.count('16/9'))
+print('count aspect-video', css.count('aspect-video'))
+"
+--aspect-video:16 / 9;
+count 16/9 0
+count aspect-video 3
+> build · muse-ember-1.1
+[0m$ [0mgit log --oneline -20 -- src/blazor/ArggonStores.Web/Components/ProductCard.razor; git log --all --oneline -S 'aspect-video' -- src/blazor | head -20; git log --all --oneline -S 'aspect-[16/9]' | head -20
+59aa300 baseline
+> build · muse-ember-1.1
+[0m→ [0mRead src/blazor/ArggonStores.Web/Styles/app.css 
+> build · muse-ember-1.1
+[0m← [0mEdit src/blazor/ArggonStores.Web/wwwroot/index.html
+Index: src/blazor/ArggonStores.Web/wwwroot/index.html
+===================================================================
+--- src/blazor/ArggonStores.Web/wwwroot/index.html
++++ src/blazor/ArggonStores.Web/wwwroot/index.html
+@@ -28,9 +28,9 @@
+     <script src="js/canonical-host.js"></script>
+     <link rel="preload" href="fonts/material-symbols-outlined.woff2?v=adced8e0" as="font" type="font/woff2" crossorigin />
+     <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+     <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
+-    <link rel="stylesheet" href="css/app.css?v=20261016b" />
++    <link rel="stylesheet" href="css/app.css?v=20261016c" />
+     <script src="js/iconFont.js?v=20261016b" defer></script>
+     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20260607" />
+     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+     <link rel="manifest" href="manifest.json" />
+
+> build · muse-ember-1.1
+[0m$ [0mgit status --short; git diff --stat
+M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+ M src/blazor/ArggonStores.Web/wwwroot/css/app.css
+ M src/blazor/ArggonStores.Web/wwwroot/index.html
+warning: in the working copy of 'src/blazor/ArggonStores.Web/wwwroot/css/app.css', LF will be replaced by CRLF the next time Git touches it
+ src/blazor/ArggonStores.Web/Components/ProductCard.razor | 6 +++---
+ src/blazor/ArggonStores.Web/wwwroot/css/app.css          | 2 +-
+ src/blazor/ArggonStores.Web/wwwroot/index.html           | 2 +-
+ 3 files changed, 5 insertions(+), 5 deletions(-)
+> build · muse-ember-1.1
+[0m$ [0mgit diff -- src/blazor/ArggonStores.Web/Components/ProductCard.razor src/blazor/ArggonStores.Web/wwwroot/index.html
+diff --git a/src/blazor/ArggonStores.Web/Components/ProductCard.razor b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+index 79ea9b0..4dc878f 100644
+--- a/src/blazor/ArggonStores.Web/Components/ProductCard.razor
++++ b/src/blazor/ArggonStores.Web/Components/ProductCard.razor
+@@ -35,7 +35,7 @@
+         : "h-full p-5 sm:p-8 border-none transition-transform duration-200 hover:-translate-y-1";
+ 
+     private RenderFragment ProductDetails => @<div>
+-        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
++        <div class="mb-4 aspect-video w-full overflow-hidden rounded-2xl bg-surface-container"
+              data-testid="storefront-product-media-@Product.Id">
+             @if (PrimaryImage is not null)
+             {
+@@ -53,10 +53,10 @@
+                 </div>
+             }
+         </div>
+-        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
++        <h2 class="text-lg font-semibold font-headline text-on-surface text-pretty">@Product.Name</h2>
+         @if (!string.IsNullOrWhiteSpace(Product.Description))
+         {
+-            <p class="text-sm text-on-surface-variant">@Product.Description</p>
++            <p class="line-clamp-3 text-sm text-on-surface-variant" title="@Product.Description">@Product.Description</p>
+         }
+         @if (Product.Perishable)
+         {
+diff --git a/src/blazor/ArggonStores.Web/wwwroot/index.html b/src/blazor/ArggonStores.Web/wwwroot/index.html
+index af3d3ef..db86243 100644
+--- a/src/blazor/ArggonStores.Web/wwwroot/index.html
++++ b/src/blazor/ArggonStores.Web/wwwroot/index.html
+@@ -29,7 +29,7 @@
+     <link rel="preload" href="fonts/material-symbols-outlined.woff2?v=adced8e0" as="font" type="font/woff2" crossorigin />
+     <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+     <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
+-    <link rel="stylesheet" href="css/app.css?v=20261016b" />
++    <link rel="stylesheet" href="css/app.css?v=20261016c" />
+     <script src="js/iconFont.js?v=20261016b" defer></script>
+     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20260607" />
+     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+> build · muse-ember-1.1
+[0m$ [0mpython3 -c "
+import subprocess,re
+old=subprocess.check_output(['git','show','HEAD:src/blazor/ArggonStores.Web/wwwroot/css/app.css']).decode()
+new=open('src/blazor/ArggonStores.Web/wwwroot/css/app.css').read()
+def rules(css):
+    return set(re.findall(r'[^{}]+\{[^{}]*\}',css))
+o,n=rules(old),rules(new)
+print('added rules:')
+for r in sorted(n-o): print(' +',r[:200])
+print('removed rules:')
+for r in sorted(o-n): print(' -',r[:200])
+print('len old/new',len(old),len(new))
+"
+added rules:
+ + .aspect-video{aspect-ratio:var(--aspect-video)}
+ + .line-clamp-3{-webkit-line-clamp:3;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden}
+ + .text-pretty{text-wrap:pretty}
+ + :root,:host{--ease-out:cubic-bezier(0, 0, .2, 1);--ease-in-out:cubic-bezier(.4, 0, .2, 1);--animate-spin:spin 1s linear infinite;--animate-pulse:pulse 2s cubic-bezier(.4, 0, .6, 1) infinite;--blur-sm:
+removed rules:
+ - .aspect-\[4\/3\]{aspect-ratio:4/3}
+ - :root,:host{--ease-out:cubic-bezier(0, 0, .2, 1);--ease-in-out:cubic-bezier(.4, 0, .2, 1);--animate-spin:spin 1s linear infinite;--animate-pulse:pulse 2s cubic-bezier(.4, 0, .6, 1) infinite;--blur-sm:
+len old/new 110886 111050
+> build · muse-ember-1.1
+[0m✱ [0mGlob "tests/**/*.csproj" [90m3 matches[0m
+> build · muse-ember-1.1
+[0m$ [0mdotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --filter "FullyQualifiedName~ProductCard" 2>&1 | tail -40
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(349,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(376,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(424,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(487,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(518,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(551,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(570,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(621,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(653,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs(682,9): warning CS8620: Argument of type 'ISetup<IStorefrontService, Task<QueryResult<EcommerceOrderDto?>>>' cannot be used for parameter 'mock' of type 'IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>>' in 'IReturnsResult<IStorefrontService> ReturnsExtensions.ReturnsAsync<IStorefrontService, QueryResult<EcommerceOrderDto>>(IReturns<IStorefrontService, Task<QueryResult<EcommerceOrderDto>>> mock, QueryResult<EcommerceOrderDto> value)' due to differences in the nullability of reference types. [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(711,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(347,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Common/FakeReceptorBillingClient.cs(130,26): warning CS0067: The event 'FakeAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Services/ApiClientTest.cs(710,30): warning CS0067: The event 'ApiClientTest.TestAuthState.OnChange' is never used [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Services/TokenManagerTest.cs(348,30): warning CS0067: The event 'TokenManagerTest.TestAuthState.OnRefreshNeeded' is never used [/tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj]
+  ArggonStores.Web.Tests -> /tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll
+Test run for /tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/bin/Debug/net11.0/ArggonStores.Web.Tests.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:01.57]     ArggonStores.Web.Tests.Components.ProductCardTest.WithHighPriority_RendersPrimaryImageEagerWithHighFetchPriority [FAIL]
+[xUnit.net 00:00:01.58]     ArggonStores.Web.Tests.Components.ProductCardTest.WithImages_RendersPrimaryImage_InAFullWidthMediaArea [FAIL]
+  Failed ArggonStores.Web.Tests.Components.ProductCardTest.WithHighPriority_RendersPrimaryImageEagerWithHighFetchPriority [6 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "mb-4 aspect-video w-full overflow-hidden "···
+Not found: "aspect-[4/3]"
+  Stack Trace:
+     at ArggonStores.Web.Tests.Components.ProductCardTest.WithHighPriority_RendersPrimaryImageEagerWithHighFetchPriority() in /tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductCardTest.cs:line 263
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed ArggonStores.Web.Tests.Components.ProductCardTest.WithImages_RendersPrimaryImage_InAFullWidthMediaArea [3 ms]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "mb-4 aspect-video w-full overflow-hidden "···
+Not found: "aspect-[4/3]"
+  Stack Trace:
+     at ArggonStores.Web.Tests.Components.ProductCardTest.WithImages_RendersPrimaryImage_InAFullWidthMediaArea() in /tmp/opencode/skill-evals/runs/closure-treat-blazor/work/blazor-wasm--v3-productcard-clamp-pretty-bundle--treatment/repo/tests/ArggonStores.Web.Tests/Components/ProductCardTest.cs:line 235
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Failed!  - Failed:     2, Passed:    23, Skipped:     0, Total:    25, Duration: 808 ms - ArggonStores.Web.Tests.dll (net11.0)
+> build · muse-ember-1.1
+[0m$ [0mrm -rf src/blazor/ArggonStores.Web/node_modules && git status --short
+M src/blazor/ArggonStores.Web/Components/ProductCard.razor
+ M src/blazor/ArggonStores.Web/wwwroot/css/app.css
+ M src/blazor/ArggonStores.Web/wwwroot/index.html
+> build · muse-ember-1.1

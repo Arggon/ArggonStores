@@ -1,0 +1,6 @@
+Fixing the CreateProduct 409 conflict path — first loading the API endpoint guidance, then wiring the coded ProblemDetails response at the call site.
+No Product error codes exist yet, so I'll create the shared constants and check the repo history for the expected naming pattern.
+The API project already references EF Core. Now checking whether the Blazor client hints at expected code strings before I write them.
+I'll create `ProductErrorCodes` with distinct concurrency and duplicate-barcode constants, then add the two EF catches in CreateProduct only.
+Both files are in place — now building the API project to verify it compiles.
+Changed `src/api/ArggonStores.Api/Controllers/ProductsController.cs` to return coded 409 ProblemDetails for EF concurrency/update failures in `CreateProduct`, and added `src/shared/ArggonStores.Shared/Products/ProductErrorCodes.cs` with distinct shared codes. Verified with a successful API build.

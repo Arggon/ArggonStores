@@ -1,0 +1,12 @@
+Fixing your product card grid — clamping descriptions, pretty-wrapping names, and switching media to 16:9.
+Found the card using `aspect-[4/3]` with no clamp or pretty wrapping, and the existing pattern in `Cart.razor` pairs clamping with a `title` for the full text. I'll apply the three utility changes and rebuild the CSS bundle.
+The CSS build failed because dependencies aren't installed (`tailwindcss` can't be resolved from `Styles/`). Installing them with `npm ci` to rebuild the bundle.
+Bundle verified: `.line-clamp-3`, `.text-pretty{text-wrap:pretty}`, and `.aspect-video` (with `--aspect-video:16 / 9`) are present, and the old 4/3 rule dropped out. Now bumping the stylesheet version in `index.html` per the bundle discipline.
+The bundle diff is minimal — only the three new utilities added and the 4:3 rule removed. Now verifying the component still compiles and renders by running the ProductCard tests (expecting only the outdated 4:3 assertions to fail).
+Changed three files:
+
+- `src/blazor/ArggonStores.Web/Components/ProductCard.razor` — media frame now 16:9, product name uses pretty wrapping, and the description (still conditional) is clamped to three lines with the full text preserved in a `title` attribute.
+- `src/blazor/ArggonStores.Web/wwwroot/css/app.css` — rebuilt Tailwind bundle so the new utilities are included and the old 4:3 rule is gone.
+- `src/blazor/ArggonStores.Web/wwwroot/index.html` — bumped the stylesheet version query so clients fetch the rebuilt bundle.
+
+Verified with the ProductCard test suite: all pass except the two baseline assertions that explicitly expected the old 4:3 class.

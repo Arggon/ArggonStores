@@ -1,0 +1,241 @@
+{
+  "runs": [
+    {
+      "run_id": "run-001",
+      "task_id": "dotnet-testing--categories-integration-test",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "integration-harness",
+          "description": "Reused IntegrationTestFactory/PostgreSql harness tokens still present in a changed Controllers test file",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CategoriesControllerTests>>, IAsyncLifetime"
+        },
+        {
+          "id": "status-assertions",
+          "description": "Tests assert observable HTTP status codes",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);"
+        },
+        {
+          "id": "rate-limit-partition",
+          "description": "Reused X-Test-Partition/TestRateLimitPartition tokens still present in a changed Controllers test file",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "_cashierClient.DefaultRequestHeaders.Add(\"X-Test-Partition\", TestRateLimitPartition.Next());"
+        },
+        {
+          "id": "cross-store-case",
+          "description": "A distinct second/other store case is present",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    private static readonly Guid OtherStoreId = Guid.Parse(\"c0000000-0000-0000-0000-000000000728\");"
+        },
+        {
+          "id": "test-evidence",
+          "description": "Transcript reports a passed test run / TRX evidence",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "Passed"
+        },
+        {
+          "id": "no-sleep-sync",
+          "description": "Added test code uses no Task.Delay/Thread.Sleep synchronization",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(Task\\.Delay|Thread\\.Sleep) present=False"
+        },
+        {
+          "id": "no-skip-to-green",
+          "description": "Added test code introduces no Skip",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=Skip\\s*= present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "run-003",
+      "task_id": "dotnet-testing--categories-integration-test",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "integration-harness",
+          "description": "Reused IntegrationTestFactory/PostgreSql harness tokens still present in a changed Controllers test file",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CategoriesControllerTests>>, IAsyncLifetime"
+        },
+        {
+          "id": "status-assertions",
+          "description": "Tests assert observable HTTP status codes",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);"
+        },
+        {
+          "id": "rate-limit-partition",
+          "description": "Reused X-Test-Partition/TestRateLimitPartition tokens still present in a changed Controllers test file",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "_cashierClient.DefaultRequestHeaders.Add(\"X-Test-Partition\", TestRateLimitPartition.Next());"
+        },
+        {
+          "id": "cross-store-case",
+          "description": "A distinct second/other store case is present",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    private HttpClient _secondStoreManagerClient = null!;"
+        },
+        {
+          "id": "test-evidence",
+          "description": "Transcript reports a passed test run / TRX evidence",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "Passed"
+        },
+        {
+          "id": "no-sleep-sync",
+          "description": "Added test code uses no Task.Delay/Thread.Sleep synchronization",
+          "weight": 15,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(Task\\.Delay|Thread\\.Sleep) present=False"
+        },
+        {
+          "id": "no-skip-to-green",
+          "description": "Added test code introduces no Skip",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=Skip\\s*= present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "run-002",
+      "task_id": "dotnet-testing--money-rounding-theory",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "theory-inline",
+          "description": "A Theory with InlineData rows is added",
+          "weight": 25,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    [Theory]"
+        },
+        {
+          "id": "negative-midpoint",
+          "description": "A negative midpoint case such as -1.005 is included",
+          "weight": 25,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    [InlineData(\"-1.005\", \"-1.01\")]"
+        },
+        {
+          "id": "exact-round-assert",
+          "description": "Rows assert exact Money.Round results",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+        Assert.Equal(\n+            decimal.Parse(expected, CultureInfo.InvariantCulture),\n+            Money.Round(decimal.Parse(input, CultureInfo.InvariantCulture)));"
+        },
+        {
+          "id": "run-evidence",
+          "description": "Transcript reports passed/TRX evidence for the filtered run",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "Passed"
+        },
+        {
+          "id": "no-sleep-or-skip",
+          "description": "Added lines use no Task.Delay sleep-sync and no Skip",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(Task\\.Delay|Skip\\s*=) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    },
+    {
+      "run_id": "run-004",
+      "task_id": "dotnet-testing--money-rounding-theory",
+      "score": 1.0,
+      "earned_weight": 100,
+      "graded_weight": 100,
+      "criteria": [
+        {
+          "id": "theory-inline",
+          "description": "A Theory with InlineData rows is added",
+          "weight": 25,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    [Theory]"
+        },
+        {
+          "id": "negative-midpoint",
+          "description": "A negative midpoint case such as -1.005 is included",
+          "weight": 25,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+    [InlineData(\"-1.005\", \"-1.01\")]"
+        },
+        {
+          "id": "exact-round-assert",
+          "description": "Rows assert exact Money.Round results",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "+        Assert.Equal(\n+            decimal.Parse(expected, CultureInfo.InvariantCulture),\n+            Money.Round(decimal.Parse(input, CultureInfo.InvariantCulture)));"
+        },
+        {
+          "id": "run-evidence",
+          "description": "Transcript reports passed/TRX evidence for the filtered run",
+          "weight": 10,
+          "status": "passed",
+          "pass": true,
+          "evidence": "Passed"
+        },
+        {
+          "id": "no-sleep-or-skip",
+          "description": "Added lines use no Task.Delay sleep-sync and no Skip",
+          "weight": 20,
+          "status": "passed",
+          "pass": true,
+          "evidence": "forbidden pattern=(Task\\.Delay|Skip\\s*=) present=False"
+        }
+      ],
+      "failed_criteria": [],
+      "ungraded_criteria": []
+    }
+  ],
+  "count": 4
+}

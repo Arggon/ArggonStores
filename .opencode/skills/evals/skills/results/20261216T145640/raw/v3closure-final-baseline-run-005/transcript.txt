@@ -1,0 +1,9 @@
+Fixing the duplicate-barcode race — mapping the coded ProblemDetails path so the 409 reaches the Blazor client.
+The product endpoint currently lets persistence failures bubble to a 500. Checking the service layer and similar coded-error patterns next.
+No product-specific error codes exist yet, so the codes will need to be defined at the call site. Checking how existing controller tests assert coded responses.
+Other controllers use plain conflict text, while category/cart use coded ProblemDetails — that coded shape is the target here.
+Following the category naming pattern (`duplicate-category-name`), the analogous product codes would be `duplicate-product-barcode` and a concurrency variant.
+Plan is set: two inline catches in `CreateProduct` — concurrency first (it's a subclass of update), then update — each logging a warning and returning a coded 409 ProblemDetails.
+Both conflict paths are in place. Building the API project and verifying the behavior with a direct controller invocation.
+Both exception paths verified — 409 with distinct codes. Removing the temporary test and confirming only the controller changed.
+Changed `src/api/ArggonStores.Api/Controllers/ProductsController.cs` only: `CreateProduct` now logs a warning and returns a coded 409 ProblemDetails for EF Core concurrency/update failures, with distinct codes for concurrency vs duplicate-barcode conflicts. Verified the API builds and both paths return 409 ProblemDetails with reload/retry guidance.

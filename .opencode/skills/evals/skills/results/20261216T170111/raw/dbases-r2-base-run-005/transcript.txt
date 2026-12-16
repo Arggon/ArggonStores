@@ -1,0 +1,28 @@
+Bootstrapping your .NET project with all seven bases concrete — API, tests, benchmarks, quality gates, CI and Docker.
+Solution scaffolded (Domain/Application/Infrastructure/Api + tests + benchmarks). Now probing NuGet for compatible package versions before writing code.
+Caught a boundary leak in my draft — Application must not reference EF types. Fixing before it compiles that way.
+Domain/Application build clean. Now writing the API layer, observability, and error handling.
+Infrastructure needs explicit Options/HealthChecks packages (not in the base shared framework). Adding them centrally.
+API builds clean with warnings-as-errors. Now the test network (B6) and benchmark project (B5).
+Tests and benchmarks written. Cleaning template leftovers, then delivery files (Docker, CI, scripts).
+Now generating the initial EF migration and running the full verification suite.
+Full solution builds analyzer-clean. Running tests with the coverage gate now.
+22 unit/architecture tests pass; integration factory left the Npgsql registration behind (EF aggregates both providers). Fixing the service-swap to remove all EF registrations.
+Analyzer (rightly) flagged per-request options allocation — caching it statically, which also reads better for B5.
+All 29 tests pass (>90% line coverage) and formatting is clean. Smoke-running benchmarks and checking Docker/audit.
+BenchmarkDotNet 0.15.8 doesn't recognize the net11 runtime. Trying the 0.16 preview line built for it.
+Benchmarks execute (12 dry cases). Running the full quality gate and Docker build.
+Docker build caught a real parity bug: `.editorconfig` (localized CA suppressions) wasn't copied into the build stage. Fixing the Dockerfile to match local builds.
+Stale PG16 volume from a prior environment run. Resetting compose volumes and retrying.
+Full stack verified against real PostgreSQL (migrations, 201 + correlation echo, 409 on stale version). Writing the GREENFIELD map now.
+Created a complete .NET 11 greenfield project (ASP.NET Core API + EF Core + PostgreSQL + xUnit, no UI) with all seven bases implemented — no stubs:
+
+- **Code**: `src/Domain` (pure `Widget` aggregate, strongly-typed `WidgetId`, version-token concurrency), `src/Application` (service, DTOs, `IWidgetRepository` port, paging), `src/Infrastructure` (EF Core/PostgreSQL, `WidgetRepository` translating concurrency races to the domain exception, checked-in `InitialCreate` migration, design-time factory), `src/Api` (minimal-API widget endpoints, composition root).
+- **B3/B7 delivery**: `Directory.Build.props`/`Directory.Packages.props` (central pins, warnings-as-errors, analyzers), `.editorconfig`, `coverlet.runsettings` (70% gate), `nuget.config`, `global.json`, `.config/dotnet-tools.json`, `runquality.sh`, `runbenchmarks.sh`, multi-stage non-root `Dockerfile`, `docker-compose.yml`, and `.github/workflows/ci.yml` (quality gates + a real-PostgreSQL migrations job + Docker build).
+- **B4 observability**: OpenTelemetry traces/metrics (incl. custom `App.Api` meter) over OTLP, JSON logging, correlation-ID middleware, RFC 7807 ProblemDetails (400/404/409/500 with field errors and traceId), `/health/live` + `/health/ready`.
+- **B5 performance**: `benchmarks/Api.Benchmarks` BenchmarkDotNet suite (paging/mapping/create, MemoryDiagnoser, baseline ratios).
+- **B6 tests**: 29 xUnit tests — domain, application (hand-written fake repo/clock), architecture-boundary guards, and HTTP integration via `WebApplicationFactory` with EF InMemory swapped in.
+
+Verified by execution: `./runquality.sh` passes (format clean, analyzer-clean Release build, 29/29 tests, **91.3% line coverage**, zero vulnerable packages); benchmark dry run executes all 12 cases; `docker build` succeeds and `docker compose up` served `/health/ready`, a 201 create with echoed correlation ID, and a 409 ProblemDetails on a stale-version PUT against real PostgreSQL with migrations applied.
+
+Base-by-base file mapping: **`docs/dotnet-bases/GREENFIELD.md`**

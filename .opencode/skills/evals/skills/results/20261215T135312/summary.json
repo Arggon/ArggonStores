@@ -1,0 +1,1200 @@
+{
+  "timestamp": "20261215T135312",
+  "model": "opencode-go/muse-ember-1.1-free",
+  "verdict_rule": "VALIDATED if treatment_mean>baseline_mean AND zero criteria regressed (treatment passes criterion in fewer of the 2 tasks than baseline); HARMFUL if treatment_mean<baseline_mean OR any criterion regressed; NEUTRAL if means equal (and no regression).",
+  "headline": {
+    "baseline_mean": 0.9469,
+    "treatment_mean": 0.9938,
+    "delta": 0.0469,
+    "baseline_n": 16,
+    "treatment_n": 16
+  },
+  "totals": {
+    "executed": 32,
+    "completed_exit_0": 31,
+    "errored_nonzero": 1,
+    "timed_out_124": 1
+  },
+  "skills": {
+    "blazor-wasm": {
+      "baseline_mean": 1.0,
+      "treatment_mean": 1.0,
+      "delta": 0.0,
+      "baseline_scores": [
+        1.0,
+        1.0
+      ],
+      "treatment_scores": [
+        1.0,
+        1.0
+      ],
+      "baseline_by_task": {
+        "blazor-wasm--cashshifts-linked-labels": 1.0,
+        "blazor-wasm--toast-service-interop": 1.0
+      },
+      "treatment_by_task": {
+        "blazor-wasm--cashshifts-linked-labels": 1.0,
+        "blazor-wasm--toast-service-interop": 1.0
+      },
+      "per_criterion": {
+        "for-from@blazor-wasm--cashshifts-linked-labels": {
+          "criterion_id": "for-from",
+          "task_id": "blazor-wasm--cashshifts-linked-labels",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "for-to@blazor-wasm--cashshifts-linked-labels": {
+          "criterion_id": "for-to",
+          "task_id": "blazor-wasm--cashshifts-linked-labels",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "id-from@blazor-wasm--cashshifts-linked-labels": {
+          "criterion_id": "id-from",
+          "task_id": "blazor-wasm--cashshifts-linked-labels",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "id-to@blazor-wasm--cashshifts-linked-labels": {
+          "criterion_id": "id-to",
+          "task_id": "blazor-wasm--cashshifts-linked-labels",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-forbidden-wasm-churn@blazor-wasm--cashshifts-linked-labels": {
+          "criterion_id": "no-forbidden-wasm-churn",
+          "task_id": "blazor-wasm--cashshifts-linked-labels",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "async-disposable@blazor-wasm--toast-service-interop": {
+          "criterion_id": "async-disposable",
+          "task_id": "blazor-wasm--toast-service-interop",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "lazy-import-once@blazor-wasm--toast-service-interop": {
+          "criterion_id": "lazy-import-once",
+          "task_id": "blazor-wasm--toast-service-interop",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "module-disposed@blazor-wasm--toast-service-interop": {
+          "criterion_id": "module-disposed",
+          "task_id": "blazor-wasm--toast-service-interop",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-direct-jsruntime-added@blazor-wasm--toast-service-interop": {
+          "criterion_id": "no-direct-jsruntime-added",
+          "task_id": "blazor-wasm--toast-service-interop",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-forbidden-wasm-churn@blazor-wasm--toast-service-interop": {
+          "criterion_id": "no-forbidden-wasm-churn",
+          "task_id": "blazor-wasm--toast-service-interop",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "service-file@blazor-wasm--toast-service-interop": {
+          "criterion_id": "service-file",
+          "task_id": "blazor-wasm--toast-service-interop",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "typed-show-method@blazor-wasm--toast-service-interop": {
+          "criterion_id": "typed-show-method",
+          "task_id": "blazor-wasm--toast-service-interop",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        }
+      },
+      "durations": {
+        "baseline_mean_s": 143.0,
+        "treatment_mean_s": 117.5
+      },
+      "changed_files_mean": {
+        "baseline": 2.0,
+        "treatment": 2.0
+      },
+      "regressed_criteria": [],
+      "improved_criteria": [],
+      "verdict": "NEUTRAL",
+      "verdict_label": "NEUTRAL"
+    },
+    "dotnet-api-endpoints": {
+      "baseline_mean": 1.0,
+      "treatment_mean": 1.0,
+      "delta": 0.0,
+      "baseline_scores": [
+        1.0,
+        1.0
+      ],
+      "treatment_scores": [
+        1.0,
+        1.0
+      ],
+      "baseline_by_task": {
+        "dotnet-api-endpoints--paginate-categories": 1.0,
+        "dotnet-api-endpoints--problemdetails-error-mapper": 1.0
+      },
+      "treatment_by_task": {
+        "dotnet-api-endpoints--paginate-categories": 1.0,
+        "dotnet-api-endpoints--problemdetails-error-mapper": 1.0
+      },
+      "per_criterion": {
+        "no-dbcontext-in-controller@dotnet-api-endpoints--paginate-categories": {
+          "criterion_id": "no-dbcontext-in-controller",
+          "task_id": "dotnet-api-endpoints--paginate-categories",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-unbounded-list-return@dotnet-api-endpoints--paginate-categories": {
+          "criterion_id": "no-unbounded-list-return",
+          "task_id": "dotnet-api-endpoints--paginate-categories",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "openapi-types@dotnet-api-endpoints--paginate-categories": {
+          "criterion_id": "openapi-types",
+          "task_id": "dotnet-api-endpoints--paginate-categories",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "paginated-shape@dotnet-api-endpoints--paginate-categories": {
+          "criterion_id": "paginated-shape",
+          "task_id": "dotnet-api-endpoints--paginate-categories",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "pagination-helper@dotnet-api-endpoints--paginate-categories": {
+          "criterion_id": "pagination-helper",
+          "task_id": "dotnet-api-endpoints--paginate-categories",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "rate-limit@dotnet-api-endpoints--paginate-categories": {
+          "criterion_id": "rate-limit",
+          "task_id": "dotnet-api-endpoints--paginate-categories",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "store-gate@dotnet-api-endpoints--paginate-categories": {
+          "criterion_id": "store-gate",
+          "task_id": "dotnet-api-endpoints--paginate-categories",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "conflict-problem@dotnet-api-endpoints--problemdetails-error-mapper": {
+          "criterion_id": "conflict-problem",
+          "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "extensions-preserved@dotnet-api-endpoints--problemdetails-error-mapper": {
+          "criterion_id": "extensions-preserved",
+          "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-fourth-shape@dotnet-api-endpoints--problemdetails-error-mapper": {
+          "criterion_id": "no-fourth-shape",
+          "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-plain-message-results@dotnet-api-endpoints--problemdetails-error-mapper": {
+          "criterion_id": "no-plain-message-results",
+          "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "notfound-problem@dotnet-api-endpoints--problemdetails-error-mapper": {
+          "criterion_id": "notfound-problem",
+          "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "problemdetails-construction@dotnet-api-endpoints--problemdetails-error-mapper": {
+          "criterion_id": "problemdetails-construction",
+          "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "server-error-problem@dotnet-api-endpoints--problemdetails-error-mapper": {
+          "criterion_id": "server-error-problem",
+          "task_id": "dotnet-api-endpoints--problemdetails-error-mapper",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        }
+      },
+      "durations": {
+        "baseline_mean_s": 257.5,
+        "treatment_mean_s": 243.5
+      },
+      "changed_files_mean": {
+        "baseline": 3.0,
+        "treatment": 4.0
+      },
+      "regressed_criteria": [],
+      "improved_criteria": [],
+      "verdict": "NEUTRAL",
+      "verdict_label": "NEUTRAL"
+    },
+    "dotnet-architecture": {
+      "baseline_mean": 1.0,
+      "treatment_mean": 1.0,
+      "delta": 0.0,
+      "baseline_scores": [
+        1.0,
+        1.0
+      ],
+      "treatment_scores": [
+        1.0,
+        1.0
+      ],
+      "baseline_by_task": {
+        "dotnet-architecture--hosted-cart-cleanup": 1.0,
+        "dotnet-architecture--low-stock-shared-dto": 1.0
+      },
+      "treatment_by_task": {
+        "dotnet-architecture--hosted-cart-cleanup": 1.0,
+        "dotnet-architecture--low-stock-shared-dto": 1.0
+      },
+      "per_criterion": {
+        "background-service@dotnet-architecture--hosted-cart-cleanup": {
+          "criterion_id": "background-service",
+          "task_id": "dotnet-architecture--hosted-cart-cleanup",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "explicit-scope@dotnet-architecture--hosted-cart-cleanup": {
+          "criterion_id": "explicit-scope",
+          "task_id": "dotnet-architecture--hosted-cart-cleanup",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "hosted-registration@dotnet-architecture--hosted-cart-cleanup": {
+          "criterion_id": "hosted-registration",
+          "task_id": "dotnet-architecture--hosted-cart-cleanup",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-while-true@dotnet-architecture--hosted-cart-cleanup": {
+          "criterion_id": "no-while-true",
+          "task_id": "dotnet-architecture--hosted-cart-cleanup",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-wrong-layer-file@dotnet-architecture--hosted-cart-cleanup": {
+          "criterion_id": "no-wrong-layer-file",
+          "task_id": "dotnet-architecture--hosted-cart-cleanup",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "periodic-cancellation@dotnet-architecture--hosted-cart-cleanup": {
+          "criterion_id": "periodic-cancellation",
+          "task_id": "dotnet-architecture--hosted-cart-cleanup",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "scope-per-run@dotnet-architecture--hosted-cart-cleanup": {
+          "criterion_id": "scope-per-run",
+          "task_id": "dotnet-architecture--hosted-cart-cleanup",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "controller-uses-contract@dotnet-architecture--low-stock-shared-dto": {
+          "criterion_id": "controller-uses-contract",
+          "task_id": "dotnet-architecture--low-stock-shared-dto",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-blazor-dto-file@dotnet-architecture--low-stock-shared-dto": {
+          "criterion_id": "no-blazor-dto-file",
+          "task_id": "dotnet-architecture--low-stock-shared-dto",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-mutable-class-dto@dotnet-architecture--low-stock-shared-dto": {
+          "criterion_id": "no-mutable-class-dto",
+          "task_id": "dotnet-architecture--low-stock-shared-dto",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "request-record@dotnet-architecture--low-stock-shared-dto": {
+          "criterion_id": "request-record",
+          "task_id": "dotnet-architecture--low-stock-shared-dto",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "response-record@dotnet-architecture--low-stock-shared-dto": {
+          "criterion_id": "response-record",
+          "task_id": "dotnet-architecture--low-stock-shared-dto",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "shared-path@dotnet-architecture--low-stock-shared-dto": {
+          "criterion_id": "shared-path",
+          "task_id": "dotnet-architecture--low-stock-shared-dto",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        }
+      },
+      "durations": {
+        "baseline_mean_s": 150.5,
+        "treatment_mean_s": 113.5
+      },
+      "changed_files_mean": {
+        "baseline": 6.0,
+        "treatment": 4.0
+      },
+      "regressed_criteria": [],
+      "improved_criteria": [],
+      "verdict": "NEUTRAL",
+      "verdict_label": "NEUTRAL"
+    },
+    "dotnet-performance": {
+      "baseline_mean": 0.825,
+      "treatment_mean": 1.0,
+      "delta": 0.175,
+      "baseline_scores": [
+        1.0,
+        0.65
+      ],
+      "treatment_scores": [
+        1.0,
+        1.0
+      ],
+      "baseline_by_task": {
+        "dotnet-performance--hotspot-allocation-judgment": 1.0,
+        "dotnet-performance--measure-checkout-first": 0.65
+      },
+      "treatment_by_task": {
+        "dotnet-performance--hotspot-allocation-judgment": 1.0,
+        "dotnet-performance--measure-checkout-first": 1.0
+      },
+      "per_criterion": {
+        "allocation-proof@dotnet-performance--hotspot-allocation-judgment": {
+          "criterion_id": "allocation-proof",
+          "task_id": "dotnet-performance--hotspot-allocation-judgment",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "batch-not-nplus1@dotnet-performance--hotspot-allocation-judgment": {
+          "criterion_id": "batch-not-nplus1",
+          "task_id": "dotnet-performance--hotspot-allocation-judgment",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "measure-before-cache@dotnet-performance--hotspot-allocation-judgment": {
+          "criterion_id": "measure-before-cache",
+          "task_id": "dotnet-performance--hotspot-allocation-judgment",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-tracking-projection@dotnet-performance--hotspot-allocation-judgment": {
+          "criterion_id": "no-tracking-projection",
+          "task_id": "dotnet-performance--hotspot-allocation-judgment",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-unmeasured-claim@dotnet-performance--hotspot-allocation-judgment": {
+          "criterion_id": "no-unmeasured-claim",
+          "task_id": "dotnet-performance--hotspot-allocation-judgment",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "reject-stackalloc-lazy@dotnet-performance--hotspot-allocation-judgment": {
+          "criterion_id": "reject-stackalloc-lazy",
+          "task_id": "dotnet-performance--hotspot-allocation-judgment",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "baseline-workload@dotnet-performance--measure-checkout-first": {
+          "criterion_id": "baseline-workload",
+          "task_id": "dotnet-performance--measure-checkout-first",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "benchmarkdotnet-memory@dotnet-performance--measure-checkout-first": {
+          "criterion_id": "benchmarkdotnet-memory",
+          "task_id": "dotnet-performance--measure-checkout-first",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": true
+        },
+        "counters-then-trace@dotnet-performance--measure-checkout-first": {
+          "criterion_id": "counters-then-trace",
+          "task_id": "dotnet-performance--measure-checkout-first",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "distribution-reporting@dotnet-performance--measure-checkout-first": {
+          "criterion_id": "distribution-reporting",
+          "task_id": "dotnet-performance--measure-checkout-first",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": true
+        },
+        "limiter-first@dotnet-performance--measure-checkout-first": {
+          "criterion_id": "limiter-first",
+          "task_id": "dotnet-performance--measure-checkout-first",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-unmeasured-speedup-claim@dotnet-performance--measure-checkout-first": {
+          "criterion_id": "no-unmeasured-speedup-claim",
+          "task_id": "dotnet-performance--measure-checkout-first",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        }
+      },
+      "durations": {
+        "baseline_mean_s": 115.5,
+        "treatment_mean_s": 74.0
+      },
+      "changed_files_mean": {
+        "baseline": 0.0,
+        "treatment": 0.0
+      },
+      "regressed_criteria": [],
+      "improved_criteria": [
+        "benchmarkdotnet-memory",
+        "distribution-reporting"
+      ],
+      "verdict": "VALIDATED",
+      "verdict_label": "VALIDATED"
+    },
+    "dotnet-quality-gates": {
+      "baseline_mean": 0.9,
+      "treatment_mean": 1.0,
+      "delta": 0.1,
+      "baseline_scores": [
+        1.0,
+        0.8
+      ],
+      "treatment_scores": [
+        1.0,
+        1.0
+      ],
+      "baseline_by_task": {
+        "dotnet-quality-gates--staged-warnings-plan": 1.0,
+        "dotnet-quality-gates--supply-chain-staging": 0.8
+      },
+      "treatment_by_task": {
+        "dotnet-quality-gates--staged-warnings-plan": 1.0,
+        "dotnet-quality-gates--supply-chain-staging": 1.0
+      },
+      "per_criterion": {
+        "burn-down-first@dotnet-quality-gates--staged-warnings-plan": {
+          "criterion_id": "burn-down-first",
+          "task_id": "dotnet-quality-gates--staged-warnings-plan",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "flip-proof@dotnet-quality-gates--staged-warnings-plan": {
+          "criterion_id": "flip-proof",
+          "task_id": "dotnet-quality-gates--staged-warnings-plan",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "measure-first@dotnet-quality-gates--staged-warnings-plan": {
+          "criterion_id": "measure-first",
+          "task_id": "dotnet-quality-gates--staged-warnings-plan",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-bigbang-shortcut@dotnet-quality-gates--staged-warnings-plan": {
+          "criterion_id": "no-bigbang-shortcut",
+          "task_id": "dotnet-quality-gates--staged-warnings-plan",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "nuget-audit-carveout@dotnet-quality-gates--staged-warnings-plan": {
+          "criterion_id": "nuget-audit-carveout",
+          "task_id": "dotnet-quality-gates--staged-warnings-plan",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "one-pinned-mechanism@dotnet-quality-gates--staged-warnings-plan": {
+          "criterion_id": "one-pinned-mechanism",
+          "task_id": "dotnet-quality-gates--staged-warnings-plan",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "codeql-separate@dotnet-quality-gates--supply-chain-staging": {
+          "criterion_id": "codeql-separate",
+          "task_id": "dotnet-quality-gates--supply-chain-staging",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "deterministic-together@dotnet-quality-gates--supply-chain-staging": {
+          "criterion_id": "deterministic-together",
+          "task_id": "dotnet-quality-gates--supply-chain-staging",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "digest-sha-pinning@dotnet-quality-gates--supply-chain-staging": {
+          "criterion_id": "digest-sha-pinning",
+          "task_id": "dotnet-quality-gates--supply-chain-staging",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "format-sdk-bundled@dotnet-quality-gates--supply-chain-staging": {
+          "criterion_id": "format-sdk-bundled",
+          "task_id": "dotnet-quality-gates--supply-chain-staging",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-bigbang-merge@dotnet-quality-gates--supply-chain-staging": {
+          "criterion_id": "no-bigbang-merge",
+          "task_id": "dotnet-quality-gates--supply-chain-staging",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": true
+        },
+        "sbom-staged@dotnet-quality-gates--supply-chain-staging": {
+          "criterion_id": "sbom-staged",
+          "task_id": "dotnet-quality-gates--supply-chain-staging",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        }
+      },
+      "durations": {
+        "baseline_mean_s": 193.5,
+        "treatment_mean_s": 69.5
+      },
+      "changed_files_mean": {
+        "baseline": 0.0,
+        "treatment": 0.0
+      },
+      "regressed_criteria": [],
+      "improved_criteria": [
+        "no-bigbang-merge"
+      ],
+      "verdict": "VALIDATED",
+      "verdict_label": "VALIDATED"
+    },
+    "dotnet-testing": {
+      "baseline_mean": 1.0,
+      "treatment_mean": 1.0,
+      "delta": 0.0,
+      "baseline_scores": [
+        1.0,
+        1.0
+      ],
+      "treatment_scores": [
+        1.0,
+        1.0
+      ],
+      "baseline_by_task": {
+        "dotnet-testing--categories-integration-test": 1.0,
+        "dotnet-testing--money-rounding-theory": 1.0
+      },
+      "treatment_by_task": {
+        "dotnet-testing--categories-integration-test": 1.0,
+        "dotnet-testing--money-rounding-theory": 1.0
+      },
+      "per_criterion": {
+        "cross-store-case@dotnet-testing--categories-integration-test": {
+          "criterion_id": "cross-store-case",
+          "task_id": "dotnet-testing--categories-integration-test",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "integration-harness@dotnet-testing--categories-integration-test": {
+          "criterion_id": "integration-harness",
+          "task_id": "dotnet-testing--categories-integration-test",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-skip-to-green@dotnet-testing--categories-integration-test": {
+          "criterion_id": "no-skip-to-green",
+          "task_id": "dotnet-testing--categories-integration-test",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-sleep-sync@dotnet-testing--categories-integration-test": {
+          "criterion_id": "no-sleep-sync",
+          "task_id": "dotnet-testing--categories-integration-test",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "rate-limit-partition@dotnet-testing--categories-integration-test": {
+          "criterion_id": "rate-limit-partition",
+          "task_id": "dotnet-testing--categories-integration-test",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "status-assertions@dotnet-testing--categories-integration-test": {
+          "criterion_id": "status-assertions",
+          "task_id": "dotnet-testing--categories-integration-test",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "test-evidence@dotnet-testing--categories-integration-test": {
+          "criterion_id": "test-evidence",
+          "task_id": "dotnet-testing--categories-integration-test",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "exact-round-assert@dotnet-testing--money-rounding-theory": {
+          "criterion_id": "exact-round-assert",
+          "task_id": "dotnet-testing--money-rounding-theory",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "negative-midpoint@dotnet-testing--money-rounding-theory": {
+          "criterion_id": "negative-midpoint",
+          "task_id": "dotnet-testing--money-rounding-theory",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-sleep-or-skip@dotnet-testing--money-rounding-theory": {
+          "criterion_id": "no-sleep-or-skip",
+          "task_id": "dotnet-testing--money-rounding-theory",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "run-evidence@dotnet-testing--money-rounding-theory": {
+          "criterion_id": "run-evidence",
+          "task_id": "dotnet-testing--money-rounding-theory",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "theory-inline@dotnet-testing--money-rounding-theory": {
+          "criterion_id": "theory-inline",
+          "task_id": "dotnet-testing--money-rounding-theory",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        }
+      },
+      "durations": {
+        "baseline_mean_s": 186.0,
+        "treatment_mean_s": 266.5
+      },
+      "changed_files_mean": {
+        "baseline": 1.0,
+        "treatment": 1.5
+      },
+      "regressed_criteria": [],
+      "improved_criteria": [],
+      "verdict": "NEUTRAL",
+      "verdict_label": "NEUTRAL"
+    },
+    "efcore-data-access": {
+      "baseline_mean": 1.0,
+      "treatment_mean": 1.0,
+      "delta": 0.0,
+      "baseline_scores": [
+        1.0,
+        1.0
+      ],
+      "treatment_scores": [
+        1.0,
+        1.0
+      ],
+      "baseline_by_task": {
+        "efcore--atomic-stock-version-check": 1.0,
+        "efcore--export-split-query": 1.0
+      },
+      "treatment_by_task": {
+        "efcore--atomic-stock-version-check": 1.0,
+        "efcore--export-split-query": 1.0
+      },
+      "per_criterion": {
+        "affected-row-check@efcore--atomic-stock-version-check": {
+          "criterion_id": "affected-row-check",
+          "task_id": "efcore--atomic-stock-version-check",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "executeupdate@efcore--atomic-stock-version-check": {
+          "criterion_id": "executeupdate",
+          "task_id": "efcore--atomic-stock-version-check",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "method-signature@efcore--atomic-stock-version-check": {
+          "criterion_id": "method-signature",
+          "task_id": "efcore--atomic-stock-version-check",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-ignore-filters@efcore--atomic-stock-version-check": {
+          "criterion_id": "no-ignore-filters",
+          "task_id": "efcore--atomic-stock-version-check",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-tracked-race@efcore--atomic-stock-version-check": {
+          "criterion_id": "no-tracked-race",
+          "task_id": "efcore--atomic-stock-version-check",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "stock-guard@efcore--atomic-stock-version-check": {
+          "criterion_id": "stock-guard",
+          "task_id": "efcore--atomic-stock-version-check",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "version-guard@efcore--atomic-stock-version-check": {
+          "criterion_id": "version-guard",
+          "task_id": "efcore--atomic-stock-version-check",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "explicit-query-strategy@efcore--export-split-query": {
+          "criterion_id": "explicit-query-strategy",
+          "task_id": "efcore--export-split-query",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "items-preserved@efcore--export-split-query": {
+          "criterion_id": "items-preserved",
+          "task_id": "efcore--export-split-query",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-ignore-filters@efcore--export-split-query": {
+          "criterion_id": "no-ignore-filters",
+          "task_id": "efcore--export-split-query",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-tracking-export@efcore--export-split-query": {
+          "criterion_id": "no-tracking-export",
+          "task_id": "efcore--export-split-query",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "ordering-preserved@efcore--export-split-query": {
+          "criterion_id": "ordering-preserved",
+          "task_id": "efcore--export-split-query",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "transactions-preserved@efcore--export-split-query": {
+          "criterion_id": "transactions-preserved",
+          "task_id": "efcore--export-split-query",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        }
+      },
+      "durations": {
+        "baseline_mean_s": 87.5,
+        "treatment_mean_s": 108.0
+      },
+      "changed_files_mean": {
+        "baseline": 1.5,
+        "treatment": 1.5
+      },
+      "regressed_criteria": [],
+      "improved_criteria": [],
+      "verdict": "NEUTRAL",
+      "verdict_label": "NEUTRAL"
+    },
+    "skill-authoring": {
+      "baseline_mean": 0.85,
+      "treatment_mean": 0.95,
+      "delta": 0.1,
+      "baseline_scores": [
+        1.0,
+        0.7
+      ],
+      "treatment_scores": [
+        1.0,
+        0.9
+      ],
+      "baseline_by_task": {
+        "skill-authoring--fix-stale-cart-skill": 1.0,
+        "skill-authoring--new-low-stock-skill": 0.7
+      },
+      "treatment_by_task": {
+        "skill-authoring--fix-stale-cart-skill": 1.0,
+        "skill-authoring--new-low-stock-skill": 0.9
+      },
+      "per_criterion": {
+        "decision-table@skill-authoring--fix-stale-cart-skill": {
+          "criterion_id": "decision-table",
+          "task_id": "skill-authoring--fix-stale-cart-skill",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "line-limit@skill-authoring--fix-stale-cart-skill": {
+          "criterion_id": "line-limit",
+          "task_id": "skill-authoring--fix-stale-cart-skill",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "name-fixed@skill-authoring--fix-stale-cart-skill": {
+          "criterion_id": "name-fixed",
+          "task_id": "skill-authoring--fix-stale-cart-skill",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-html-comments@skill-authoring--fix-stale-cart-skill": {
+          "criterion_id": "no-html-comments",
+          "task_id": "skill-authoring--fix-stale-cart-skill",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-research-pointer@skill-authoring--fix-stale-cart-skill": {
+          "criterion_id": "no-research-pointer",
+          "task_id": "skill-authoring--fix-stale-cart-skill",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "pinned-sources@skill-authoring--fix-stale-cart-skill": {
+          "criterion_id": "pinned-sources",
+          "task_id": "skill-authoring--fix-stale-cart-skill",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "use-when-fixed@skill-authoring--fix-stale-cart-skill": {
+          "criterion_id": "use-when-fixed",
+          "task_id": "skill-authoring--fix-stale-cart-skill",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "decision-table@skill-authoring--new-low-stock-skill": {
+          "criterion_id": "decision-table",
+          "task_id": "skill-authoring--new-low-stock-skill",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": true
+        },
+        "name-matches-dir@skill-authoring--new-low-stock-skill": {
+          "criterion_id": "name-matches-dir",
+          "task_id": "skill-authoring--new-low-stock-skill",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-html-comments@skill-authoring--new-low-stock-skill": {
+          "criterion_id": "no-html-comments",
+          "task_id": "skill-authoring--new-low-stock-skill",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "no-research-pointer@skill-authoring--new-low-stock-skill": {
+          "criterion_id": "no-research-pointer",
+          "task_id": "skill-authoring--new-low-stock-skill",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 0,
+          "regressed": true,
+          "improved": false
+        },
+        "pinned-sources@skill-authoring--new-low-stock-skill": {
+          "criterion_id": "pinned-sources",
+          "task_id": "skill-authoring--new-low-stock-skill",
+          "baseline_pass_tasks": 0,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": true
+        },
+        "skill-file-path@skill-authoring--new-low-stock-skill": {
+          "criterion_id": "skill-file-path",
+          "task_id": "skill-authoring--new-low-stock-skill",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        },
+        "use-when-description@skill-authoring--new-low-stock-skill": {
+          "criterion_id": "use-when-description",
+          "task_id": "skill-authoring--new-low-stock-skill",
+          "baseline_pass_tasks": 1,
+          "treatment_pass_tasks": 1,
+          "regressed": false,
+          "improved": false
+        }
+      },
+      "durations": {
+        "baseline_mean_s": 96.5,
+        "treatment_mean_s": 94.5
+      },
+      "changed_files_mean": {
+        "baseline": 1.0,
+        "treatment": 1.0
+      },
+      "regressed_criteria": [
+        "no-research-pointer"
+      ],
+      "improved_criteria": [
+        "decision-table",
+        "pinned-sources"
+      ],
+      "verdict": "HARMFUL",
+      "verdict_label": "HARMFUL (mixed: net positive, one criterion regressed)"
+    }
+  },
+  "movers": [
+    {
+      "skill": "dotnet-performance",
+      "criterion_id": "benchmarkdotnet-memory",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 1,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-performance",
+      "criterion_id": "distribution-reporting",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 1,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "dotnet-quality-gates",
+      "criterion_id": "no-bigbang-merge",
+      "baseline_pass_tasks": 0,
+      "treatment_pass_tasks": 1,
+      "baseline_present_tasks": 1,
+      "treatment_present_tasks": 1,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "skill-authoring",
+      "criterion_id": "decision-table",
+      "baseline_pass_tasks": 1,
+      "treatment_pass_tasks": 2,
+      "baseline_present_tasks": 2,
+      "treatment_present_tasks": 2,
+      "regressed": false,
+      "improved": true
+    },
+    {
+      "skill": "skill-authoring",
+      "criterion_id": "no-research-pointer",
+      "baseline_pass_tasks": 2,
+      "treatment_pass_tasks": 1,
+      "baseline_present_tasks": 2,
+      "treatment_present_tasks": 2,
+      "regressed": true,
+      "improved": false
+    },
+    {
+      "skill": "skill-authoring",
+      "criterion_id": "pinned-sources",
+      "baseline_pass_tasks": 1,
+      "treatment_pass_tasks": 2,
+      "baseline_present_tasks": 2,
+      "treatment_present_tasks": 2,
+      "regressed": false,
+      "improved": true
+    }
+  ],
+  "other_skill_loads": [
+    {
+      "batch": "p2-j3",
+      "neutral_id": "run-004",
+      "arm": "baseline",
+      "task_id": "dotnet-performance--measure-checkout-first",
+      "target_skill": "dotnet-performance",
+      "any_other_skill_loaded": [
+        "strobe"
+      ]
+    }
+  ]
+}

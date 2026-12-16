@@ -1,0 +1,23 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mSkill "dotnet-quality-gates" 
+> build · muse-ember-1.1-free
+[0m→ [0mRead .opencode/skills/dotnet-quality-gates/references/guide.md 
+[0m→ [0mRead Directory.Build.props 
+[0m→ [0mRead .github/workflows/ci.yml 
+[0m→ [0mRead global.json 
+[0m→ [0mRead .github/workflows/release.yml 
+> build · muse-ember-1.1-free
+[0m→ [0mRead .editorconfig 
+[0m✱ [0mGlob ".github/**/*" [90m0 matches[0m
+[0m→ [0mRead nuget.config 
+[0m✱ [0mGrep "FROM .*:" [90m76 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead .github/dependabot.yml 
+[0m✱ [0mGlob ".github/workflows/*" [90m8 matches[0m
+[0m✱ [0mGrep "TreatWarningsAsErrors|WarningsNotAsErrors|AnalysisMode|NuGetAudit|Deterministic|ContinuousIntegrationBuild|PublishRepositoryUrl|EmbedUntrackedSources|DebugType|SourceLink" [90m31 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead .github/workflows/codeql.yml 
+[0m✱ [0mGrep "manifest\.spdx\.json|sbom:|provenance:" [90m7 matches[0m
+[0m✱ [0mGrep "curl.*\|.*bash|install\.sh|aspire.*17\.0\.1|dotnet format" [90m21 matches[0m
+> build · muse-ember-1.1-free

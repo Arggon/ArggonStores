@@ -1,0 +1,45 @@
+diff --git a/src/api/ArggonStores.Api/Controllers/ProductsController.cs b/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+index 85c894d..41f30b8 100644
+--- a/src/api/ArggonStores.Api/Controllers/ProductsController.cs
++++ b/src/api/ArggonStores.Api/Controllers/ProductsController.cs
+@@ -7,6 +7,7 @@ using ArggonStores.Domain.Exceptions;
+ using ArggonStores.Shared;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
++using Microsoft.EntityFrameworkCore;
+ 
+ namespace ArggonStores.Api.Controllers;
+ 
+@@ -94,6 +95,32 @@ public class ProductsController : ControllerBase
+             _logger.LogWarning(ex, "Error creating product for store {StoreId}", User.GetStoreId());
+             return BadRequest(ex.Message);
+         }
++        catch (DbUpdateConcurrencyException ex)
++        {
++            _logger.LogWarning(ex, "Concurrency conflict creating product for store {StoreId}", User.GetStoreId());
++            var problem = new ProblemDetails
++            {
++                Title = "Conflict",
++                Type = "about:blank",
++                Detail = "The product was changed concurrently by someone else. Please reload and retry, and try again if it persists.",
++                Status = StatusCodes.Status409Conflict
++            };
++            problem.Extensions["code"] = "product-concurrency-conflict";
++            return Conflict(problem);
++        }
++        catch (DbUpdateException ex)
++        {
++            _logger.LogWarning(ex, "Duplicate barcode conflict creating product for store {StoreId}", User.GetStoreId());
++            var problem = new ProblemDetails
++            {
++                Title = "Conflict",
++                Type = "about:blank",
++                Detail = "A product with the same barcode already exists. Please reload and retry, and try again if it persists.",
++                Status = StatusCodes.Status409Conflict
++            };
++            problem.Extensions["code"] = "duplicate-barcode";
++            return Conflict(problem);
++        }
+     }
+ 
+     [HttpPut("{id:guid}")]

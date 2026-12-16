@@ -1,0 +1,86 @@
+Staged plan only — no edits. I'll inventory this repo's warnings, measure the current backlog on this machine, and map the burn-down to a safe `TreatWarningsAsErrors` flip.
+Re-measured today: 167 warnings, 0 errors (user SDK 11.0.101) — matches the snapshot, but the plan treats it as a snapshot to re-run, not a constant. Checking the remaining exceptions before writing the plan.
+# Staged rollout: `TreatWarningsAsErrors` for ArggonStores
+
+No files edited. Today (measured): `Directory.Build.props` (9 lines) sets only `TargetFramework=net11.0`, `Nullable=enable`, `ImplicitUsings=enable`, `LangVersion=latest`, `AllowMissingPrunePackageData=true` — no `TreatWarningsAsErrors`, `AnalysisMode`, `EnableNETAnalyzers`, `EnforceCodeStyleInBuild`, or `NuGetAudit*` anywhere, except Web `WarningsAsErrors=CS8509` and Shared `NoWarn=CS1591`. CI builds plain `dotnet build` (`.github/workflows/ci.yml:66`); format, no-comments, and coverage are already separate gates.
+
+## Stage 0 — Re-measure on this machine (never quote a stale count)
+
+System `dotnet` exits 155 here: no SDK found against `global.json` (`11.0.100`, `rollForward: latestMinor`). Use the user SDK:
+
+```bash
+export DOTNET_ROOT="$HOME/.dotnet"
+export PATH="$HOME/.dotnet:$PATH"
+dotnet --version          # expect 11.0.101 from ~/.dotnet
+dotnet build ArggonStores.slnx
+```
+
+Record the summary lines, not raw `: warning ` lines (MSBuild prints each warning twice — halve if hand-counting). Re-measured today: **167 `Warning(s)`, 0 `Error(s)`** — matching the prior snapshot, which is a comparison baseline only, not a constant. Snapshot breakdown to re-confirm at Stage 0: CS0618 37, CS8604 26, BL0016 23, BL0012 20, CS8602 17, CS8620 16, SYSLIB0066 9, CS8625 7, CS0067 5; by project Web.Tests 67, Web 47, Api.Tests 33, Infrastructure 17, Application 1, Api 1, AppHost 1. Paste the fresh summary by code/project into the Stage 1 PR. A second incremental build recompiles nothing and can hide warnings — insist on a fresh full-build summary.
+
+## Stage 1 — Burn down the backlog, in this order
+
+Fix code; do not suppress. Product-code sites first within each family:
+
+| # | Family | Fix shape |
+|---|---|---|
+| 1 | **CS0618** (obsolete API, 37) | Migrate call sites to the replacement API the diagnostic names. Correctness risk, not style noise. |
+| 2 | **Nullable**: CS8604 (26), CS8602 (17), CS8620 (16), CS8625, CS8600-series | Annotate or null-check at the boundary; the owner type carries the guarantee. In tests, fix test data/annotation — never weaken assertions to silence a warning. |
+| 3 | **SYSLIB0066** (9) | Migrate per diagnostic guidance (`IAsyncStartupValidator` instead of `IStartupValidator`). |
+| 4 | **BL0012 / BL0016** (20 / 23) | `.editorconfig:31-33` already sets BL0010/BL0012/BL0016 to `none`, yet BL0012/BL0016 still emit. Investigate the plumbing before adding any more `severity = none` lines; fix component parameters if the warnings are real. |
+| 5 | Remainder: CS0067, CS8631, CS8524, CS8629, CS8619 | Fix, or one named suppression per code/project with a removal task. |
+
+**Exit criterion:** a fresh build prints `0 Warning(s)` with **no new `NoWarn`, no new `severity = none`, and no `TreatWarningsAsErrors` yet**.
+
+## Stage 2 — Pin exactly one analyzer mechanism
+
+In its own PR, before any flip:
+
+- **`AnalysisMode=Minimum`** — the SDK's highly-recommended set, pinned explicitly so an SDK upgrade cannot silently widen or narrow it. This is the single mechanism; name it in the PR.
+- `EnableNETAnalyzers=true`, `EnforceCodeStyleInBuild=true`.
+- Pin `AnalysisLevel` to the `global.json` SDK line in the same change (or record why the SDK default is the intended pin) — `latestMinor` roll-forward otherwise drifts the level in CI.
+- Reconcile existing exceptions in the same change: keep Web `CS8509` (`WarningsAsErrors`) and Shared `CS1591` (`NoWarn`) explicit, or fold them into root policy.
+- Style `.editorconfig` rules stay `silent`/`suggestion` (naming `s_` prefix stays `suggestion`); raise only agreed rules, e.g. `IDE0055` to `warning`.
+
+Build must still pass after this pin — any new CA warnings from Minimum are burned down here, not carried into the flip.
+
+## Stage 3 — Flip, with the NuGet audit carve-out
+
+Only from a zero-warning build, root `Directory.Build.props` gains:
+
+```xml
+<PropertyGroup>
+  <EnableNETAnalyzers>true</EnableNETAnalyzers>
+  <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  <AnalysisMode>Minimum</AnalysisMode>
+  <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+  <NuGetAuditMode>all</NuGetAuditMode>
+</PropertyGroup>
+```
+
+**NuGet audit at flip time:** `NuGetAuditMode=all` audits transitive dependencies, not only direct references. NU1901–NU1904 go in `WarningsNotAsErrors` — *not* `NoWarn` — because audit findings promoted to errors cannot be downgraded in MSBuild and would make restore unfixable. They remain visible warnings; each one becomes a tracked dependency-update task, never silence.
+
+## Proof the flip worked (exact output, pasted in the PR)
+
+1. Clean build summary:
+   ```
+       0 Warning(s)
+       0 Error(s)
+   ```
+   (If an NU190x finding is outstanding, it may appear as a *warning* above the `0 Error(s)` — that-visible-warning-plus-success is itself proof the carve-out, not audit shutdown, is in effect.)
+2. **Negative test:** introduce one deliberate warning (e.g. a CS0618 obsolete call). Build must now **fail** with that warning promoted to an error and a non-zero exit. Revert it, rebuild green. A flip that cannot fail a deliberate warning is not a flip.
+3. Presence check: `rg -n "TreatWarningsAsErrors|WarningsNotAsErrors|AnalysisMode|EnforceCodeStyleInBuild|NuGetAuditMode" Directory.Build.props` shows the pinned block; plus `dotnet format ArggonStores.slnx --verify-no-changes --no-restore` still passes (existing CI gate, `ci.yml:72`).
+
+## Stage 4 (post-flip, separate PR) — Optional step-up
+
+Step `Minimum` → `Recommended` only in a separate PR after a sustained zero-warning build, with the measured delta by code pasted in. Keep CodeQL in its own workflow and never merge it into the fast PR build; SBOM review (`release.yml` already sets `sbom: true`, `provenance: true`) stays a release gate, not part of this flip.
+
+## Shortcuts that would make the flip meaningless — all rejected
+
+- **Flipping on the 167-warning build** instead of burning down first (team will just disable it).
+- **Blanket `NoWarn` or `severity = none`** to reach zero — including trusting the BL0012/BL0016 `none` lines, which demonstrably don't suppress today.
+- **Stacking mechanisms:** `Recommended` mode *plus* copied Roslyn per-rule CA severities *plus* Arcade per-rule severities. One pinned mechanism only.
+- **Disabling `NuGetAudit`** (or `NoWarn`-ing NU190x) to dodge audit findings, instead of the `WarningsNotAsErrors` carve-out + dependency tasks.
+- **Silencing test nullable warnings by weakening assertions** or sprinkling null-forgiving operators instead of fixing annotations/test data.
+- **Building only product projects** or an incremental no-op build and calling the empty output "zero warnings" — the exit criterion is the full `ArggonStores.slnx` summary.
+- **Explaining suppressions with source comments** — forbidden here (`.githooks/no-comments.py`, CI `ci.yml:63`, PRs only). Encode constraints as a severity pin, `WarningsNotAsErrors` entry, banned symbol, or test; put rationale in the PR/ADR.

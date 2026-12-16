@@ -1,0 +1,7 @@
+Creating your low-stock alerts skill following the repo's existing conventions — first inspecting the current skills and the API/Blazor alert code.
+Only one sibling skill exists, and the low-stock logic spans dashboard, reports, and inventory. Checking the verify script and AGENTS index before drafting.
+Found safe pinned sources at the verified SHA. Now tracing the exact low-stock rules through Shared, Domain, Infrastructure, Application, API, and Blazor.
+Dashboard uses a hardcoded threshold while Reports uses per-product MinStock — a key inconsistency to document accurately. Checking the Blazor reports view and tests.
+Baseline verify already fails on the missing AGENTS.md, so I'll obey your one-file scope, document the index step in the skill, and note the caveat honestly. Writing the skill now.
+Skill created at 101 lines with 7 pinned sources and no forbidden substrings; `verify-skills.sh` fails only on the pre-existing missing `AGENTS.md` (also for the sibling skill). Doing a final anchor check before wrapping up.
+Created `.opencode/skills/low-stock-alerts/SKILL.md` only; no other files were edited. Verified size, frontmatter, pinned sources, and local `path:line` anchors. Note: `scripts/verify-skills.sh` still fails repo-wide on the missing `AGENTS.md` index, which could not be updated under the one-file constraint.

@@ -1,0 +1,23 @@
+Auditing your project against the seven bases — inspecting code, tests, and CI to write AUDIT.md and BACKLOG.md only under `docs/dotnet-bases/`.
+Found a layered API with partly compliant controls — verifying each base's evidence (tokens, telemetry, gates) before assigning verdicts.
+Verdicts are clear: B6 PARTIAL (real unit suite exists, but no real-DB/E2E/coverage/TRX proof) and the other six FAIL on their load-bearing criteria, with compliant controls like Invoice `IsRowVersion()` cited as met context. Writing the audit and backlog now.
+Verification passed (7 verdict rows, 31 findings/backlog items, only `docs/` changed) — fixing two placeholder wordings and a stray bullet in the backlog.
+Audit complete. Only `docs/dotnet-bases/` was written (`git status` shows nothing else).
+
+| Base | Verdict | Primary evidence |
+|---|---|---|
+| B1 | FAIL | `src/Domain/Gap.Domain.csproj:3` Domain→Infrastructure (+EF `:4`); no arch check in CI `.github/workflows/ci.yml:13` |
+| B2 | FAIL | `Invoice` has `IsRowVersion()` at `src/Infrastructure/GapDbContext.cs:25`, `Order` has no token (`src/Domain/Order.cs:5`); `PendingModelChangesWarning` suppressed `:18` |
+| B3 | FAIL | `Directory.Build.props:2` only TF/Nullable; no `TreatWarningsAsErrors`/NU190x carve-out |
+| B4 | FAIL | `src/Api/Program.cs:7` no `AddOpenTelemetry` registration anywhere |
+| B5 | FAIL | `Gap.sln:3` has no BenchmarkDotNet/`[MemoryDiagnoser]` project; reflection JSON/`new Regex` at `src/Api/ReportService.cs:12` |
+| B6 | PARTIAL | Real unit suite exists (`tests/Gap.Tests/OrderServiceTests.cs:9`) but no real-DB `WebApplicationFactory`/Testcontainers harness |
+| B7 | FAIL | `Dockerfile:5` `sdk:latest`, tag-only `:1`, no `@sha256:` digest; only `DefaultPolicy` at `src/Api/Program.cs:12`, no `FallbackPolicy` |
+
+**Counts:** PASS: 0, PARTIAL: 1, FAIL: 6, N/A: 0 — 31 findings (severity-ordered) and 31 backlog items covering every failing/partial sub-criterion (B6.3 N/A: no UI/bUnit).
+
+**Top findings:** missing `FallbackPolicy` (fail-open), `Order` concurrency token + `PendingModelChangesWarning` suppression (silent corruption/drift), inverted Domain references with duplicated DTOs and no CI architecture enforcement, and unpinned `latest`/mutable-tag supply chain.
+
+**Outputs:**
+- `docs/dotnet-bases/AUDIT.md`
+- `docs/dotnet-bases/BACKLOG.md`

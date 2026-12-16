@@ -1,0 +1,5 @@
+Fixing your product-card heights — clamping descriptions, pretty-wrapping names, and switching media to 16:9.
+I've pinpointed the three changes; now checking the build setup to ensure the new utilities compile correctly.
+The existing cart already pairs line-clamping with a title for the full text — I'll follow that pattern for the description.
+CSS regenerated cleanly with the new utilities. Now verifying the component renders as expected.
+Changed `src/blazor/ArggonStores.Web/Components/ProductCard.razor`: 16:9 media frame, pretty-wrapped product name, and description clamped to three lines with the full text kept in its title (still only rendered when present). Regenerated `src/blazor/ArggonStores.Web/wwwroot/css/app.css` via the Tailwind build. Verified with the ProductCard tests — all pass except the two baseline assertions for the old 4:3 class.

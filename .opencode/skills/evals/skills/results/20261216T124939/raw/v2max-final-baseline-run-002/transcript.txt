@@ -1,0 +1,12 @@
+Unifying the stock version contract — locating the endpoint, its Blazor client, and the shared contracts home.
+Found the Blazor-local duplicate in Models/Common.cs. Now checking how the repo organizes shared DTOs to place the single definition correctly.
+Shared contracts live in ArggonStores.Shared as records, grouped by domain. I'll place this under Inventory, matching the existing style there.
+Api and Blazor already globally import Shared.Inventory and Shared.Store, and other files also list them explicitly. I'll keep the service file explicit for clarity.
+Shared contract created and both sides now use it; removed the Blazor duplicate. Now verifying there's exactly one definition in src and that everything builds.
+Api and Blazor build, and the stock-version Web tests pass (21/21). Double-checking namespace choice against similar store-scoped contracts before finishing.
+- Created `src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs` as the single shared contract.
+- Updated `src/api/ArggonStores.Api/Controllers/StoresController.cs` to return the typed contract (route unchanged).
+- Updated `src/blazor/ArggonStores.Web/Services/StockVersionService.cs` to deserialize the shared type.
+- Removed the Blazor-local duplicate from `src/blazor/ArggonStores.Web/Models/Common.cs`.
+
+Verified: Api and Blazor build successfully, and the relevant Web stock-version tests pass (21/21).

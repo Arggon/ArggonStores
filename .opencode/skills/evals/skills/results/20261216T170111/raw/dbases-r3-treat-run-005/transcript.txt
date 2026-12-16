@@ -1,0 +1,26 @@
+Bootstrapping your .NET project with all seven bases — loading the greenfield skill and scaffolding the full stack.
+Resolved .NET 11 package versions and container digests; now pinning CI action SHAs and writing the scaffold.
+Root configs, Shared contracts, and Domain are in place — now Application, Infrastructure, and the API host.
+API host with OpenTelemetry, fallback auth, and ProblemDetails is written — now the test network and benchmarks.
+Tests, benchmarks, and gate scripts are done — now Docker, Compose, and CI/release workflows.
+Solution file created; fixing project registration and running the first build.
+First build found a couple of analyzer errors — fixing them and rebuilding.
+Build is clean with zero warnings — now generating the EF migration and running tests.
+Migration generated with the `xmin` rowversion; format check passes — now running architecture and integration tests.
+Found it — `CreatedAtAction` route generation threw after save; switching to an explicit `Created` location.
+Integration tests pass (14/14) and coverage gates pass — now verifying the Docker stack and E2E round-trip.
+Real-stack E2E passed — removing the mutable `:latest` tag from release and linting the workflows.
+GREENFIELD.md has exactly 7 base rows — doing a final file-tree and symbol check.
+Created a complete .NET 11 greenfield scaffold (ASP.NET Core API + EF Core/PostgreSQL + xUnit, no UI) in this directory, with no TODO stubs:
+
+- **B1:** Layered projects (`Domain`/`Shared` leaves → `Application` → `Infrastructure` → `Api`), DTOs only in `Bases.Shared`, reflection architecture tests in CI.
+- **B2:** Npgsql `xmin` `IsRowVersion()` token, `ConcurrencyRetry` refreshing database values, `UnitOfWork` transactions inside the EF execution strategy, generated `InitialCreate` migration + `has-pending-model-changes` CI check, `EnableRetryOnFailure`.
+- **B3:** `Directory.Build.props` (`TreatWarningsAsErrors`, NU1901–1904 carve-out, `NuGetAuditMode=all`, deterministic/SourceLink), `.editorconfig`, `dotnet format --verify-no-changes` in CI.
+- **B4:** Unconditional `AddOpenTelemetry` (ASP.NET Core/Http/EF instrumentation + OTLP), domain `ActivitySource`/`Meter` in `BasesTelemetry.cs`, tagged `/health/live` and `/health/ready` wired into compose healthchecks.
+- **B5:** BenchmarkDotNet project with `[MemoryDiagnoser]`, source-generated `BasesJsonContext` and `[GeneratedRegex]`, 2048-byte allocation-budget test, `docs/runbooks/diagnostics.md` (counters/trace/gcdump).
+- **B6:** Testcontainers PostgreSQL integration tests (`WebApplicationFactory`, migrate in fixture), real-stack E2E tests, coverlet + `scripts/check-coverage.py` thresholds, TRX proof via `scripts/check-trx.py`.
+- **B7:** API versioning, RFC 9457 `ProblemDetailsExceptionHandler`, fail-closed `FallbackPolicy` with API-key auth, digest-pinned `Dockerfile`/`docker-compose.yml` (no `:latest`), SHA-pinned actions with `persist-credentials: false` and checksum-verified actionlint, release SBOM/provenance attestation, idempotent `efbundle` migration deploy step.
+
+Verified locally: build succeeded with **0 warnings**, format check passed, architecture tests 4/4, integration tests 14/14 (TRX + coverage gates pass), pending-model-changes clean, Docker stack became healthy and E2E tests passed against it, and both workflows lint clean with actionlint.
+
+Mapping of each base to its files: `docs/dotnet-bases/GREENFIELD.md`

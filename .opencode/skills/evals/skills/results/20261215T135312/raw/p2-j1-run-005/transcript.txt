@@ -1,0 +1,12 @@
+Adding your hourly stale-cart cleanup — mirroring the existing hosted jobs.
+Found the cart model and the cleanup pattern to follow — now building the service.
+Design is settled — platform-scoped, hourly, fresh scope per run. Writing the service, repository method, and registration now.
+Implemented `StaleCartCleanupService` as an hourly platform-scoped `BackgroundService` (fresh DI scope per run, stopping token honoured, 30-day cutoff via `TimeProvider`), delegating deletion to a new scoped `ICartRepository.DeleteStaleAsync` method implemented in `CartRepository` (`ExecuteDelete` on `UpdatedAt < cutoff`, with a tracked-delete fallback mirroring `RefreshTokenRepository`). Registered it with `AddHostedService` inside the existing `Jobs:Enabled` gate in `Program.cs`, alongside `RefreshTokenCleanupService`.
+
+Files changed:
+- `src/api/ArggonStores.Api/Services/StaleCartCleanupService.cs` (new)
+- `src/api/ArggonStores.Api/Program.cs`
+- `src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs`
+- `src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs`
+
+Note: not compiled — no .NET SDK is installed in this environment (`global.json` pins 11.0.100).

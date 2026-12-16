@@ -1,0 +1,492 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mSkill "skill-authoring" 
+> build · muse-ember-1.1-free
+[0m✗ [0mRead .opencode/skills/expired-cart-cleanup/SKILL.md failed
+[91m[1mError: [0mFile not found: .opencode/skills/expired-cart-cleanup/SKILL.md
+
+The folder /tmp/opencode/skill-evals/runs/p2-p4-sa/work/skill-authoring--fix-stale-cart-skill--treatment/repo/.opencode/skills/expired-cart-cleanup does not exist. The nearest folder that does is /tmp/opencode/skill-evals/runs/p2-p4-sa/work/skill-authoring--fix-stale-cart-skill--treatment/repo/.opencode/skills.
+[0m✗ [0mRead AGENTS.md failed
+[91m[1mError: [0mFile not found: AGENTS.md
+[0m✱ [0mGlob ".opencode/skills/**/SKILL.md" [90m0 matches[0m
+[0m✱ [0mGlob "scripts/*" [90m6 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead . 
+[0m→ [0mRead .opencode/skills 
+[0m$ [0mls -la; echo ---; ls -la .opencode/skills/ 2>&1; echo ---; git status --short; echo ---; find .opencode -type f | head -n 100
+total 252
+drwxr-xr-x 17 arggondev arggondev   920 Dec 15 13:58 .
+drwxr-xr-x  3 arggondev arggondev   100 Dec 15 13:58 ..
+-rw-r--r--  1 arggondev arggondev  8347 Dec 15 12:45 ARCHITECTURE.md
+-rw-r--r--  1 arggondev arggondev   988 Dec 15 12:45 ArggonStores.slnx
+drwxr-xr-x  4 arggondev arggondev    80 Dec 15 12:45 aspire
+-rw-r--r--  1 arggondev arggondev 24633 Dec 15 12:45 CHANGELOG.md
+-rw-r--r--  1 arggondev arggondev  2793 Dec 15 12:45 CLA.md
+-rw-r--r--  1 arggondev arggondev  1997 Dec 15 12:45 CODE_OF_CONDUCT.md
+-rw-r--r--  1 arggondev arggondev  3321 Dec 15 12:45 COMMERCIAL-LICENSE.md
+drwxr-xr-x  3 arggondev arggondev    60 Dec 15 12:45 compose
+-rw-r--r--  1 arggondev arggondev   561 Dec 15 12:45 concurrent-local.runsettings
+-rw-r--r--  1 arggondev arggondev  2163 Dec 15 12:45 concurrent-local.runsettings.md
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 .config
+-rw-r--r--  1 arggondev arggondev  6881 Dec 15 12:45 CONTRIBUTING.md
+-rw-r--r--  1 arggondev arggondev   470 Dec 15 12:45 coverlet.runsettings
+-rw-r--r--  1 arggondev arggondev 22670 Dec 15 12:45 DESIGN.md
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 .devcontainer
+-rw-r--r--  1 arggondev arggondev   298 Dec 15 12:45 Directory.Build.props
+-rw-r--r--  1 arggondev arggondev  4688 Dec 15 12:45 Directory.Packages.props
+-rw-r--r--  1 arggondev arggondev  3620 Dec 15 12:45 docker-compose.yml
+-rw-r--r--  1 arggondev arggondev   264 Dec 15 12:45 .dockerignore
+drwxr-xr-x  9 arggondev arggondev   200 Dec 15 13:58 docs
+-rw-r--r--  1 arggondev arggondev  1307 Dec 15 12:45 .editorconfig
+-rw-r--r--  1 arggondev arggondev   532 Dec 15 12:45 .env.example
+drwxr-xr-x  4 arggondev arggondev    80 Dec 15 12:45 formal
+drwxr-xr-x  8 arggondev arggondev   280 Dec 15 13:58 .git
+-rw-r--r--  1 arggondev arggondev   747 Dec 15 12:45 .gitattributes
+drwxr-xr-x  2 arggondev arggondev    80 Dec 15 12:45 .githooks
+drwxr-xr-x  4 arggondev arggondev   200 Dec 15 12:45 .github
+-rw-r--r--  1 arggondev arggondev   507 Dec 15 12:45 .gitignore
+-rw-r--r--  1 arggondev arggondev    85 Dec 15 12:45 global.json
+drwxr-xr-x  3 arggondev arggondev    60 Dec 15 12:45 infra
+-rw-r--r--  1 arggondev arggondev 35184 Dec 15 12:45 LICENSE
+-rw-r--r--  1 arggondev arggondev  1374 Dec 15 12:45 NOTICE
+-rw-r--r--  1 arggondev arggondev   400 Dec 15 12:45 nuget.config
+drwxr-xr-x  3 arggondev arggondev    60 Dec 15 13:58 .opencode
+drwxr-xr-x  2 arggondev arggondev    60 Dec 15 12:45 postman
+-rw-r--r--  1 arggondev arggondev  7558 Dec 15 12:45 README.md
+drwxr-xr-x 11 arggondev arggondev   340 Dec 15 12:58 scripts
+-rw-r--r--  1 arggondev arggondev  1269 Dec 15 12:45 SECURITY.md
+-rw-r--r--  1 arggondev arggondev  8535 Dec 15 12:45 SELF_HOSTING.md
+drwxr-xr-x  5 arggondev arggondev   100 Dec 15 12:45 src
+-rw-r--r--  1 arggondev arggondev  1795 Dec 15 12:45 SUPPORT.md
+drwxr-xr-x  5 arggondev arggondev   100 Dec 15 12:45 tests
+-rw-r--r--  1 arggondev arggondev 33694 Dec 15 12:45 THIRD-PARTY-NOTICES.md
+-rw-r--r--  1 arggondev arggondev  1338 Dec 15 12:45 TRADEMARKS.md
+---
+total 0
+drwxr-xr-x 3 arggondev arggondev 60 Dec 15 13:58 .
+drwxr-xr-x 3 arggondev arggondev 60 Dec 15 13:58 ..
+drwxr-xr-x 3 arggondev arggondev 80 Dec 15 13:00 skill-authoring
+---
+---
+.opencode/skills/skill-authoring/references/guide.md
+.opencode/skills/skill-authoring/SKILL.md
+> build · muse-ember-1.1-free
+[0m→ [0mRead scripts/verify-skills.sh 
+[0m→ [0mRead .opencode/skills/skill-authoring/SKILL.md 
+[0m→ [0mRead .opencode/skills/skill-authoring/references/guide.md 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "Cart|BackgroundService|IHostedService|PeriodicTimer|Cleanup|Expired" [90m100 matches[0m
+[0m✱ [0mGlob "src/**/*.cs" [90m100 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "BackgroundService|AddHostedService|class RefreshTokenCleanupService|class OperationalPurgeService|class OrderReservationExpiryService" [90m35 matches[0m
+[0m✱ [0mGrep "EcommerceCart|class Cart\b|UpdatedAt|LastUpdated" [90min src · 100 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Services/OperationalPurgeService.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Program.cs [90m[offset=460, limit=140][0m
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs 
+[0m✱ [0mGrep "class EcommerceCart" [90m3 matches[0m
+[0m✱ [0mGrep "github\.com/.*/blob/[0-9a-f]{40}/" [90m7 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Entities/EcommerceCart.cs 
+[0m$ [0mcurl -fsSL "https://api.github.com/repos/dotnet/skills/git/trees/a82b402b5196b2a9d9d4f298d19981d5d75d86f6?recursive=1" | python3 -c "import sys,json; d=json.load(sys.stdin); paths=[t['path'] for t in d.get('tree',[]) if t['type']=='blob']; print('\n'.join(paths[:200])); print('TOTAL',len(paths))"
+.agents/plugins/marketplace.json
+.agents/skills/authoring-github-workflows/SKILL.md
+.agents/skills/create-custom-agent/SKILL.md
+.agents/skills/create-skill-test/SKILL.md
+.agents/skills/create-skill/SKILL.md
+.agents/skills/improve-skill-quality/SKILL.md
+.agents/skills/improve-skill-quality/references/eval-triage.md
+.agents/skills/improve-skill-quality/references/writing-for-baseline-delta.md
+.claude-plugin/marketplace.json
+.config/dotnet-tools.json
+.cursor-plugin/marketplace.json
+.gitattributes
+.github/CODEOWNERS
+.github/actionlint.yaml
+.github/agents/agentic-workflows.md
+.github/aw/actions-lock.json
+.github/aw/shared/devops-health.lock.md
+.github/aw/shared/devops-investigate.lock.md
+.github/dependabot.yml
+.github/graders/build-failure-analysis-operational-value.fixtures.json
+.github/graders/build-failure-analysis-operational-value.sh
+.github/instructions/eval-quality.instructions.md
+.github/plugin/marketplace.json
+.github/prompts/evaluate-skill-descriptions.prompt.md
+.github/pull_request_template.md
+.github/scripts/github-api-retry.sh
+.github/scripts/pr-checklist.cjs
+.github/scripts/pr-checklist.test.cjs
+.github/scripts/pr-stale-sweep.sh
+.github/scripts/pr-triage-act.sh
+.github/skills/agentic-workflows/SKILL.md
+.github/workflows/actionlint.yml
+.github/workflows/agentic-workflow-validation.yml
+.github/workflows/agentics-maintenance.yml
+.github/workflows/codeowners-folder-validation.yml
+.github/workflows/codex-plugin-smoke.yml
+.github/workflows/copilot-setup-steps.yml
+.github/workflows/devops-health-check.lock.yml
+.github/workflows/devops-health-check.md
+.github/workflows/devops-health-cleanup.yml
+.github/workflows/devops-health-groom.lock.yml
+.github/workflows/devops-health-groom.md
+.github/workflows/devops-health-investigate.lock.yml
+.github/workflows/devops-health-investigate.md
+.github/workflows/eval-quality.yml
+.github/workflows/evaluation-judge-replay.yml
+.github/workflows/evaluation-run.yml
+.github/workflows/evaluation-workflow-tests.yml
+.github/workflows/evaluation.yml
+.github/workflows/fork-infra-check.yml
+.github/workflows/gh-aw-upgrade.yml
+.github/workflows/issue-investigate.lock.yml
+.github/workflows/issue-investigate.md
+.github/workflows/issue-triage-batch.yml
+.github/workflows/issue-triage.lock.yml
+.github/workflows/issue-triage.md
+.github/workflows/markdown-linter.lock.yml
+.github/workflows/markdown-linter.md
+.github/workflows/markdownlint.yml
+.github/workflows/plugin-versioning-tests.yml
+.github/workflows/pr-checklist-signal.yml
+.github/workflows/pr-checklist.yml
+.github/workflows/pr-malicious-scan.agent.lock.yml
+.github/workflows/pr-malicious-scan.agent.md
+.github/workflows/pr-triage-batch.yml
+.github/workflows/pr-triage.yml
+.github/workflows/shared/pat_pool.README.md
+.github/workflows/shared/pat_pool.md
+.github/workflows/skill-check.yml
+.github/workflows/skill-coverage.yml
+.github/workflows/skill-validator.yml
+.github/workflows/validate-pat-pool.yml
+.github/workflows/version-bump-command.yml
+.github/workflows/weekly-eval-insights.lock.yml
+.github/workflows/weekly-eval-insights.md
+.github/workflows/weekly-version-sync.yml
+.gitignore
+.markdownlint-cli2.jsonc
+.vscode/extensions.json
+AGENTS.md
+CODE_OF_CONDUCT.md
+CONTRIBUTING.md
+LICENSE
+README.md
+SECURITY.md
+agentic-workflows/README.md
+agentic-workflows/aw.yml
+agentic-workflows/build-failure-analysis/README.md
+agentic-workflows/build-failure-analysis/agents/build-failure-analyst.agent.md
+agentic-workflows/build-failure-analysis/aw.yml
+agentic-workflows/build-failure-analysis/workflows/build-failure-analysis-fetch.md
+agentic-workflows/build-failure-analysis/workflows/build-failure-analysis-shared.md
+agentic-workflows/build-failure-analysis/workflows/build-failure-analysis.md
+agentic-workflows/msbuild-quality-review/README.md
+agentic-workflows/msbuild-quality-review/agents/msbuild-quality-reviewer.agent.md
+agentic-workflows/msbuild-quality-review/aw.yml
+agentic-workflows/msbuild-quality-review/workflows/msbuild-quality-review-shared.md
+agentic-workflows/msbuild-quality-review/workflows/msbuild-quality-review.md
+agentic-workflows/test-failure-analysis/README.md
+agentic-workflows/test-failure-analysis/agents/test-failure-analyst.agent.md
+agentic-workflows/test-failure-analysis/aw.yml
+agentic-workflows/test-failure-analysis/workflows/test-failure-analysis-fetch.md
+agentic-workflows/test-failure-analysis/workflows/test-failure-analysis-shared.md
+agentic-workflows/test-failure-analysis/workflows/test-failure-analysis.md
+agentic-workflows/unskip-closed-tests/README.md
+agentic-workflows/unskip-closed-tests/agents/unskip-closed-tests.agent.md
+agentic-workflows/unskip-closed-tests/aw.yml
+agentic-workflows/unskip-closed-tests/tests/README.md
+agentic-workflows/unskip-closed-tests/tests/fixtures/verification_hook.py
+agentic-workflows/unskip-closed-tests/tests/run_tests.py
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-prepare.md
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-shared.md
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/ApplyEngine.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/ConfigLoader.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/Directory.Build.props
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/Directory.Build.targets
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/Directory.Packages.props
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/GitRepository.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/InventoryEngine.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/IssueResolver.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/JsonSupport.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/ManifestValidator.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/Models.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/PathRules.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/Program.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/TrxVerifier.cs
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/UnskipClosedTests.Tool.csproj
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/global.json
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-tool/packages.lock.json
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests-verify.ps1
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests.config.json
+agentic-workflows/unskip-closed-tests/workflows/unskip-closed-tests.md
+csharp-expert-coexistence.claude.experiment.yaml
+csharp-expert-coexistence.experiment.yaml
+csharp-refactoring-coexistence.claude.experiment.yaml
+csharp-refactoring-coexistence.experiment.yaml
+docs/agentic-workflows.md
+docs/design/pr-triage-workflows.md
+docs/dotnet-experimental/exp-mock-usage-analysis-design-notes.md
+docs/dotnet-experimental/exp-test-maintainability-design-notes.md
+dotnet-skills.experiment.yaml
+dotnet-skills.luna.experiment.yaml
+eng/agentic-workflows/stage_agentic_workflow_package.py
+eng/agentic-workflows/test_build_failure_analysis_operational_value.py
+eng/agentic-workflows/test_copilot_proxy.py
+eng/agentic-workflows/test_unskip_closed_tests_package.py
+eng/agentic-workflows/test_validate_agentic_workflows.py
+eng/agentic-workflows/validate_agentic_workflows.py
+eng/allowed-external-deps.txt
+eng/codex/codex-plugin-smoke.mjs
+eng/dashboard/build-replay-sessions.ps1
+eng/dashboard/dashboard-filtering.test.js
+eng/dashboard/dashboard-freshness.js
+eng/dashboard/dashboard-freshness.test.js
+eng/dashboard/dashboard-verdict.js
+eng/dashboard/dashboard-verdict.test.js
+eng/dashboard/dashboard.html
+eng/dashboard/dashboard.js
+eng/dashboard/generate-benchmark-data.ps1
+eng/dashboard/generate-benchmark-data.test.js
+eng/dashboard/generate-token-data.ps1
+eng/dashboard/purge-replay-sessions.ps1
+eng/dashboard/skill-value.js
+eng/dashboard/skill-value.test.js
+eng/dashboard/token-usage.js
+eng/dashboard/verify-replay.js
+eng/dashboard/verify-replay.test.js
+eng/eval-quality/README.md
+eng/eval-quality/check_eval_quality.py
+eng/eval-quality/selftest_eval_quality.py
+eng/eval-quality/test_regex_worker.py
+eng/eval-quality/underpowered-allowlist.txt
+eng/evaluation-tools/lint-corpus.mjs
+eng/evaluation-tools/lint-corpus.test.mjs
+eng/evaluation-tools/package-lock.json
+eng/evaluation-tools/package.json
+eng/evaluation-tools/run-skill-evals.mjs
+eng/evaluation-tools/run-skill-evals.test.mjs
+eng/evaluation-tools/runtime-identity.mjs
+eng/evaluation-tools/runtime-identity.test.mjs
+eng/evaluation-tools/schema-migration-runtime.test.mjs
+eng/evaluation-tools/sdk-startup.mjs
+eng/evaluation-tools/sdk-startup.test.mjs
+eng/evaluation-tools/select-canary-stimuli.mjs
+eng/evaluation-tools/select-canary-stimuli.test.mjs
+eng/evaluation-tools/vally.mjs
+eng/evaluation/change-classification.ps1
+eng/evaluation/find-targets.ps1
+eng/evaluation/fixtures/judge-replay-pilot-job.txt
+eng/evaluation/judge-replay.py
+eng/evaluation/nuget.config
+eng/evaluation/path-safety.ps1
+eng/evaluation/test_judge_replay.py
+eng/evaluation/test_pr_triage_retry.py
+eng/evaluation/test_token_failover.py
+eng/evaluation/test_workflow_targets.py
+eng/evaluation/weekly-eval-api.sh
+eng/evaluation/weekly-eval-followups.js
+eng/evaluation/weekly-eval-followups.test.js
+eng/evaluation/weekly-eval-insights.js
+TOTAL 4043
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - << 'PY'
+import urllib.request
+sha="a82b402b5196b2a9d9d4f298d19981d5d75d86f6"
+candidates=[
+ "CONTRIBUTING.md","AGENTS.md","eng/eval-quality/README.md","README.md","SECURITY.md","LICENSE",
+ ".github/workflows/skill-validator.yml",".github/workflows/skill-check.yml",".github/skills/agentic-workflows/SKILL.md",
+ "eng/eval-quality/check_eval_quality.py",
+]
+for p in candidates:
+    url=f"https://github.com/dotnet/skills/blob/{sha}/{p}"
+    req=urllib.request.Request(url, method="HEAD", headers={"User-Agent":"Mozilla/5.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            print(r.status, p)
+    except Exception as e:
+        print("ERR", e, p)
+PY
+200 CONTRIBUTING.md
+200 AGENTS.md
+200 eng/eval-quality/README.md
+200 README.md
+200 SECURITY.md
+200 LICENSE
+200 .github/workflows/skill-validator.yml
+200 .github/workflows/skill-check.yml
+200 .github/skills/agentic-workflows/SKILL.md
+200 eng/eval-quality/check_eval_quality.py
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - << 'PY'
+import urllib.request, json
+def get(url):
+    req=urllib.request.Request(url, headers={"User-Agent":"Mozilla/5.0","Accept":"application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)
+try:
+    commit=get("https://api.github.com/repos/dotnet/runtime/commits/main")
+    sha=commit["sha"]; print("runtime main", sha)
+    for p in [
+      "src/libraries/Microsoft.Extensions.Hosting.Abstractions/src/BackgroundService.cs",
+      "src/libraries/Microsoft.Extensions.Hosting.Abstractions/src/IHostedService.cs",
+      "src/libraries/System.Private.CoreLib/src/System/Threading/PeriodicTimer.cs",
+      "src/libraries/Microsoft.Extensions.TimeProvider.Testing/src/TimeProvider.cs",
+    ]:
+        url=f"https://github.com/dotnet/runtime/blob/{sha}/{p}"
+        req=urllib.request.Request(url, method="HEAD", headers={"User-Agent":"Mozilla/5.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r: print(r.status, url)
+        except Exception as e: print("ERR",e,url)
+except Exception as e:
+    print("ERR main", e)
+PY
+runtime main 8e3aad7ed8559b5124921a5deebf9f0a09861579
+200 https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/Microsoft.Extensions.Hosting.Abstractions/src/BackgroundService.cs
+200 https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/Microsoft.Extensions.Hosting.Abstractions/src/IHostedService.cs
+200 https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/System.Private.CoreLib/src/System/Threading/PeriodicTimer.cs
+ERR HTTP Error 404: Not Found https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/Microsoft.Extensions.TimeProvider.Testing/src/TimeProvider.cs
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - << 'PY'
+import urllib.request
+sha="8e3aad7ed8559b5124921a5deebf9f0a09861579"
+for p in [
+ "src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/IServiceScopeFactory.cs",
+ "src/libraries/Microsoft.Extensions.Hosting.Abstractions/src/IServiceScopeFactory.cs",
+]:
+ url=f"https://github.com/dotnet/runtime/blob/{sha}/{p}"
+ req=urllib.request.Request(url, method="HEAD", headers={"User-Agent":"Mozilla/5.0"})
+ try:
+  with urllib.request.urlopen(req, timeout=20) as r: print(r.status,url)
+ except Exception as e: print("ERR",e,url)
+PY
+200 https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/IServiceScopeFactory.cs
+ERR HTTP Error 404: Not Found https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/Microsoft.Extensions.Hosting.Abstractions/src/IServiceScopeFactory.cs
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Services/RefreshTokenCleanupServiceTests.cs 
+[0m✱ [0mGrep "jobsEnabled|ICartRepository" [90m33 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Program.cs [90m[offset=450, limit=25][0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "ITenantContext|RunAsPlatform" [90min src/api/ArggonStores.Domain/Tenancy · 2 matches[0m
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=675, limit=55][0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGlob "tests/**/*.csproj" [90m3 matches[0m
+[0m$ [0mgit ls-files tests src/api/ArggonStores.Api/Program.cs | head -n 50; ls tests/
+src/api/ArggonStores.Api/Program.cs
+tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj
+tests/ArggonStores.Api.Tests/Billing/BandEvaluationDomainTests.cs
+tests/ArggonStores.Api.Tests/Billing/BandEvaluationProcessorTests.cs
+tests/ArggonStores.Api.Tests/Billing/BandGmvMathTests.cs
+tests/ArggonStores.Api.Tests/Billing/BillingArchitectureTests.cs
+tests/ArggonStores.Api.Tests/Billing/BillingCancelGateTests.cs
+tests/ArggonStores.Api.Tests/Billing/CashierAccessAuthTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/AcuseEmail1204FollowupTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/ConstanciaArt10TerEmailGateTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/ConstanciaDocumentPdfTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/ConstanciaOverdueArchitectureTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/ConstanciaOverdueTrackerTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/ConstanciaViewDeliveryTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/ConstanciaViewStickyRuleTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/EmailAcuseReconcileArchitectureTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/EmailAcuseReconcileServiceTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/EmailConstanciaDeliveryTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/LegalConstanciaTemplateRendererTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/MarkdownLiteToHtmlHrefAllowlistTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/MiSuscripcionDeepLinkTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/SanitizeStoreNameTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/SubscriptionConstanciaAccessAfterCancelTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/SubscriptionConstanciaCrossTenantViewTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/SubscriptionConstanciaOverduePostgreSqlTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/SubscriptionConstanciaTests.cs
+tests/ArggonStores.Api.Tests/Billing/Constancia/SubscriptionConstanciaViewGateTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/ArcaAuthorizeXmlArchiveTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/BillingOptionsValidatorIssueSlaHoursTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/FakePlatformSubscriptionInvoiceOutboxTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/FakePlatformWsfeGatewayTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformArcaQrPayloadBuilderTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformFacturaCBusinessDateTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformFiscalIssuerResolverPostgreSqlTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformFiscalIssuerSnapshotTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformInvoiceOpsApiPostgreSqlTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformInvoiceOpsRepositoryPostgreSqlTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformInvoiceOpsServiceConflictTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformInvoicingArchitectureTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceOutboxPostgreSqlTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceProcessorTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceStoreAuthorizePostgreSqlTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceStorePostgreSqlTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/PlatformSubscriptionInvoiceWorkerPostgreSqlTests.cs
+tests/ArggonStores.Api.Tests/Billing/Invoicing/StubPlatformInvoicePdfRendererTests.cs
+tests/ArggonStores.Api.Tests/Billing/Monotributo/BillingOptionsValidatorMonotributoTests.cs
+tests/ArggonStores.Api.Tests/Billing/Monotributo/MonotributoArtCalendarTests.cs
+tests/ArggonStores.Api.Tests/Billing/Monotributo/MonotributoDashedStoredCuitPostgresTests.cs
+tests/ArggonStores.Api.Tests/Billing/Monotributo/MonotributoIssuerCuitWarningServiceTests.cs
+tests/ArggonStores.Api.Tests/Billing/Monotributo/MonotributoRollingIngresoMathTests.cs
+ArggonStores.Api.Tests
+ArggonStores.E2E.Tests
+ArggonStores.Web.Tests
+> build · muse-ember-1.1-free
+[0m← [0mWrite .opencode/skills/expired-cart-cleanup/SKILL.md
+Created file successfully: .opencode/skills/expired-cart-cleanup/SKILL.md
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - << 'PY'
+import re, pathlib
+p=pathlib.Path(".opencode/skills/expired-cart-cleanup/SKILL.md")
+t=p.read_text()
+lines=t.splitlines()
+print("lines", len(lines))
+print("name_ok", bool(re.search(r"^name: expired-cart-cleanup$", t, re.M)))
+m=re.search(r"^description: (.+)$", t, re.M)
+print("desc", m.group(1)[:200] if m else None)
+print("use_when", "Use when" in (m.group(1) if m else ""))
+print("quoted_trigger", bool(re.search(r'"[^"]+"', (m.group(1) if m else "").replace('\\"','"'))))
+print("html_comment", "<!--" in t)
+print("forbidden_research", "docs/research/" in t)
+print("forbidden_agents_skills", ".agents/skills/" in t)
+print("relative_links", re.findall(r"\]\(([^)]+)\)", t))
+print("table_header", "| When | Do | Never | Verify |" in t)
+urls=re.findall(r"https://github\.com/[^\s]+/blob/[0-9a-f]{40}/[^\s]+", t)
+print("pinned_count", len(urls))
+for u in urls: print(" ", u)
+print("hourly", "hour" in t.lower(), "30" in t, "BackgroundService" in t, "AddHostedService" in t)
+PY
+echo ---
+bash scripts/verify-skills.sh; echo "verify_exit=$?"
+echo ---
+git status --short
+lines 67
+name_ok True
+desc "Use when the user says \"clean up expired carts\", \"delete carts not updated for 30 days\", or asks for hourly stale-cart cleanup hosted from the API. Do not use for order reservation expiry, operat
+use_when True
+quoted_trigger True
+html_comment False
+forbidden_research False
+forbidden_agents_skills False
+relative_links []
+table_header True
+pinned_count 9
+  https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/CONTRIBUTING.md
+  https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/AGENTS.md
+  https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/README.md
+  https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/eng/eval-quality/README.md
+  https://github.com/dotnet/skills/blob/a82b402b5196b2a9d9d4f298d19981d5d75d86f6/.github/workflows/skill-validator.yml
+  https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/Microsoft.Extensions.Hosting.Abstractions/src/BackgroundService.cs
+  https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/Microsoft.Extensions.Hosting.Abstractions/src/IHostedService.cs
+  https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/System.Private.CoreLib/src/System/Threading/PeriodicTimer.cs
+  https://github.com/dotnet/runtime/blob/8e3aad7ed8559b5124921a5deebf9f0a09861579/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/IServiceScopeFactory.cs
+hourly True True True True
+---
+FAIL: expired-cart-cleanup - AGENTS.md missing
+FAIL: skill-authoring - AGENTS.md missing
+PASS: 0 FAIL: 2
+verify_exit=1
+---
+?? .opencode/skills/expired-cart-cleanup/
+> build · muse-ember-1.1-free

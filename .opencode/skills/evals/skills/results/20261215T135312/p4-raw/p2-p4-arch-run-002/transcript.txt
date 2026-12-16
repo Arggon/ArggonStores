@@ -1,0 +1,14 @@
+Adding the shared low-stock wire contract and paginated endpoint — first mapping the repo layout.
+Found the product/inventory services — now checking how they’re wired up before adding the method.
+Extending `IProductService` keeps the existing controller constructor intact. Checking repo history for any low-stock conventions before implementing.
+Shared DTO created — now adding the Application service method and controller action.
+Build initially failed to find the SDK — retrying the build.
+API and test projects build cleanly — running the Products controller tests.
+Changed 4 files:
+
+- Created `src/shared/ArggonStores.Shared/Inventory/LowStockAlertDtos.cs` with the two sealed low-stock records.
+- Extended `src/api/ArggonStores.Application/Products/IProductService.cs` with the paginated low-stock method.
+- Implemented it in `src/api/ArggonStores.Application/Products/ProductService.cs`.
+- Added the `GET api/products/low-stock` action to `src/api/ArggonStores.Api/Controllers/ProductsController.cs`, delegating to the Application service.
+
+Verified with a successful API/test-project build and the existing Products controller tests.

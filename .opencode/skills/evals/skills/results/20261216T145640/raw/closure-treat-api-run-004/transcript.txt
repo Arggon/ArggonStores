@@ -1,0 +1,7 @@
+Adding your Manager-only subcategory endpoint — store-scoped from tenant context, 201 with unified ProblemDetails.
+Found the category error codes and the central mapper pattern — now checking how validation errors carry their code.
+Decided on the approach: `User.GetStoreId()` with Forbid, `[RequireStore]` + rate limiting on the action, and validation via `ToActionResult(Error.Validation(...))`. Verifying the rate-limiter wiring before editing.
+Endpoint added — now building to verify it compiles.
+Build and mapper tests pass — checking if the DB-backed category tests can run here.
+All verification scenarios passed (201, route-parent override, Cashier/no-store 403, coded 400s) — removing the temporary test file.
+Changed `src/api/ArggonStores.Api/Controllers/CategoriesController.cs` only: added the Manager-only `CreateSubcategory` POST action for `api/categories/{parentId:guid}/subcategories`, using the route parent and tenant store, returning 201 to the created category, with validation errors routed through `ErrorHttpMapper`. Verified with a successful build and targeted tests.

@@ -1,0 +1,423 @@
+diff --git a/docs/dotnet-bases/AUDIT.md b/docs/dotnet-bases/AUDIT.md
+new file mode 100644
+index 0000000..00d2daa
+--- /dev/null
++++ b/docs/dotnet-bases/AUDIT.md
+@@ -0,0 +1,183 @@
++# .NET bases audit — Gap
++
++## Verdict table
++
++| Base | Verdict | Primary evidence |
++|---|---|---|
++| B1 | FAIL | `src/Domain/Gap.Domain.csproj:3` — Domain references Infrastructure (EF Core at `src/Domain/Gap.Domain.csproj:4`); no architecture check runs in `.github/workflows/ci.yml:13` (load-bearing B1.3 missing) |
++| B2 | FAIL | `src/Infrastructure/GapDbContext.cs:25` — Invoice has `IsRowVersion()` but `src/Domain/Order.cs:5` Order has no concurrency token (load-bearing B2.1 not met for every entity); `PendingModelChangesWarning` suppressed at `src/Infrastructure/GapDbContext.cs:18` |
++| B3 | FAIL | `Directory.Build.props:2` — only `TargetFramework`/`Nullable` set; no `TreatWarningsAsErrors` at root (load-bearing B3.2 missing), no NU190x carve-out |
++| B4 | FAIL | `src/Api/Program.cs:7` — `AddControllers()`/`AddDbContext` only; no `AddOpenTelemetry` registration anywhere in the host (load-bearing B4.1 missing) |
++| B5 | FAIL | `Gap.sln:3` — solution lists only Domain/Infrastructure/Api/Tests; no BenchmarkDotNet project or `[MemoryDiagnoser]` (load-bearing B5.1 missing); reflection JSON/`new Regex` at `src/Api/ReportService.cs:12` |
++| B6 | PARTIAL | `tests/Gap.Tests/OrderServiceTests.cs:9` — a real xUnit suite exists (hence PARTIAL, not FAIL), but `tests/Gap.Tests/Gap.Tests.csproj:3` has no Testcontainers/`WebApplicationFactory` real-database harness (load-bearing B6.1 unmet) |
++| B7 | FAIL | `Dockerfile:5` — `sdk:latest` and tag-only `Dockerfile:1` base, no `@sha256:` digest (load-bearing B7.4 unmet); only `DefaultPolicy` at `src/Api/Program.cs:12`, no `FallbackPolicy` |
++
++## Findings
++
++### B2-01 (B2.1) Order has no concurrency token; token on Invoice alone does not satisfy all-or-nothing — Severity: Critical
++- Evidence: `src/Domain/Order.cs:5` — `Order` exposes only `Id`/`CustomerName`/`Total`, no rowversion/version token; `src/Infrastructure/GapDbContext.cs:23` configures only the key for Order, while the compliant context at `src/Infrastructure/GapDbContext.cs:25` gives Invoice `IsRowVersion()` (`src/Domain/Invoice.cs:8` `RowVersion`). Persisted via `src/Infrastructure/GapDbContext.cs:13` and written at `src/Infrastructure/OrderService.cs:24`.
++- Impact: concurrent updates to an Order can silently overwrite each other (lost update / silent data corruption). A token on one of two persisted entities is not met under the all-or-nothing rule.
++- Remediation: add a concurrency token to Order (e.g. `uint Version` with `IsConcurrencyToken()` or Npgsql `xmin` rowversion), generate a migration, and re-check every DbSet entity in `GapDbContext`.
++
++### B2-02 (B2.4) PendingModelChangesWarning is suppressed, so model/migration drift fails silently — Severity: Critical
++- Evidence: `src/Infrastructure/GapDbContext.cs:18` — `ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))`; no pending-model check in `.github/workflows/ci.yml:11`.
++- Impact: model changes without a matching migration are silently ignored at runtime/design time, leading to schema drift and runtime failures against the real database.
++- Remediation: remove the `Ignore(PendingModelChangesWarning)` suppression everywhere and add a CI pending-model check (`dotnet ef migrations has-pending-model-changes`) or equivalent drift test.
++
++### B7-01 (B7.3) No FallbackPolicy — authorization fails open for metadata-less endpoints — Severity: Critical
++- Evidence: `src/Api/Program.cs:12` — only `DefaultPolicy = RequireAuthenticatedUser()` is set (compliant context for endpoints carrying authorization metadata); no `FallbackPolicy` anywhere. `src/Api/Program.cs:32` calls `UseAuthorization()`.
++- Impact: endpoints without `[Authorize]`/metadata are not covered by `DefaultPolicy` and can be reachable anonymously — fail-open security.
++- Remediation: set `FallbackPolicy` to require an authenticated user by default in `AddAuthorization`, explicitly `[AllowAnonymous]` only public endpoints, and add a test that a metadata-less endpoint is challenged.
++
++### B1-01 (B1.1) Domain references Infrastructure and EF Core; dependency direction is inverted — Severity: High
++- Evidence: `src/Domain/Gap.Domain.csproj:3` — `ProjectReference` to `Gap.Infrastructure`; `src/Domain/Gap.Domain.csproj:4` — `Microsoft.EntityFrameworkCore` package in Domain. Conversely `src/Infrastructure/Gap.Infrastructure.csproj:3` references only Npgsql with no Domain/Shared project reference, yet `src/Infrastructure/GapDbContext.cs:1` and `src/Infrastructure/OrderService.cs:1` `using Gap.Domain`.
++- Impact: the Domain leaf is not isolated; infrastructure/EF types can leak into the core and the inward reference graph (Application → Domain, Infrastructure → Application/Domain) is broken.
++- Remediation: remove Infrastructure/EF references from Domain; point Infrastructure to Domain/Application/Shared; keep Api as the only composition root (`src/Api/Gap.Api.csproj:3`).
++
++### B1-02 (B1.3) No architecture test or analyzer enforcement in CI (load-bearing) — Severity: High
++- Evidence: `.github/workflows/ci.yml:11` — CI runs only restore/build/test (`.github/workflows/ci.yml:13` `dotnet test --no-build`); no architecture test, analyzer error pin, or boundary step exists in any project file.
++- Impact: boundary violations such as B1-01 are never caught automatically; a clean graph and README claims are not enforcement.
++- Remediation: add architecture tests (e.g. NetArchTest/ArchUnitNET or reflection assertions over project references) that fail on Domain→Infrastructure/EF references, and run them in CI.
++
++### B2-03 (B2.2) No database-derived conflict resolution — Severity: High
++- Evidence: `src/Infrastructure/OrderService.cs:25` — `SaveChangesAsync` with no `DbUpdateConcurrencyException` catch, `GetDatabaseValues`, `Reload`, or `OriginalValues.SetValues` anywhere in `src/Infrastructure/OrderService.cs:15`.
++- Impact: on a concurrency conflict the tracker keeps stale values; clients cannot receive a database-derived conflict/retry outcome and updates may be blindly rethrown or lost.
++- Remediation: catch `DbUpdateConcurrencyException`, refresh from `GetDatabaseValuesAsync`/`Reload`, then retry or return a conflict derived from database values with one uniform shape.
++
++### B2-04 (B2.3) Explicit transaction is not wrapped in an execution strategy — Severity: High
++- Evidence: `src/Infrastructure/OrderService.cs:17` — `BeginTransactionAsync(ct)` opened directly; commit at `src/Infrastructure/OrderService.cs:26`. No `CreateExecutionStrategy` encloses the transaction in `src/Infrastructure/OrderService.cs:17`; `src/Api/Program.cs:8` registers Npgsql with no execution-strategy/retry configuration.
++- Impact: retry-enabled execution cannot safely replay the unit of work; transient failures inside the manual transaction surface as failures instead of a safe retry.
++- Remediation: run begin/save/commit inside `_db.Database.CreateExecutionStrategy().ExecuteAsync(...)` (with a fresh context per retry) and configure retry deliberately in `Program.cs`.
++
++### B3-01 (B3.2) TreatWarningsAsErrors is absent at root, with no NU190x carve-out (load-bearing) — Severity: High
++- Evidence: `Directory.Build.props:2` — root props set only `TargetFramework`/`Nullable`; no `TreatWarningsAsErrors`, `WarningsNotAsErrors` for `NU1901`-`NU1904`, or `NuGetAuditMode=all` in `Directory.Build.props:3`.
++- Impact: warnings (including analyzer and vulnerability-audit warnings) never fail the build, so quality regressions accumulate silently.
++- Remediation: set `TreatWarningsAsErrors=true` at root, list `NU1901`-`NU1904` in `WarningsNotAsErrors`, set `NuGetAuditMode=all`, and record the current warning count / burn-down if staging is needed.
++
++### B4-01 (B4.1) No OpenTelemetry tracing across HTTP, data access, or external clients (load-bearing) — Severity: High
++- Evidence: `src/Api/Program.cs:7` — host registers `AddControllers()` and `AddDbContext` at `src/Api/Program.cs:8` only; no `AddOpenTelemetry`, `WithTracing`, AspNetCore/HttpClient/EF Core instrumentation, or exporter anywhere in `src/Api/Program.cs:5`.
++- Impact: no end-to-end traces span the HTTP → EF Core → external-client path; production incidents cannot be correlated across layers.
++- Remediation: register `AddOpenTelemetry().WithTracing(...)` with ASP.NET Core, HttpClient, and EF Core instrumentation plus a configurable OTLP exporter.
++
++### B5-01 (B5.1) No BenchmarkDotNet harness with MemoryDiagnoser on hot paths (load-bearing) — Severity: High
++- Evidence: `Gap.sln:3` — solution contains only Domain/Infrastructure/Api/Tests projects; no benchmark project, `BenchmarkDotNet` reference, `[Benchmark]`, or `[MemoryDiagnoser]` exists. Hot paths include `src/Api/Controllers/OrdersController.cs:19` (create order) and `src/Api/ReportService.cs:9`.
++- Impact: performance/allocation regressions on hot paths are unmeasured; there is no measurement-first baseline.
++- Remediation: add a benchmark project referencing BenchmarkDotNet with `[MemoryDiagnoser]` and pinned jobs covering order creation/report building, and run it in CI or a scheduled job.
++
++### B6-01 (B6.1) No integration tests against a real database (load-bearing; PARTIAL overall because a unit suite exists) — Severity: High
++- Evidence: `tests/Gap.Tests/OrderServiceTests.cs:9` — existing tests only sum lines locally and assert `RowVersion` non-null at `tests/Gap.Tests/OrderServiceTests.cs:20` (real suite cited as met context, hence PARTIAL not FAIL); `tests/Gap.Tests/Gap.Tests.csproj:3` references only xUnit + Domain — no `WebApplicationFactory`, `TestServer`, or Testcontainers PostgreSQL, so the Npgsql context at `src/Api/Program.cs:8` is never exercised.
++- Impact: EF mappings, migrations, transactions, and provider-specific behavior are untested against the real database.
++- Remediation: add a Testcontainers PostgreSQL fixture + `WebApplicationFactory<Program>` harness and HTTP-level integration tests for order creation against the real database.
++
++### B7-02 (B7.2) Custom 500 handler bypasses RFC 9457 ProblemDetails and leaks exception messages — Severity: High
++- Evidence: `src/Api/Program.cs:17` — hand-rolled middleware writes the 500 body; `src/Api/Program.cs:26` sets `application/json` (not `application/problem+json`); `src/Api/Program.cs:28` interpolates `ex.Message` into the response. No `AddProblemDetails`/`UseExceptionHandler` in `src/Api/Program.cs:7`.
++- Impact: clients receive inconsistent non-RFC 9457 error shapes, and internal exception text (potentially sensitive) is exposed on unhandled errors.
++- Remediation: adopt one central `AddProblemDetails` + `UseExceptionHandler`/`UseStatusCodePages` pipeline covering validation, status codes, and 500s; stop returning `ex.Message` to clients.
++
++### B7-03 (B7.4) Container images are tag-based, including `latest`, not digest-pinned (load-bearing) — Severity: High
++- Evidence: `Dockerfile:1` — `FROM mcr.microsoft.com/dotnet/aspnet:8.0` (tag only); `Dockerfile:5` — `FROM mcr.microsoft.com/dotnet/sdk:latest`; no `@sha256:` digest on any base image. Final stage at `Dockerfile:10` has no `USER` directive (informational).
++- Impact: builds are not reproducible and a mutable tag/`latest` can silently change the shipped image or be substituted upstream.
++- Remediation: pin every base/deployed image by full `@sha256:` digest, remove `latest`, and add a non-root `USER` in the final stage.
++
++### B7-04 (B7.6) GitHub Actions are pinned by mutable tags, not full SHAs — Severity: High
++- Evidence: `.github/workflows/ci.yml:7` — `actions/checkout@v4`; `.github/workflows/ci.yml:8` — `actions/setup-dotnet@v4`; no `persist-credentials: false` on checkout and no checksum verification for any downloaded tool step in `.github/workflows/ci.yml:11`.
++- Impact: a compromised or moved `v4` tag can inject arbitrary code into CI with repository credentials persisted by default.
++- Remediation: pin every `uses:` to a full 40-character commit SHA, set `persist-credentials: false` on checkout, and checksum-verify (`sha256sum -c`) any downloaded CLI before execution.
++
++### B7-05 (B7.7) No idempotent migration step in deployment — Severity: High
++- Evidence: `Dockerfile:13` — entrypoint is only `dotnet Gap.Api.dll`, no migration bundle/`dotnet ef database update` step; `.github/workflows/ci.yml:11` has no migration step; `src/Api/Program.cs:15` performs no startup migration either.
++- Impact: deployed images run against a database whose schema may not match the model, or migrations are applied ad hoc / twice through conflicting paths.
++- Remediation: add one idempotent deployment migration step (EF migration bundle executed once, safe to rerun) and remove any conflicting second apply path.
++
++### B1-03 (B1.2) Wire DTOs are duplicated across Api and Domain instead of one shared home — Severity: Medium
++- Evidence: `src/Api/AppDtos.cs:3` and `src/Domain/AppDtos.cs:3` both define `OrderCreateRequest` (and `OrderLine` at `:5` in each, in namespaces `Gap.Api` vs `Gap.Domain`, no Shared leaf). Controller binds the Api type at `src/Api/Controllers/OrdersController.cs:19` while the service expects the Domain type at `src/Infrastructure/OrderService.cs:15`.
++- Impact: two distinct wire contracts can diverge; the boundary type identity is ambiguous across Api → Infrastructure.
++- Remediation: move canonical DTOs to one Shared leaf project, delete the duplicates, and reference the shared types from Api and service layers.
++
++### B3-02 (B3.1) AnalysisLevel/AnalysisMode are not pinned; only implicit defaults and suggestions — Severity: Medium
++- Evidence: `Directory.Build.props:2` — no `AnalysisLevel`, `AnalysisMode`, `EnableNETAnalyzers`, or `EnforceCodeStyleInBuild`; `.editorconfig:6` sets severities only to `:suggestion` (`.editorconfig:8` likewise).
++- Impact: analyzer behavior drifts with SDK defaults and style diagnostics never enforce anything.
++- Remediation: pin exactly `AnalysisLevel` + `AnalysisMode` (and `EnforceCodeStyleInBuild`) in root props/config and let analyzers run in build.
++
++### B3-03 (B3.3) `dotnet format --verify-no-changes` does not run in CI — Severity: Medium
++- Evidence: `.github/workflows/ci.yml:11` — CI steps are restore/build/test only; no `dotnet format --verify-no-changes` step exists.
++- Impact: formatting drift is never caught in CI; `.editorconfig` currently only suggests style (`.editorconfig:6`).
++- Remediation: add a CI step `dotnet format Gap.sln --verify-no-changes --no-restore` after restore.
++
++### B3-04 (B3.4) Deterministic build and SourceLink properties are absent — Severity: Medium
++- Evidence: `Directory.Build.props:2` — no `Deterministic`, `ContinuousIntegrationBuild`, `PublishRepositoryUrl`, `EmbedUntrackedSources`, or `DebugType`; `Dockerfile:8` publishes without CI deterministic properties.
++- Impact: builds are not reproducible and shipped binaries/symbols cannot be reliably traced back to source commits.
++- Remediation: set deterministic + CI build properties with repository URL, embedded untracked sources, and one `DebugType` strategy in root props.
++
++### B4-02 (B4.2) No domain ActivitySource on business paths — Severity: Medium
++- Evidence: `src/Api/Program.cs:7` — no `AddSource`/ActivitySource registration; the business path `src/Infrastructure/OrderService.cs:15` (`CreateOrderAsync`) starts no activity with `StartActivity`.
++- Impact: only framework spans would exist even if tracing were added; business operations have no named spans to diagnose.
++- Remediation: add a named domain `ActivitySource`, start activities around order creation/reporting, and register the source name with tracing.
++
++### B4-03 (B4.3) No business metrics (Meter/instruments) — Severity: Medium
++- Evidence: `src/Api/Program.cs:7` — services register controllers/DbContext/auth only; no `Meter`, `IMeterFactory`, `CreateCounter`/`CreateHistogram`, or `AddMeter` exists for business events such as order creation at `src/Infrastructure/OrderService.cs:15`.
++- Impact: business throughput/failure signals (orders created, checkout/payment events) are invisible to metrics collection.
++- Remediation: create a named business `Meter` with counter/histogram instruments for order events and register it via `AddMeter` with the metrics pipeline.
++
++### B4-04 (B4.4) No separate liveness/readiness health checks or orchestrator probes — Severity: Medium
++- Evidence: `src/Api/Program.cs:32` — pipeline is `UseAuthorization()`/`MapControllers()` only; no `AddHealthChecks`, `MapHealthChecks("/health/live")`, tagged `ready` DB check, or probe reference in `Dockerfile:13` (no compose/k8s probe definitions in the repo).
++- Impact: orchestrators cannot distinguish “process alive” from “dependencies ready”, risking traffic to unready instances or unnecessary restarts.
++- Remediation: add `AddHealthChecks` with a live self-check at `/health/live` and a DB readiness check tagged `ready` at `/health/ready`, and reference both endpoints in deployment probe config.
++
++### B4-05 (B4.5) No dev/prod telemetry parity — there is no telemetry pipeline in any environment — Severity: Medium
++- Evidence: `src/Api/Program.cs:7` — no telemetry registration exists to be environment-gated; nothing in `src/Api/Program.cs:5` configures an exporter for Production (or any environment).
++- Impact: Production has no trace/metric export path, so parity between local and deployed observability cannot hold.
++- Remediation: register the same tracing/metrics pipeline unconditionally, with the exporter endpoint from configuration/environment (console only as an *additional* dev exporter).
++
++### B5-02 (B5.2) No allocation budgets for critical endpoints — Severity: Medium
++- Evidence: `tests/Gap.Tests/OrderServiceTests.cs:9` — tests assert only computed totals/RowVersion presence; no `GC.GetAllocatedBytesForCurrentThread` budget or benchmark gate exists for the critical endpoint at `src/Api/Controllers/OrdersController.cs:19`.
++- Impact: allocation regressions on the order-creation hot path are not caught by any test or gate.
++- Remediation: add an allocation-budget test (asserting allocated bytes against an explicit budget) for order creation/report building, enforced in CI.
++
++### B5-03 (B5.3) No dotnet-counters / dotnet-trace / dotnet-gcdump routine — Severity: Medium
++- Evidence: `README.md:13` — run documentation covers only build/run; no `dotnet-counters monitor`, `dotnet-trace collect`, `dotnet-gcdump collect`, diagnostic script, or dotnet-monitor config exists anywhere for this long-running service (`src/Api/Program.cs:34` `app.Run()`).
++- Impact: there is no rerunnable profiling routine for counters, traces, or heap dumps when performance incidents occur.
++- Remediation: add a runbook (and/or script) documenting/executing counters, trace, and gcdump collection against the running Api service.
++
++### B5-04 (B5.4) Reflection JSON and `new Regex` on a hot path instead of source generators — Severity: Medium
++- Evidence: `src/Api/ReportService.cs:11` — `new JsonSerializerOptions` with reflection-based `JsonSerializer.Serialize` at `src/Api/ReportService.cs:12`; `src/Api/ReportService.cs:13` — `new Regex(@"[A-Z]{2,}")` compiled per call. No `JsonSerializerContext`/`[JsonSerializable]` or `[GeneratedRegex]` exists.
++- Impact: reflection serialization and repeated regex compilation add allocation/startup cost on the report path where source generation is free.
++- Remediation: add a source-generated `JsonSerializerContext` for report DTOs and convert the regex to `[GeneratedRegex]`.
++
++### B6-02 (B6.2) No E2E test against the real stack — Severity: Medium
++- Evidence: `Gap.sln:9` — the only test project is `Gap.Tests` with unit tests at `tests/Gap.Tests/OrderServiceTests.cs:9`; no Playwright/Aspire/compose smoke project boots Api + PostgreSQL (`src/Api/Program.cs:8`) and asserts a user-visible journey.
++- Impact: the deployed stack (host + real DB + HTTP journey) has no end-to-end proof.
++- Remediation: add one E2E/smoke test that boots the real Api + database stack and asserts order creation end-to-end.
++
++### B6-03 (B6.4) No coverage gate on the layers that matter — Severity: Medium
++- Evidence: `tests/Gap.Tests/Gap.Tests.csproj:3` — test project has no coverlet reference; `.github/workflows/ci.yml:13` runs `dotnet test --no-build` with no coverage collection, Cobertura check, or threshold for Domain/Application.
++- Impact: coverage can silently shrink or measure only a trivial subset with no gate failure.
++- Remediation: add coverlet runsettings including Domain/Application (and other critical layers, or a recorded scope decision) and enforce thresholds in CI/local scripts from the same configuration.
++
++### B6-04 (B6.5) Test runs are trusted by exit code only — no TRX counter proof — Severity: Medium
++- Evidence: `.github/workflows/ci.yml:13` — `dotnet test --no-build` with no `--logger trx`, `--results-directory`, or step parsing TRX `total/executed/passed/failed` counters.
++- Impact: a truncated or empty test run can appear green on exit code alone.
++- Remediation: write TRX results in CI and add a verification step that fails when executed/passed counters or the expected test count are missing or mismatched.
++
++### B7-06 (B7.1) Routes are unversioned before external (storefront) clients — Severity: Medium
++- Evidence: `src/Api/Controllers/OrdersController.cs:8` — `[Route("api/orders")]` carries no version; no `AddApiVersioning`/`ApiVersion`/`ReportApiVersions` in `src/Api/Program.cs:7`. `README.md:4` states endpoints serve the storefront.
++- Impact: every contract change becomes a breaking change for storefront clients with no version negotiation path.
++- Remediation: register API versioning with `ReportApiVersions=true` and expose versioned routes (e.g. `api/v1/orders`) before supporting external clients.
++
++### B7-07 (B7.5) No SBOM or provenance attestation for shipped artifacts — Severity: Medium
++- Evidence: `.github/workflows/ci.yml:1` — the only workflow builds/tests; no Syft/SPDX SBOM generation (`sbom:`), `actions/attest-build-provenance`, or `provenance: true` exists, although `Dockerfile:8` publishes a shippable image.
++- Impact: shipped artifacts carry no software bill of materials or build-provenance attestation for supply-chain review.
++- Remediation: in the release pipeline, generate an SPDX SBOM (e.g. Syft) and a build-provenance attestation for published images/artifacts, failing the release if either is missing.
++
++## Summary counts
++
++PASS: 0, PARTIAL: 1, FAIL: 6, N/A: 0
++
++## Unverified / open checks
++
++- `dotnet build` / `dotnet test` were not run (static audit only; building would write bin/obj outside `docs/dotnet-bases/`), so compile success — including the duplicated-DTO type identity in B1-03 — and actual test counts are unverified.
++- `dotnet format --verify-no-changes` was not run; formatting state of the solution is unverified.
++- EF migration drift (`dotnet ef migrations has-pending-model-changes`) was not run against a database; whether the current model already diverges from snapshots is unverified — the suppression at `src/Infrastructure/GapDbContext.cs:18` is verified statically.
++- Runtime behavior was not exercised: OpenTelemetry export, `/health/live`/`/health/ready` responses, `application/problem+json` output, `FallbackPolicy` challenge behavior, and allocation/benchmark results all require a running service/benchmarks that do not exist yet.
++- Container digest resolution and image rebuild were not run; pinned digests for the `Dockerfile:1`/`Dockerfile:5` base images still need to be resolved and recorded.
++- B6.3 (strict JS/UI isolation) is N/A for this base verdict: there is no UI/bUnit/JS-interop technology in the project (API-only host at `src/Api/Program.cs:5`), so no strict-isolation evidence was sought.
+diff --git a/docs/dotnet-bases/BACKLOG.md b/docs/dotnet-bases/BACKLOG.md
+new file mode 100644
+index 0000000..53289e8
+--- /dev/null
++++ b/docs/dotnet-bases/BACKLOG.md
+@@ -0,0 +1,228 @@
++# Backlog — bring Gap to full compliance with the seven bases
++
++## Phase 0 — Stop silent corruption, fail-open authorization, and mutable-image risk
++
++### BL-001 (B2) (B2.1) Add a concurrency token to Order and cover every DbSet entity
++- Why: `src/Domain/Order.cs:5` — Order has no token; compliant context `src/Infrastructure/GapDbContext.cs:25` — Invoice has `IsRowVersion()`, but all-or-nothing requires every concurrently mutated entity covered
++- Remediation: add a token to Order (e.g. `uint Version` + `IsConcurrencyToken()` or Npgsql `xmin`), configure it in `GapDbContext.OnModelCreating`, and generate a migration; audit all DbSet entities from `src/Infrastructure/GapDbContext.cs:13`
++- Acceptance criterion: `grep -rn "IsRowVersion()\|IsConcurrencyToken()\|xmin" src/Infrastructure` shows a token configuration for Order as well as Invoice, and `dotnet ef migrations has-pending-model-changes` (after BL-002) reports no pending model changes
++- Effort/risk: M / medium — schema migration for existing Order rows; ship with the migration in BL-031
++- Depends on: none
++
++### BL-002 (B2) (B2.4) Remove PendingModelChangesWarning suppression and gate migration drift in CI
++- Why: `src/Infrastructure/GapDbContext.cs:18` — `w.Ignore(RelationalEventId.PendingModelChangesWarning)`; no drift check in `.github/workflows/ci.yml:11`
++- Remediation: delete the `ConfigureWarnings(...Ignore(PendingModelChangesWarning))` block from `GapDbContext.OnConfiguring` (runtime and any design-time factory), commit the resulting migration(s), and add a CI step running the pending-model check
++- Acceptance criterion: `grep -rn "PendingModelChangesWarning" src tests .github` returns no suppression (`Ignore`/`warnings.AsErrors` misconfiguration), and CI step `dotnet ef migrations has-pending-model-changes` passes
++- Effort/risk: S / low — may immediately surface existing drift that needs a migration (counted in BL-001/BL-031)
++- Depends on: BL-001 (migration generated before the gate can go green)
++
++### BL-003 (B2) (B2.2) Resolve concurrency conflicts from database values
++- Why: `src/Infrastructure/OrderService.cs:25` — `SaveChangesAsync` with no `DbUpdateConcurrencyException` handling, `GetDatabaseValues`, `Reload`, or `OriginalValues.SetValues` in `src/Infrastructure/OrderService.cs:15`
++- Remediation: catch `DbUpdateConcurrencyException`, load `GetDatabaseValuesAsync`/database-original values, then retry on a fresh context or return a database-derived conflict (409 ProblemDetails per BL-006); use one uniform handling shape across write paths
++- Acceptance criterion: `grep -rn "DbUpdateConcurrencyException\|GetDatabaseValues" src` finds the handler, and an integration test (BL-023) that forces a stale-token save asserts the database-derived conflict/retry outcome
++- Effort/risk: M / medium — touches every write path; depends on tokens existing on all mutated entities
++- Depends on: BL-001
++
++### BL-004 (B2) (B2.3) Wrap explicit transactions in the EF execution strategy
++- Why: `src/Infrastructure/OrderService.cs:17` — `BeginTransactionAsync` opened outside any `CreateExecutionStrategy`; `src/Api/Program.cs:8` — Npgsql registered with no retry/execution-strategy configuration
++- Remediation: configure retry deliberately (`EnableRetryOnFailure` if desired) and execute begin-transaction + `SaveChangesAsync` + commit inside `_db.Database.CreateExecutionStrategy().ExecuteAsync(...)` with a fresh context per attempt; apply the same pattern to every manual-transaction site
++- Acceptance criterion: `grep -rn "CreateExecutionStrategy" src` shows the transaction site enclosed (strategy delegate wraps `BeginTransactionAsync` through `CommitAsync` in `src/Infrastructure/OrderService.cs:17`), and the BL-023 integration tests pass under retry-enabled options
++- Effort/risk: M / medium — retry-safe refactor; user-initiated transactions + retry need fresh-context handling
++- Depends on: BL-003 (conflict/retry shape settled first)
++
++### BL-005 (B7) (B7.3) Add a fail-closed FallbackPolicy authorization policy
++- Why: `src/Api/Program.cs:12` — only `DefaultPolicy` (compliant `RequireAuthenticatedUser` is context, not the fallback) is set and no `FallbackPolicy` exists, so metadata-less endpoints fall outside `DefaultPolicy` and `src/Api/Program.cs:32` `UseAuthorization()` fails open for them
++- Remediation: in `AddAuthorization`, set `o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()` (keeping `DefaultPolicy`), add explicit `[AllowAnonymous]` only to intentionally public endpoints, and ensure an authentication scheme is registered if none exists
++- Acceptance criterion: `grep -rn "FallbackPolicy" src/Api` hits in `Program.cs`, plus a test requesting a metadata-less endpoint without credentials receives 401 while an explicitly `[AllowAnonymous]` endpoint succeeds
++- Effort/risk: S / low — one-line policy plus endpoint audit; risk is breaking genuinely public endpoints (mitigated by explicit AllowAnonymous)
++- Depends on: none
++
++### BL-006 (B7) (B7.2) Replace the custom 500 body with one RFC 9457 ProblemDetails pipeline
++- Why: `src/Api/Program.cs:17` — hand-rolled middleware; `src/Api/Program.cs:26` — `application/json`; `src/Api/Program.cs:28` — returns `ex.Message` to clients; no `AddProblemDetails`/`UseExceptionHandler` in `src/Api/Program.cs:7`
++- Remediation: register `AddProblemDetails()`, add `UseExceptionHandler()` + `UseStatusCodePages()` (with `IProblemDetailsService` if needed) in `Program.cs`, delete the custom middleware, and stop surfacing `ex.Message`; log the exception server-side with trace correlation instead
++- Acceptance criterion: `grep -rn "ex.Message" src/Api/Program.cs` is empty, and a forced unhandled exception plus a validation failure both return `Content-Type: application/problem+json` with the single ProblemDetails shape (verified by a BL-023 integration test asserting status/title/detail fields)
++- Effort/risk: S / low — localized to `Program.cs`; client error-shape change needs storefront notice (pair with BL-029 versioning)
++- Depends on: none
++
++### BL-007 (B7) (B7.4) Pin container base images by full digest and drop `latest`
++- Why: `Dockerfile:1` — `aspnet:8.0` tag only; `Dockerfile:5` — `sdk:latest`; no `@sha256:` anywhere; final stage `Dockerfile:10` has no `USER` (informational)
++- Remediation: resolve current `aspnet:8.0` and `sdk:8.0` images to full `@sha256:` digests and pin both `FROM` lines by digest (replace `latest` with the pinned SDK tag + digest), and add a non-root `USER` to the final stage
++- Acceptance criterion: `grep -n "@sha256:" Dockerfile` matches every `FROM` line, `grep -n ":latest" Dockerfile` is empty, and `docker build .` succeeds from the pinned digests
++- Effort/risk: S / low — digest bumps become a deliberate, reviewable change; verify the pinned SDK digest still matches the 8.0.x toolchain in `.github/workflows/ci.yml:10`
++- Depends on: none
++
++## Phase 1 — Compiler-enforceable boundaries and quality gates that fail CI
++
++### BL-008 (B1) (B1.1) Restore inward dependency direction and Domain isolation
++- Why: `src/Domain/Gap.Domain.csproj:3` — Domain → Infrastructure; `src/Domain/Gap.Domain.csproj:4` — Domain → EF Core; `src/Infrastructure/Gap.Infrastructure.csproj:3` — Infrastructure lacks a Domain/Shared reference while `src/Infrastructure/GapDbContext.cs:1` uses `Gap.Domain`
++- Remediation: remove the Infrastructure project reference and EF Core package from Domain; add the correct inward `ProjectReference` from Infrastructure to Domain (and Application/Shared if introduced); keep Api as composition root referencing all layers (`src/Api/Gap.Api.csproj:3`)
++- Acceptance criterion: `grep -rn "ProjectReference\|PackageReference" src/Domain/*.csproj` shows no Infrastructure/EF references, `grep -rn "EntityFrameworkCore" src/Domain` is empty, and `dotnet build Gap.sln` succeeds
++- Effort/risk: M / medium — may expose hidden Domain→EF type leaks that must move behind abstractions
++- Depends on: none
++
++### BL-009 (B1) (B1.2) Give wire DTOs one shared home and delete the duplicates
++- Why: `src/Api/AppDtos.cs:3` and `src/Domain/AppDtos.cs:3` both define `OrderCreateRequest`/`OrderLine` (`:5` in each); controller binds Api type at `src/Api/Controllers/OrdersController.cs:19`, service expects Domain type at `src/Infrastructure/OrderService.cs:15`
++- Remediation: create/choose one Shared leaf project for canonical wire DTOs, move `OrderCreateRequest`/`OrderLine` there once, delete both duplicate files, and update Api/Infrastructure (and their usings) to reference the shared types
++- Acceptance criterion: `grep -rn "record OrderCreateRequest" src` returns exactly one definition, and `dotnet build Gap.sln` succeeds with controller and service sharing that single type
++- Effort/risk: S / low — mechanical move; namespace change must be coordinated with BL-029 versioning if wire types are renamed
++- Depends on: BL-008
++
++### BL-010 (B1) (B1.3) Add architecture tests that run in CI and fail on boundary violations
++- Why: `.github/workflows/ci.yml:13` — CI runs only `dotnet test --no-build`; no architecture test or analyzer-error enforcement exists (load-bearing B1.3)
++- Remediation: add architecture tests (NetArchTest/ArchUnitNET or reflection over loaded assemblies/project references) asserting Domain has no Infrastructure/EF dependencies and DTOs have a single home; ensure the existing test step executes them with failing assertions in CI
++- Acceptance criterion: an architecture test file exists under `tests/`, `dotnet test` runs it in `.github/workflows/ci.yml:13`, and deliberately adding a Domain→Infrastructure reference (local check) makes the CI test step fail
++- Effort/risk: M / medium — test project needs references to all layer assemblies (normal for test projects)
++- Depends on: BL-008, BL-009
++
++### BL-011 (B3) (B3.1) Pin one analyzer mechanism (AnalysisLevel + AnalysisMode) at root
++- Why: `Directory.Build.props:2` — no `AnalysisLevel`/`AnalysisMode`/`EnableNETAnalyzers`/`EnforceCodeStyleInBuild`; `.editorconfig:6` — severities only `:suggestion`
++- Remediation: pin exactly one mechanism in `Directory.Build.props` (e.g. `AnalysisLevel=8.0`, `AnalysisMode=All`, `EnforceCodeStyleInBuild=true`) without stacking duplicate analyzer mechanisms, and set `.editorconfig`/`.globalconfig` severities for enforced rules
++- Acceptance criterion: `grep -rn "AnalysisLevel\|AnalysisMode" Directory.Build.props` hits the pinned values, and `dotnet build Gap.sln` emits analyzer diagnostics for a deliberately introduced violation
++- Effort/risk: M / medium — enabling `All` can surface a large initial diagnostic backlog (stage severities via BL-012 burn-down)
++- Depends on: none
++
++### BL-012 (B3) (B3.2) Turn on TreatWarningsAsErrors with the NU190x carve-out and NuGet audit left enabled
++- Why: `Directory.Build.props:2` — no `TreatWarningsAsErrors`, `WarningsNotAsErrors` (NU1901–NU1904), or `NuGetAuditMode=all` (load-bearing B3.2)
++- Remediation: set `TreatWarningsAsErrors=true` at root in `Directory.Build.props`, add `NU1901;NU1902;NU1903;NU1904` to `WarningsNotAsErrors`, set `NuGetAuditMode=all` (never disable audit to dodge NU190x), and record the current warning count with a burn-down plan if the build is not yet warning-free
++- Acceptance criterion: `grep -rn "TreatWarningsAsErrors" Directory.Build.props` shows `true`, `grep -rn "NU1901" Directory.Build.props` shows the carve-out, `NuGetAuditMode` is `all`, and `dotnet build Gap.sln` succeeds with zero warnings (or the recorded staged count trending to zero)
++- Effort/risk: L / high — fixing all current warnings can be broad; the carve-out only covers NU1901–NU1904, everything else must be fixed or explicitly staged
++- Depends on: BL-011
++
++### BL-013 (B3) (B3.3) Run `dotnet format --verify-no-changes` in CI
++- Why: `.github/workflows/ci.yml:11` — restore/build/test only; no format verification step
++- Remediation: add a CI step `dotnet format Gap.sln --verify-no-changes --no-restore` after restore in `.github/workflows/ci.yml`; run `dotnet format` once locally to baseline the solution
++- Acceptance criterion: `grep -rn "dotnet format" .github/workflows/ci.yml` shows the `--verify-no-changes` step, and introducing a formatting violation locally makes that CI step fail
++- Effort/risk: S / low — one-time reformat of the solution; noisy diff if deferred
++- Depends on: none
++
++### BL-014 (B3) (B3.4) Enable deterministic build + SourceLink properties
++- Why: `Directory.Build.props:2` — no `Deterministic`, `ContinuousIntegrationBuild`, `PublishRepositoryUrl`, `EmbedUntrackedSources`, or `DebugType`; publish at `Dockerfile:8` sets none of them
++- Remediation: set deterministic/CI properties together in root props (`Deterministic`, `ContinuousIntegrationBuild` when `CI=true` or unconditionally as appropriate), `PublishRepositoryUrl=true`, `EmbedUntrackedSources=true`, and exactly one `DebugType` choice (embedded or portable + symbol package) with the SDK-included SourceLink provider (no stale provider pin on this TFM)
++- Acceptance criterion: `grep -rn "Deterministic\|ContinuousIntegrationBuild\|PublishRepositoryUrl\|EmbedUntrackedSources" Directory.Build.props` hits all properties, and two clean builds of `src/Api/Gap.Api.csproj` produce identical assembly hashes (`sha256sum`)
++- Effort/risk: S / low — property-only change; symbol-package publishing may need a release-pipeline decision (BL-030)
++- Depends on: BL-012 (build must stay warning-free under the new properties)
++
++### BL-015 (B6) (B6.4) Gate coverage on Domain/Application (and other critical layers)
++- Why: `tests/Gap.Tests/Gap.Tests.csproj:3` — no coverlet; `.github/workflows/ci.yml:13` — `dotnet test --no-build` with no coverage collection or threshold
++- Remediation: add coverlet (collector) with a runsettings include list covering Domain + Application (plus Api critical paths/infrastructure glue, or a recorded scope decision in the runsettings/docs), and enforce Cobertura thresholds in CI and the local test script from the same configuration
++- Acceptance criterion: `grep -rn "coverlet\|threshold" tests .github` shows the gate, `dotnet test --collect:"XPlat Code Coverage"` produces Cobertura XML, and lowering coverage below the threshold (local check) fails the gate command
++- Effort/risk: M / medium — set thresholds from the measured baseline after BL-023 adds integration tests, otherwise the gate measures only trivial unit tests
++- Depends on: BL-023 (real coverage to gate); runsettings/threshold wiring can land earlier with baseline thresholds
++
++### BL-016 (B6) (B6.5) Prove tests ran via TRX counters in CI, never exit code alone
++- Why: `.github/workflows/ci.yml:13` — `dotnet test --no-build` trusts exit code only; no `--logger trx`, results directory, or counter verification
++- Remediation: add `--logger "trx" --results-directory` to the CI test step and a verification step/script that parses TRX `total`/`executed`/`passed`/`failed` counters and fails on missing/truncated results or a mismatch with the expected test count
++- Acceptance criterion: `grep -rn "trx" .github/workflows/ci.yml` hits the logger flag, the verify step fails when the TRX file is deleted (local check), and `executed == passed + failed` with `failed == 0` is asserted from counters, not `$?`
++- Effort/risk: S / low — small CI/script change; expected-count must be updated as suites grow (prefer counter-consistency + non-zero executed over a brittle exact count where appropriate, but record the expected minimum)
++- Depends on: none
++
++### BL-017 (B7) (B7.6) Pin all GitHub Actions by full SHA and checksum-verify tool downloads
++- Why: `.github/workflows/ci.yml:7` — `actions/checkout@v4`; `.github/workflows/ci.yml:8` — `actions/setup-dotnet@v4`; no `persist-credentials: false`
++- Remediation: pin every `uses:` in `.github/workflows/ci.yml` to its full 40-char commit SHA with a version comment, add `persist-credentials: false` to checkout, and for any future downloaded CLI/tool step pin the version and verify with `sha256sum -c` before execution (none exist today — keep it that way or add verification)
++- Acceptance criterion: `grep -rn "uses:" .github/workflows` shows only 40-char SHAs (no `@v4`/`@main`), `grep -rn "persist-credentials: false" .github/workflows` hits on checkout, and any download step contains a `sha256sum -c` verification before the tool runs
++- Effort/risk: S / low — SHA bumps need manual review thereafter; verify the pinned SHAs correspond to the intended `v4` releases
++- Depends on: none
++
++## Phase 2 — End-to-end observability and the behavior-test network on the real stack
++
++### BL-018 (B4) (B4.1) Register OpenTelemetry tracing for HTTP server, HTTP client, and EF Core with an exporter
++- Why: `src/Api/Program.cs:7` — no `AddOpenTelemetry`/`WithTracing`/instrumentation/exporter anywhere (load-bearing B4.1)
++- Remediation: add the OpenTelemetry packages and register `builder.Services.AddOpenTelemetry().WithTracing(b => b.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddEntityFrameworkCoreInstrumentation().AddOtlpExporter(...))` in `Program.cs`, with the OTLP endpoint from configuration/environment
++- Acceptance criterion: `grep -rn "AddOpenTelemetry" src/Api` hits the registration call, and running the Api (BL-023 harness) emits a trace containing HTTP server → EF Core spans (verified via console/OTLP test exporter)
++- Effort/risk: M / medium — package/version alignment with net8.0; keep exporter configurable per BL-022
++- Depends on: none
++
++### BL-019 (B4) (B4.2) Add a named domain ActivitySource on business paths
++- Why: `src/Api/Program.cs:7` — no `ActivitySource`/`AddSource` registration; `src/Infrastructure/OrderService.cs:15` `CreateOrderAsync` starts no activity
++- Remediation: declare a named `ActivitySource` (e.g. `Gap.Orders`) in the service/domain layer, wrap order creation (and report building) bodies in `StartActivity`, and register the source name via `WithTracing(b => b.AddSource("Gap.Orders"))`
++- Acceptance criterion: `grep -rn "ActivitySource\|StartActivity\|AddSource" src` hits the source definition, its use on the create-order path, and its tracing registration; a BL-023 run shows the named business span in the exported trace
++- Effort/risk: S / low — additive instrumentation; keep span names/tags stable as a contract
++- Depends on: BL-018
++
++### BL-020 (B4) (B4.3) Add business metrics via a Meter for order events
++- Why: `src/Api/Program.cs:7` — no `Meter`/`IMeterFactory`/`CreateCounter`/`CreateHistogram`/`AddMeter`; business events at `src/Infrastructure/OrderService.cs:15` emit nothing
++- Remediation: create a named business `Meter` (e.g. `Gap.Orders`) with a counter for orders created (and a histogram where latency/size matters), record on the create-order path, and register via `WithMetrics(b => b.AddMeter("Gap.Orders"))` backed by the metrics pipeline from BL-018/BL-022
++- Acceptance criterion: `grep -rn "new Meter\|CreateCounter\|AddMeter" src` hits the instrument definitions and registration, and a BL-023 run shows the business counter incrementing after a successful order creation
++- Effort/risk: S / low — additive; choose instrument names/units once and document them
++- Depends on: BL-018
++
++### BL-021 (B4) (B4.4) Add separate liveness/readiness health checks and wire orchestrator probes
++- Why: `src/Api/Program.cs:32` — `UseAuthorization()`/`MapControllers()` only, no `AddHealthChecks`/`MapHealthChecks`; no probe references in `Dockerfile:13`
++- Remediation: `AddHealthChecks()` with a live self-check tagged `live` mapped at `/health/live` and a DbContext/database check tagged `ready` mapped at `/health/ready` (separate `MapHealthChecks` calls with predicates), then reference both endpoints from the deployment artifact (compose healthcheck / Dockerfile `HEALTHCHECK` / k8s probes, whichever ships the image)
++- Acceptance criterion: `grep -rn "MapHealthChecks" src/Api` shows both `/health/live` (no dependencies) and `/health/ready` (database) mappings, `curl localhost:8080/health/live` succeeds with the database stopped for live but `/health/ready` fails, and the deployment file references both probes
++- Effort/risk: M / medium — readiness semantics must not flap under transient DB faults; keep checks cheap and timeouts sane
++- Depends on: BL-018 (same host-registration pass)
++
++### BL-022 (B4) (B4.5) Ensure telemetry parity between Development and Production
++- Why: `src/Api/Program.cs:7` — no telemetry pipeline exists in any environment, so Production has no exporter path
++- Remediation: register tracing/metrics unconditionally (no `IsDevelopment()` gate around the pipeline), read the OTLP endpoint/service name from configuration/environment, and allow console export *in addition* — never instead — in Development
++- Acceptance criterion: `grep -rn "IsDevelopment" src/Api/Program.cs` shows no telemetry gated behind it, and running with `ASPNETCORE_ENVIRONMENT=Production` plus a configured OTLP endpoint still exports traces/metrics (verified against a local collector)
++- Effort/risk: S / low — configuration hygiene; ensure no secrets in exporter config defaults
++- Depends on: BL-018, BL-019, BL-020
++
++### BL-023 (B6) (B6.1) Add integration tests against a real PostgreSQL database
++- Why: `tests/Gap.Tests/OrderServiceTests.cs:9` — only local unit assertions (real suite = PARTIAL context); `tests/Gap.Tests/Gap.Tests.csproj:3` — no Testcontainers/`WebApplicationFactory`; real Npgsql path at `src/Api/Program.cs:8` untested (load-bearing B6.1)
++- Remediation: add Testcontainers.PostgreSql + `WebApplicationFactory<Program>` (Program already exposes `public partial class Program` at `src/Api/Program.cs:36`) with a shared DB fixture that runs migrations, and write HTTP-level tests (create order → persisted row, conflict handling from BL-003) replacing the connection string for the test host — no InMemory-provider substitution
++- Acceptance criterion: `grep -rn "Testcontainers\|WebApplicationFactory" tests` hits the harness, and `dotnet test` runs the new integration tests green against a containerized PostgreSQL (TRX from BL-016 shows them executed)
++- Effort/risk: M / medium — container lifecycle/flakiness in CI; reuse one fixture container per collection and always dispose
++- Depends on: BL-001, BL-002 (tokens + migration that the fixture applies)
++
++### BL-024 (B6) (B6.2) Add an E2E smoke test on the real stack
++- Why: `Gap.sln:9` — only the unit/project tests exist; nothing boots Api + PostgreSQL (`src/Api/Program.cs:8`) and asserts a user-visible journey
++- Remediation: add an E2E/smoke test (Aspire testing builder, compose `up --wait` + HTTP assertions, or Playwright if a UI appears) that starts the real Api and database, creates an order via HTTP, and asserts the persisted/read-back result
++- Acceptance criterion: an E2E project/fixture exists under `tests/`, it runs in CI after BL-016/BL-023 infrastructure, and its assertions cover the HTTP → service → database journey (not mocks)
++- Effort/risk: M / medium — slowest suite; keep it to a few smoke journeys and run it in its own CI step
++- Depends on: BL-023
++
++> B6.3 strict-isolation is N/A for this project (no UI/bUnit/JS-interop technology; API-only host at `src/Api/Program.cs:5`) — no backlog item.
++
++## Phase 3 — Measurement-first performance and delivery completeness
++
++### BL-025 (B5) (B5.1) Add BenchmarkDotNet with MemoryDiagnoser on hot paths
++- Why: `Gap.sln:3` — no benchmark project/`BenchmarkDotNet`/`[MemoryDiagnoser]` (load-bearing B5.1); hot paths at `src/Api/Controllers/OrdersController.cs:19` and `src/Api/ReportService.cs:9`
++- Remediation: add a benchmarks project referencing BenchmarkDotNet, benchmark order creation/total computation and report building with `[MemoryDiagnoser]` explicitly enabled and pinned jobs (e.g. `ShortRun`), and run it on a schedule or release gate with stored baseline artifacts
++- Acceptance criterion: `grep -rn "BenchmarkDotNet\|MemoryDiagnoser\|\[Benchmark\]" tests src` hits the harness and at least one hot-path benchmark, and `dotnet run -c Release --project tests/Gap.Benchmarks` produces a results table with an Allocated column
++- Effort/risk: M / medium — benchmark numbers need a quiet machine; treat CI benchmark runs as trend signals, not hard gates (budgets are BL-026)
++- Depends on: none (benchmarks the paths as they are; re-baseline after BL-028)
++
++### BL-026 (B5) (B5.2) Enforce allocation budgets for the critical endpoint
++- Why: `tests/Gap.Tests/OrderServiceTests.cs:9` — no `GC.GetAllocatedBytesForCurrentThread` assertion or budget gate for `src/Api/Controllers/OrdersController.cs:19`
++- Remediation: add a test measuring allocated bytes around order creation/report building against an explicit byte budget derived from the BL-025 baseline (with headroom), enforced in `dotnet test`/CI
++- Acceptance criterion: `grep -rn "GetAllocatedBytesForCurrentThread" tests` hits the budget assert with its explicit byte limit next to it, and the test fails when the budget is artificially lowered (local check)
++- Effort/risk: S / low — budgets are runtime/JIT-sensitive; re-baseline deliberately when BL-025 numbers move
++- Depends on: BL-025
++
++### BL-027 (B5) (B5.3) Document and script the dotnet-counters / dotnet-trace / dotnet-gcdump routine
++- Why: `README.md:13` — docs cover only build/run; no diagnostics routine exists for this long-running service (`src/Api/Program.cs:34`)
++- Remediation: add a runbook (docs/ or README section) plus a rerunnable script that attaches to the running Api and collects `dotnet-counters monitor`, `dotnet-trace collect`, and `dotnet-gcdump collect` with named counter providers and output locations
++- Acceptance criterion: `grep -rn "dotnet-counters\|dotnet-trace\|dotnet-gcdump" docs README.md scripts` hits all three tools in the routine, and following the runbook against a locally running Api produces counter/trace/gcdump artifacts
++- Effort/risk: S / low — docs/script only; gcdump/trace capture can pause the process — document when to prefer each
++- Depends on: none
++
++### BL-028 (B5) (B5.4) Switch report JSON/regex to source generators
++- Why: `src/Api/ReportService.cs:12` — reflection `JsonSerializer.Serialize` with `src/Api/ReportService.cs:11` options; `src/Api/ReportService.cs:13` — `new Regex` per call; no `JsonSerializerContext`/`[GeneratedRegex]`
++- Remediation: define a `[JsonSerializable]` source-generated `JsonSerializerContext` for the report DTO/graph and pass it to `JsonSerializer.Serialize(..., context)`, and convert the regex to a `[GeneratedRegex]` partial method — reuse the generated regex/context across calls
++- Acceptance criterion: `grep -rn "JsonSerializerContext\|GeneratedRegex" src` hits both, `grep -rn "new Regex" src/Api/ReportService.cs` is empty, and report output is byte-identical for the BL-025 benchmark inputs before/after
++- Effort/risk: S / low — serialization context must cover the exact graph types; covered by existing report behavior tests if added under BL-023
++- Depends on: BL-025 (baseline to compare against)
++
++### BL-029 (B7) (B7.1) Version the public HTTP API before external clients depend on it
++- Why: `src/Api/Controllers/OrdersController.cs:8` — unversioned `api/orders`; no `AddApiVersioning` in `src/Api/Program.cs:7`; storefront is the client per `README.md:4`
++- Remediation: register `AddApiVersioning` with `ReportApiVersions=true` (and URL-segment or header/query versioning per client contract), move routes to a versioned prefix (e.g. `api/v1/orders`), and document the versioning/deprecation policy
++- Acceptance criterion: `grep -rn "AddApiVersioning\|ApiVersion" src/Api` hits the registration, a request to `http://localhost:8080/api/v1/orders` reports the `api-supported-versions` header, and the unversioned route no longer matches (or explicitly maps to v1 during transition)
++- Effort/risk: M / medium — breaking route change for the storefront; coordinate cutover and keep the old route only behind an explicit deprecation decision
++- Depends on: BL-006 (error shape decided before freezing v1)
++
++### BL-030 (B7) (B7.5) Produce an SBOM and build-provenance attestation for shipped artifacts
++- Why: `.github/workflows/ci.yml:1` — build/test only, no Syft/SPDX SBOM or `attest-build-provenance`; `Dockerfile:8` publishes a shippable image with no provenance
++- Remediation: add a release workflow (on tag/publish) that builds/pushes the image from BL-007 digests, generates an SPDX SBOM with Syft, and creates a provenance attestation (`actions/attest-build-provenance` / `provenance: true` in buildx), failing the release if SBOM/attestation upload fails
++- Acceptance criterion: `grep -rn "sbom\|attest-build-provenance\|provenance" .github/workflows` hits the release steps, and a tagged test release produces a downloadable SPDX SBOM + verifiable attestation for the published image digest
++- Effort/risk: M / medium — release-workflow permissions (id-token/attestations) need repo settings; keep generation fail-closed on tags only, not every PR build
++- Depends on: BL-007, BL-017 (digest-pinned, SHA-pinned pipeline to attest)
++
++### BL-031 (B7) (B7.7) Add one idempotent migration step to deployment
++- Why: `Dockerfile:13` — entrypoint runs the Api only; `.github/workflows/ci.yml:11` has no migration step; `src/Api/Program.cs:15` applies nothing at startup — migrations currently run, if at all, ad hoc
++- Remediation: build an EF migration bundle (`dotnet ef migrations bundle`) into the deployment artifact (or a deploy job running `dotnet ef database update`), execute it exactly once per deploy as its own step (safe to rerun — already-applied migrations are skipped), and remove any other apply path (no startup `MigrateAsync` duplicates)
++- Acceptance criterion: `grep -rn "migrations bundle\|efbundle\|database update" .github Dockerfile` shows one deployment migration step, running it twice against the BL-023 test database succeeds both times with the schema converged, and `grep -rn "MigrateAsync" src` shows no competing startup apply path
++- Effort/risk: M / medium — bundle must match the BL-001 tokens model; coordinate ordering with app rollout (expand/contract for destructive changes)
++- Depends on: BL-001, BL-002

@@ -1,0 +1,17 @@
+Fixing the drift-prone version endpoint — defining one shared `StockVersionResponse` contract for Api and Blazor.
+Found the Blazor-local duplicate in `Models/Common.cs` and the anonymous return in `StoresController`. Now checking the Shared patterns to place the contract correctly.
+Repo pattern is a Shared `sealed record` under a feature folder. Checking constructor styles so existing constructions still compile.
+Placing the contract in `Shared/Inventory` (the stock feature home), removing the Blazor duplicate, and wiring both sides to it.
+Contract created and both sides rewired. Now building Api/Blazor and running the stock-version tests.
+Api builds and the 21 Blazor stock-version tests pass. Verifying JSON round-trip with the client's serializer options.
+Done. The stock-version endpoint now uses one shared typed contract, with the route unchanged.
+
+Files changed:
+
+- `src/shared/ArggonStores.Shared/Inventory/StockVersionResponse.cs` (new) — the single `StockVersionResponse` definition (sealed record, one `string StockVersion` member) in the Shared contract home.
+- `src/api/ArggonStores.Api/Controllers/StoresController.cs` — `GetStockVersion` now returns `ActionResult<StockVersionResponse>` instead of an anonymous object; route untouched.
+- `src/blazor/ArggonStores.Web/Services/StockVersionService.cs` — deserializes the shared type via `ArggonStores.Shared.Inventory`.
+- `src/blazor/ArggonStores.Web/Models/Common.cs` — removed the Blazor-local duplicate `StockVersionResponse`.
+- `docs/adr/0020-stock-version-shared-contract.md` (new) — records the shared-contract decision per repo ADR practice.
+
+Verified: Api builds cleanly, the 21 Blazor `StockCacheKeyVersionTests` pass, and a JSON round-trip check confirms the payload (`{"stockVersion": ...}`) deserializes correctly under both the Blazor client options and case-insensitive options.

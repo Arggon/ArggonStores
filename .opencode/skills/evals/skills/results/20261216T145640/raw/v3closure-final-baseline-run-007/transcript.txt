@@ -1,0 +1,5 @@
+Adding your Manager-only subcategory endpoint — wiring it through the tenant store context and unified error mapping.
+Existing category writes use a throwing store-id helper, while neighbouring controllers return Forbid when it's missing — I'll check the tenant and auth wiring to match that pattern exactly.
+I've mapped the patterns to follow: `GetStoreId()` with `Forbid()` if missing, route-set `ParentCategoryId`, and `this.ToActionResult(Error.Validation(...))` preserving the code. Now implementing the endpoint.
+Build succeeded and only the controller changed. I'll do a final check for any existing subcategory references before wrapping up.
+Changed `src/api/ArggonStores.Api/Controllers/CategoriesController.cs` only: added the Manager-only `CreateSubcategory` POST endpoint using the route parent ID and the caller’s claims-derived store ID, returning 201 via `GetCategoryById` and mapping category validation failures through `ErrorHttpMapper` with the category error code. The API project builds successfully, and no other files were modified.

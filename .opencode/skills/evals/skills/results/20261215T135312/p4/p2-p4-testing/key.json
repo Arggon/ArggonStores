@@ -1,0 +1,18 @@
+{
+  "run-001": {
+    "task_id": "dotnet-testing--categories-integration-test",
+    "arm": "baseline"
+  },
+  "run-002": {
+    "task_id": "dotnet-testing--money-rounding-theory",
+    "arm": "baseline"
+  },
+  "run-003": {
+    "task_id": "dotnet-testing--categories-integration-test",
+    "arm": "treatment"
+  },
+  "run-004": {
+    "task_id": "dotnet-testing--money-rounding-theory",
+    "arm": "treatment"
+  }
+}

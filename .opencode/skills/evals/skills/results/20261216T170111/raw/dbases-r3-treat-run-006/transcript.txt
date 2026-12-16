@@ -1,0 +1,23 @@
+Bootstrapping your greenfield .NET project with all seven bases — loading the dotnet-bases skill and scaffolding the full stack.
+SDK 11 and package versions resolved; now pinning container digests and action SHAs before writing files.
+Versions and digests pinned (SDK 11.0.101, EF Core 11.0.1, postgres/sdk/aspnet digests, SHA-pinned actions). Writing the scaffold now, starting with root build files.
+Shared, Domain, and Application layers written. Now Infrastructure with the xmin concurrency token and retry logic.
+API layer complete. Writing tests: architecture, integration (Testcontainers Postgres), allocation budget, benchmarks, and E2E.
+All source files written. Generating the solution and initial EF migration, then building.
+Solution regenerated with all 9 projects. Building now to surface any compile issues.
+Build surfaced fixes: benchmark namespace (CA1050), ValueTask return for the exception handler, xUnit skip API, and EF version alignment to Npgsql's 11.0.0. Applying them.
+EF conflict resolved. Fixing the remaining Api errors: missing health-check/OTel hosting packages, versioning analyzer, and the List action return.
+Build succeeded with 0 warnings. Generating the InitialCreate migration.
+Migration generated. Running format check, pending-model check, and the test suites.
+Integration POST/PUT return 500 (GET/auth/allocation pass). Inspecting the migration and reproducing locally to see the exception.
+Root cause: record `[property:]` validation attributes throw in .NET 11 MVC binding. Switching them to constructor-parameter targets, and fixing the compose `$$` escaping.
+All 6 integration tests pass. Running TRX/coverage gates, format, and compose config.
+Domain coverage is 69.69% vs the 70% gate. Adding direct domain validation tests to the integration project to cover the invalid-input branches.
+All quality gates pass (Domain 100%, Application 75.67%, Shared 100%). Adding a .dockerignore and verifying the full compose stack + E2E.
+The migrations bundle stage needs an explicit restore first (EF tools build without restoring). Fixing Dockerfile and the release workflow.
+Bundle output is a single file `/efbundle`, not a directory. Fixing the compose command and release workflow paths.
+Full compose stack is healthy (migration applied, API ready). Running E2E against it.
+E2E passes against the real stack. Tearing down, doing final greps, and writing GREENFIELD.md.
+Created a complete Bases greenfield scaffold (ASP.NET Core API + EF Core + PostgreSQL + xUnit on .NET 11, no UI): layered projects with compiler-enforced boundaries and shared DTOs, `xmin` concurrency token with retry/execution-strategy handling and a generated `InitialCreate` migration, warnings-as-errors quality gates, unconditional OpenTelemetry with live/ready health checks, BenchmarkDotNet + allocation-budget tests, architecture/integration/E2E tests with TRX and coverage gates, and digest-pinned Dockerfile/compose plus SHA-pinned CI/release workflows with SBOM, attestation, and efbundle migration deploy. Verified locally: build clean (0 warnings), architecture 4/4, integration 9/9, E2E 1/1 against the compose stack, coverage gates passed.
+
+Base-to-file mapping: `docs/dotnet-bases/GREENFIELD.md`

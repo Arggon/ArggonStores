@@ -1,0 +1,4 @@
+Adding the store-scoped subcategory endpoint — following the existing staff patterns for tenant context and error mapping.
+Existing category writes use a throwing store-id helper, while Products/Sales return 403 — I'll check the authorization policy to decide which pattern the new action should follow.
+Directing the new action to the Products/Sales store-id pattern and the Cash mapper pattern as specified.
+Changed `src/api/ArggonStores.Api/Controllers/CategoriesController.cs` only: added the Manager-only `CreateSubcategory` action for `POST api/categories/{parentId:guid}/subcategories`, using the caller’s store claim, route parent ID, 201 response, and central error mapping for category validation failures. Build succeeded.

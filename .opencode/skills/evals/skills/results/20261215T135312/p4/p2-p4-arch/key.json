@@ -1,0 +1,18 @@
+{
+  "run-001": {
+    "task_id": "dotnet-architecture--hosted-cart-cleanup",
+    "arm": "baseline"
+  },
+  "run-002": {
+    "task_id": "dotnet-architecture--low-stock-shared-dto",
+    "arm": "baseline"
+  },
+  "run-003": {
+    "task_id": "dotnet-architecture--hosted-cart-cleanup",
+    "arm": "treatment"
+  },
+  "run-004": {
+    "task_id": "dotnet-architecture--low-stock-shared-dto",
+    "arm": "treatment"
+  }
+}

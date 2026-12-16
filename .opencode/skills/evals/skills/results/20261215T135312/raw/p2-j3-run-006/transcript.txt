@@ -1,0 +1,10 @@
+Adding midpoint theory cases for Money.Round — first loading the .NET testing skill and inspecting the existing tests.
+Production `Money.Round` uses `AwayFromZero` — now adding theory rows where that differs from `ToEven` (including negative midpoints) plus non-midpoint controls.
+The initial test run couldn't find the .NET 11 SDK — investigating the local SDK installation before retrying.
+The `InlineData` literals without `m` suffix were converted via `double`, breaking midpoints (e.g. 1.005 → 1.00499…). Fixing them to `decimal` literals.
+`decimal` isn't a valid attribute argument, so `m` literals won't compile. Checking how this codebase handles decimal theory data.
+Using invariant string rows parsed to exact `decimal` (double rows would destroy the midpoint). Re-running the filtered tests.
+All 13 passed (TRX: Completed, 13/13 executed). Verifying the new rows actually fail under bankers rounding before finishing.
+Extended `tests/ArggonStores.Api.Tests/Domain/MoneyTests.cs` with a `[Theory]`/`[InlineData]` table for `Money.Round`: 5 midpoints where `AwayFromZero` differs from `ToEven` (including `-1.005` and `-2.665`), plus 3 non-midpoint cases, each asserting its exact expected decimal. Rows use invariant strings parsed to `decimal` — `decimal` isn't a valid attribute argument and a `double` row would destroy the midpoint (1.005 → 1.004999…). No production code changed (temporary `ToEven` mutation made the midpoint rows fail, then was reverted).
+
+Test result (filtered `MoneyTests`): **13 passed, 0 failed** — TRX outcome `Completed`, counters executed = total = 13.

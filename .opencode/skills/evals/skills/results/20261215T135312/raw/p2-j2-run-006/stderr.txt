@@ -1,0 +1,65 @@
+[0m
+> build · muse-ember-1.1-free
+[0m→ [0mSkill "efcore-data-access" 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "GetByCustomerForExportAsync" [90m19 matches[0m
+> build · muse-ember-1.1-free
+[0m$ [0mgit status --porcelain; git diff --stat
+(no output, exit code 0)
+> build · muse-ember-1.1-free
+[0m← [0mEdit src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
+Index: src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
+===================================================================
+--- src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
++++ src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
+@@ -179,8 +179,9 @@
+         return await _context.EcommerceOrders
+             .AsNoTracking()
+             .Include(o => o.Items)
+             .Include(o => o.PaymentTransactions)
++            .AsSplitQuery()
+             .Where(o => o.CustomerId == customerId)
+             .OrderByDescending(o => o.CreatedAt)
+             .ToListAsync(cancellationToken);
+     }
+
+> build · muse-ember-1.1-free
+[0m$ [0mgit diff
+diff --git a/src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs b/src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
+index a4814f4..50e277c 100644
+--- a/src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
++++ b/src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs
+@@ -180,6 +180,7 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
+             .AsNoTracking()
+             .Include(o => o.Items)
+             .Include(o => o.PaymentTransactions)
++            .AsSplitQuery()
+             .Where(o => o.CustomerId == customerId)
+             .OrderByDescending(o => o.CreatedAt)
+             .ToListAsync(cancellationToken);
+> build · muse-ember-1.1-free
+[0m$ [0mdotnet build src/api/ArggonStores.Infrastructure/ArggonStores.Infrastructure.csproj --nologo -v q --property WarningLevel=0 2>&1 | tail -n 30
+The command could not be loaded, possibly because:
+  * You intended to execute a .NET application:
+      The application 'build' does not exist or is not a managed .dll or .exe.
+  * You intended to execute a .NET SDK command:
+      A compatible .NET SDK was not found.
+
+Requested SDK version: 11.0.100
+global.json file: /tmp/opencode/skill-evals/runs/p2-j2/work/efcore--export-split-query--treatment/repo/global.json
+
+Installed SDKs:
+No .NET SDKs were found.
+
+Install the [11.0.100] .NET SDK or update [/tmp/opencode/skill-evals/runs/p2-j2/work/efcore--export-split-query--treatment/repo/global.json] to match an installed SDK.
+
+Download a .NET SDK:
+https://aka.ms/dotnet/download
+
+Learn about SDK resolution:
+https://aka.ms/dotnet/sdk-not-found
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/OrderRepository.cs [90m[offset=176, limit=15][0m
+> build · muse-ember-1.1-free

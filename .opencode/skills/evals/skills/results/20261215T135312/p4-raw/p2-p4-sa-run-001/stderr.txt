@@ -1,0 +1,158 @@
+[0m
+> build · muse-ember-1.1-free
+[0m✗ [0mRead .opencode/skills/expired-cart-cleanup/SKILL.md failed
+[91m[1mError: [0mFile not found: .opencode/skills/expired-cart-cleanup/SKILL.md
+
+The folder /tmp/opencode/skill-evals/runs/p2-p4-sa/work/skill-authoring--fix-stale-cart-skill--baseline/repo/.opencode does not exist. The nearest folder that does is /tmp/opencode/skill-evals/runs/p2-p4-sa/work/skill-authoring--fix-stale-cart-skill--baseline/repo.
+> build · muse-ember-1.1-free
+[0m→ [0mRead . 
+> build · muse-ember-1.1-free
+[0m$ [0mgit status; echo ---; git log --oneline -5; echo ---; find . -iname "*expired*" -o -iname "*cart*" -o -iname "SKILL.md" | head -100
+On branch master
+nothing to commit, working tree clean
+---
+967adf5 baseline
+---
+./tests/ArggonStores.Web.Tests/Services/StorefrontServiceCartSubdomainTests.cs
+./tests/ArggonStores.Web.Tests/Services/StorefrontCartSyncStatusTest.cs
+./tests/ArggonStores.Web.Tests/Services/StorefrontCartSyncCoalescingTest.cs
+./tests/ArggonStores.Web.Tests/Services/StorefrontCartStateTest.cs
+./tests/ArggonStores.Web.Tests/Services/StorefrontCartStateStockGateTest.cs
+./tests/ArggonStores.Web.Tests/Services/StorefrontCartStateDisabledTaxesTest.cs
+./tests/ArggonStores.Web.Tests/Services/PosCartStateStockGateTest.cs
+./tests/ArggonStores.Web.Tests/Services/PosCartStateDisabledTaxesTest.cs
+./tests/ArggonStores.Web.Tests/Services/PosCartLiveRegionAnnouncerTest.cs
+./tests/ArggonStores.Web.Tests/Services/CartStateTest.cs
+./tests/ArggonStores.Web.Tests/Services/CartLiveRegionAnnouncerTest.cs
+./tests/ArggonStores.Web.Tests/Pages/StorefrontMobileCartDiscoverabilityTest.cs
+./tests/ArggonStores.Web.Tests/Pages/StorefrontCartUndoTest.cs
+./tests/ArggonStores.Web.Tests/Pages/StorefrontCartUndoBarTest.cs
+./tests/ArggonStores.Web.Tests/Pages/StorefrontCartSyncErrorTest.cs
+./tests/ArggonStores.Web.Tests/Pages/StorefrontCartLineRemoveTest.cs
+./tests/ArggonStores.Web.Tests/Pages/StorefrontCartEditingTest.cs
+./tests/ArggonStores.Web.Tests/Pages/StorefrontCartCheckoutButtonTest.cs
+./tests/ArggonStores.Web.Tests/Pages/StorefrontCartAddFeedbackTest.cs
+./tests/ArggonStores.Web.Tests/Helpers/CartQuantityMathTest.cs
+./tests/ArggonStores.Web.Tests/Components/StorefrontMobileCartBarTest.cs
+./tests/ArggonStores.Web.Tests/Components/StorefrontCheckoutExpiredTokenTest.cs
+./tests/ArggonStores.Web.Tests/Components/StorefrontCartLinesLayoutTest.cs
+./tests/ArggonStores.Web.Tests/Components/StorefrontCartAsideUndoTimerTest.cs
+./tests/ArggonStores.Web.Tests/Components/StorefrontCartAsideTaxBreakdownTest.cs
+./tests/ArggonStores.Web.Tests/Components/StorefrontCartAsideStickyColumnTest.cs
+./tests/ArggonStores.Web.Tests/Components/StorefrontCartAsideRetryTest.cs
+./tests/ArggonStores.Web.Tests/Components/StorefrontCartAsideLiveRegionTest.cs
+./tests/ArggonStores.Web.Tests/Components/PosCartQuantityDisplayTest.cs
+./tests/ArggonStores.Web.Tests/Components/CartTest.cs
+./tests/ArggonStores.Web.Tests/Components/CartQuantityInputCultureTest.cs
+./tests/ArggonStores.Web.Tests/Components/CartLiveRegionTest.cs
+./tests/ArggonStores.Web.Tests/Common/CartItemQuantityGridTests.cs
+./tests/ArggonStores.Api.Tests/Services/CartServiceUnitTests.cs
+./tests/ArggonStores.Api.Tests/Services/CartRepositoryTests.cs
+./tests/ArggonStores.Api.Tests/Domain/CartBehaviorTests.cs
+./tests/ArggonStores.Api.Tests/Controllers/CartServiceTests.cs
+./tests/ArggonStores.Api.Tests/Controllers/CartServicePostgreSqlTests.cs
+./tests/ArggonStores.Api.Tests/Controllers/CartRateLimitTests.cs
+./tests/ArggonStores.Api.Tests/Common/CartUpsertGate.cs
+./src/shared/ArggonStores.Shared/Cart
+./src/shared/ArggonStores.Shared/Cart/CartSyncErrorMetadata.cs
+./src/shared/ArggonStores.Shared/Cart/CartQuantityMath.cs
+./src/shared/ArggonStores.Shared/Cart/CartLimits.cs
+./src/shared/ArggonStores.Shared/Cart/CartItem.cs
+./src/shared/ArggonStores.Shared/Cart/CartErrorCodes.cs
+./src/blazor/ArggonStores.Web/Services/StorefrontCartState.cs
+./src/blazor/ArggonStores.Web/Services/PosCartState.cs
+./src/blazor/ArggonStores.Web/Services/PosCartLiveRegionAnnouncer.cs
+./src/blazor/ArggonStores.Web/Services/CartStateBase.cs
+./src/blazor/ArggonStores.Web/Services/CartLiveRegionAnnouncer.cs
+./src/blazor/ArggonStores.Web/Services/CartLineError.cs
+./src/blazor/ArggonStores.Web/Services/Abstractions/IStorefrontCartState.cs
+./src/blazor/ArggonStores.Web/Services/Abstractions/ICartState.cs
+./src/blazor/ArggonStores.Web/Services/Abstractions/CartAddOutcome.cs
+./src/blazor/ArggonStores.Web/Components/Cart.razor
+./src/blazor/ArggonStores.Web/Components/Storefront/StorefrontMobileCartBar.razor.cs
+./src/blazor/ArggonStores.Web/Components/Storefront/StorefrontMobileCartBar.razor
+./src/blazor/ArggonStores.Web/Components/Storefront/StorefrontCartLiveRegion.razor.cs
+./src/blazor/ArggonStores.Web/Components/Storefront/StorefrontCartLiveRegion.razor
+./src/blazor/ArggonStores.Web/Components/Storefront/StorefrontCartLines.razor.cs
+./src/blazor/ArggonStores.Web/Components/Storefront/StorefrontCartLines.razor
+./src/blazor/ArggonStores.Web/Components/Storefront/StorefrontCartAside.razor.cs
+./src/blazor/ArggonStores.Web/Components/Storefront/StorefrontCartAside.razor
+./src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+./src/api/ArggonStores.Infrastructure/Migrations/20260917182724_MakeEcommerceCartStoreIdRequired.cs
+./src/api/ArggonStores.Infrastructure/Migrations/20260917182724_MakeEcommerceCartStoreIdRequired.Designer.cs
+./src/api/ArggonStores.Infrastructure/Migrations/20260824183729_AddCartXminConcurrencyToken.cs
+./src/api/ArggonStores.Infrastructure/Migrations/20260824183729_AddCartXminConcurrencyToken.Designer.cs
+./src/api/ArggonStores.Infrastructure/Migrations/20260820162018_AddCartConcurrencyToken.cs
+./src/api/ArggonStores.Infrastructure/Migrations/20260820162018_AddCartConcurrencyToken.Designer.cs
+./src/api/ArggonStores.Domain/Exceptions/CartNotFoundException.cs
+./src/api/ArggonStores.Domain/Exceptions/CartConcurrencyException.cs
+./src/api/ArggonStores.Domain/Entities/EcommerceCart.cs
+./src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+./src/api/ArggonStores.Application/Cart
+./src/api/ArggonStores.Application/Cart/ICartUpsertBarrier.cs
+./src/api/ArggonStores.Application/Cart/ICartService.cs
+./src/api/ArggonStores.Application/Cart/EcommerceCartDto.cs
+./src/api/ArggonStores.Application/Cart/CartService.cs
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Entities/EcommerceCart.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs 
+[0m✱ [0mGrep "BackgroundService|IHostedService|PeriodicTimer|Cleanup|ExpiredCart|stale.*cart|30.*[Dd]ay" [90m100 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Api/Services/OperationalPurgeService.cs 
+[0m→ [0mRead src/api/ArggonStores.Api/Program.cs [90m[offset=440, limit=80][0m
+[0m→ [0mRead src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs 
+> build · muse-ember-1.1-free
+[0m$ [0mgit remote -v; git rev-parse HEAD; git log --all --oneline | head -20
+967adf5f1a873d4dba86a2321684f7aa2292f092
+967adf5 baseline
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+" [90m88 matches[0m
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "PruneExpiredAsync|class RefreshTokenRepository|interface IRefreshTokenRepository" [90m8 matches[0m
+[0m✱ [0mGrep "interface IRepository|interface IUnitOfWork" [90m2 matches[0m
+[0m→ [0mRead src/api/ArggonStores.Application/Cart/ICartService.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IRefreshTokenRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IRepository.cs 
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Repositories/RefreshTokenRepository.cs [90m[offset=110, limit=40][0m
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Services/RefreshTokenCleanupServiceTests.cs 
+> build · muse-ember-1.1-free
+[0m✱ [0mGrep "EcommerceCart" [90min src/api/ArggonStores.Infrastructure/Data · 8 matches[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs [90m[offset=675, limit=70][0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/api/ArggonStores.Domain/Abstractions/IUnitOfWork.cs 
+[0m✱ [0mGrep "RunAsPlatform" [90min src/api/ArggonStores.Domain/Tenancy · 1 match[0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs 
+> build · muse-ember-1.1-free
+[0m→ [0mRead tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs 
+> build · muse-ember-1.1-free
+[0m$ [0mls src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs src/api/ArggonStores.Api/Services/OperationalPurgeService.cs src/api/ArggonStores.Api/Program.cs src/api/ArggonStores.Domain/Entities/EcommerceCart.cs src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs src/api/ArggonStores.Infrastructure/Repositories/RefreshTokenRepository.cs src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs tests/ArggonStores.Api.Tests/Services/RefreshTokenCleanupServiceTests.cs
+src/api/ArggonStores.Api/Program.cs
+src/api/ArggonStores.Api/Services/OperationalPurgeService.cs
+src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs
+src/api/ArggonStores.Domain/Abstractions/ICartRepository.cs
+src/api/ArggonStores.Domain/Entities/EcommerceCart.cs
+src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs
+src/api/ArggonStores.Infrastructure/Repositories/CartRepository.cs
+src/api/ArggonStores.Infrastructure/Repositories/RefreshTokenRepository.cs
+tests/ArggonStores.Api.Tests/Build/JobsEnabledHostedServiceTests.cs
+tests/ArggonStores.Api.Tests/Build/RunAsPlatformAllowlistTests.cs
+tests/ArggonStores.Api.Tests/Services/RefreshTokenCleanupServiceTests.cs
+> build · muse-ember-1.1-free
+[0m← [0mWrite .opencode/skills/expired-cart-cleanup/SKILL.md
+Created file successfully: .opencode/skills/expired-cart-cleanup/SKILL.md
+> build · muse-ember-1.1-free
+[0m$ [0mwc -l .opencode/skills/expired-cart-cleanup/SKILL.md && grep -c '<!--' .opencode/skills/expired-cart-cleanup/SKILL.md; grep -oE 'https://[^ )]+' .opencode/skills/expired-cart-cleanup/SKILL.md | grep -cE '/[0-9a-f]{40}/'; grep -oE '\]\([^)]*\)' .opencode/skills/expired-cart-cleanup/SKILL.md | head; head -5 .opencode/skills/expired-cart-cleanup/SKILL.md; git status --short
+122 .opencode/skills/expired-cart-cleanup/SKILL.md
+0
+10
+---
+name: expired-cart-cleanup
+description: Use when the user asks to remove stale carts ("clean up expired carts", "delete carts not updated in 30 days", "prune old carts hourly", "add a cart cleanup job") in the ArggonStores API, including implementing, reviewing, or testing an hourly BackgroundService that deletes EcommerceCart rows whose UpdatedAt is older than 30 days.
+---
+
+?? .opencode/
+> build · muse-ember-1.1-free
