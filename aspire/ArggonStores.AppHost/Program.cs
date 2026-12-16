@@ -204,15 +204,12 @@ api.WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.Co
     .WithEnvironment("PlatformMercadoPago__WebhookSecret", mercadopagoWebhookSecret)
 
 
-    .WithEnvironment(context =>
+    .WithEnvironment(async context =>
     {
         string originWithScheme;
         if (posOrigin is not null)
         {
-
-
-
-            var rawOrigin = posOrigin.Resource.Value ?? string.Empty;
+            var rawOrigin = await posOrigin.Resource.GetValueAsync(context.CancellationToken) ?? string.Empty;
             var host = rawOrigin.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                 ? rawOrigin["http://".Length..]
                 : rawOrigin.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
@@ -222,8 +219,6 @@ api.WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.Co
         }
         else
         {
-
-
             originWithScheme = posDevOrigin;
         }
 

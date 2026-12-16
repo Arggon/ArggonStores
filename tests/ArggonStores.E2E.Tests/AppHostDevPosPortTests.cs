@@ -162,6 +162,21 @@ public sealed class AppHostDevPosPortTests
     }
 
     [Theory]
+    [InlineData("https://arggonstores.com", "https://arggonstores.com/inventory/store-settings")]
+    [InlineData("http://arggonstores.com", "https://arggonstores.com/inventory/store-settings")]
+    [InlineData("arggonstores.com/", "https://arggonstores.com/inventory/store-settings")]
+    public async Task NonDev_ResolvesPosOriginForOAuthRedirects(string rawOrigin, string expectedRedirectUri)
+    {
+        var model = await BuildModelAsync("--environment=Production", $"Parameters:pos-origin={rawOrigin}");
+
+        Assert.Contains(model.Resources.OfType<ParameterResource>(), p => p.Name == "pos-origin");
+
+        var apiEnvironment = await ResolveEnvironmentAsync(model, "api");
+        Assert.Equal(expectedRedirectUri, apiEnvironment["MercadoPagoApplication__OAuthSuccessRedirectUri"]);
+        Assert.Equal(expectedRedirectUri, apiEnvironment["MercadoPagoApplication__OAuthFailureRedirectUri"]);
+    }
+
+    [Theory]
     [InlineData("not-a-port")]
     [InlineData("0")]
     [InlineData("65536")]
