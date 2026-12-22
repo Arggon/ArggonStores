@@ -62,6 +62,12 @@ Tags depend on what triggered the run:
 
 `sha-…` tags are immutable and are what production deploys: `deploy.yml` resolves them by digest and verifies their provenance before staging a release, so the cloud runs the same attested artifact that self-hosters pull. `latest` only moves with a release tag, which is what `docker-compose.yml` uses by default.
 
+To test the container image builds and inspect the computed tags and labels without logging in to GHCR, pushing images, or creating provenance attestations, dispatch the workflow in dry-run mode:
+
+```bash
+gh workflow run release.yml -f dry_run=true
+```
+
 ## Production deploy
 
 `.github/workflows/deploy.yml` deploys those images on demand, from `master`, with an approval on the `production` environment. The procedure is in [deploy-stack.md](deploy-stack.md).
