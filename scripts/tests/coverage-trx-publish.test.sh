@@ -131,6 +131,7 @@ cat > "$tmp/cov-results/api-guid/coverage.cobertura.xml" <<'XML'
       <classes>
         <class name="ArggonStores.Domain.Cart" filename="Cart.cs"><lines><line number="1" hits="1" /></lines></class>
         <class name="ArggonStores.Application.CartService" filename="CartService.cs"><lines><line number="1" hits="1" /></lines></class>
+        <class name="ArggonStores.Infrastructure.Data.PosDbContext" filename="PosDbContext.cs"><lines><line number="1" hits="1" /></lines></class>
       </classes>
     </package>
   </packages>
@@ -158,13 +159,11 @@ for l in lines[start + 1:]:
     if not l.startswith("          ") and l.strip():
         break
     body.append(l[10:] if l.strip() else "")
-    if l.strip() == "PY":
-        break
 print("\n".join(body))
 PY
-(cd "$tmp/gate-run" && COVERAGE_RESULTS_DIR="$tmp/cov-results" bash "$tmp/gate.sh") > "$tmp/gate.log" 2>&1; gate_rc=$?
+(cd "$root" && COVERAGE_RESULTS_DIR="$tmp/cov-results" bash "$tmp/gate.sh") > "$tmp/gate.log" 2>&1; gate_rc=$?
 check "gate still sees both Api and Web reports from the TRX results root" "$(cat "$tmp/gate.log")" "$gate_rc" 0 \
-  'PASS: ArggonStores.Domain:' 'PASS: ArggonStores.Application:' '!ERROR'
+  'PASS: ArggonStores.Domain:' 'PASS: ArggonStores.Application:' 'PASS: ArggonStores.Infrastructure:' '!ERROR'
 
 echo "coverage-trx-publish: $pass passed, $fail failed"
 [ "$fail" = 0 ]

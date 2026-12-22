@@ -25,7 +25,7 @@ The repository is a single .NET solution, `ArggonStores.slnx`, at the root — i
 - .NET SDK 11.0+ (pinned in `global.json`).
 - Docker (required for `aspire start`, `docker compose`, and `ArggonStores.Api.Tests` via Testcontainers).
 - Aspire CLI 17.0.0 (for full-stack Aspire dev) or Docker Compose (for self-hosted mode; see [`SELF_HOSTING.md`](SELF_HOSTING.md)).
-- Node.js 22+ (if modifying Tailwind CSS).
+- Node.js 26 (pinned in `src/blazor/ArggonStores.Web/.nvmrc`, if modifying Tailwind CSS).
 
 You can also open this repository in **GitHub Codespaces** (`.devcontainer/devcontainer.json`).
 
