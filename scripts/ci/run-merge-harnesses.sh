@@ -31,6 +31,7 @@ else
     "./scripts/tests/merge-pr.test.sh"
     "./scripts/tests/no-comments-hook.test.sh"
     "./scripts/tests/no-comments-diff.test.sh"
+    "./scripts/tests/index-lf.test.sh"
     "./scripts/tests/webhook-replay.test.sh"
     "./scripts/tests/sale-void-stock.test.sh"
     "./scripts/tests/sigpipe-stops.test.sh"
