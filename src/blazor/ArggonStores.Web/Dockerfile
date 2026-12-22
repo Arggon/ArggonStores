@@ -1,4 +1,5 @@
-FROM node:26-alpine AS css
+ARG NODE_VERSION=26
+FROM node:${NODE_VERSION}-alpine AS css
 WORKDIR /web
 COPY src/blazor/ArggonStores.Web/package.json src/blazor/ArggonStores.Web/package-lock.json ./
 RUN npm ci

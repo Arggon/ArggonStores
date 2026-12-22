@@ -1319,13 +1319,25 @@ def parse_from_images(dockerfiles):
     images = []
     for name in dockerfiles:
         dockerfile = ROOT / name
+        args = {}
         for line in dockerfile.read_text(encoding="utf-8").splitlines():
+            if line.startswith("ARG "):
+                spec = line[4:].strip()
+                if "=" in spec:
+                    key, val = spec.split("=", 1)
+                    args[key.strip()] = val.strip()
+                continue
             if not line.startswith("FROM"):
                 continue
             tokens = [token for token in line.split()[1:] if not token.startswith("--")]
             if not tokens:
                 raise NoticeError(f"unparsable FROM line in {name}: {line}")
-            images.append((name, tokens[0]))
+            image = re.sub(
+                r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)",
+                lambda match: args.get(match.group(1) or match.group(2), match.group(0)),
+                tokens[0],
+            )
+            images.append((name, image))
     return images
 
 
