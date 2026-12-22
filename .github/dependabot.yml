@@ -21,6 +21,14 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.OpenApi"
         update-types: ["version-update:semver-major"]
+    groups:
+      microsoft-servicing:
+        patterns:
+          - "Microsoft.EntityFrameworkCore*"
+          - "Microsoft.Extensions.*"
+          - "Microsoft.AspNetCore.*"
+          - "System.Security.Cryptography.Pkcs"
+        update-types: ["version-update:semver-patch", "version-update:semver-minor"]
 
   - package-ecosystem: npm
     directory: "/src/blazor/ArggonStores.Web"
