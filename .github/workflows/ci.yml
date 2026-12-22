@@ -60,6 +60,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: python3 .githooks/no-comments.py --diff "${{ github.event.pull_request.base.sha }}"
 
+      - name: Check git index line endings
+        run: bash scripts/ci/check-index-lf.sh
+
       - name: Restore and Build
         run: dotnet build ArggonStores.slnx
 

@@ -89,7 +89,7 @@ Commits follow Conventional Commits in the imperative mood:
 ## Code Style & Rules
 
 - **No comments in source code:** do not add comments (`//`, `/* */`, `#`, `<!-- -->`, `@* *@`) in source files; `.githooks/no-comments.py` enforces this in CI and pre-commit.
-- **Line endings:** `.gitattributes` enforces LF for `*.sh`, root markdown/config files, `.github/`, `.githooks/`, `scripts/db/**`, and legal docs (`docs/*/legal/**`, `Legal/Published/**`), and normalizes other text files to CRLF.
+- **Line endings:** `.gitattributes` enforces LF for `*.sh`, root markdown/config files, `.github/`, `.githooks/`, `scripts/db/**`, and legal docs (`docs/*/legal/**`, `Legal/Published/**`), and normalizes other text files to CRLF on checkout. Text files are stored with LF in the git index (`i/lf`, enforced by `scripts/ci/check-index-lf.sh`), even though checkout uses CRLF per `.gitattributes`.
 - **Formatting:** `.editorconfig` enforced by `dotnet format --verify-no-changes`.
 - **Code of Conduct:** all participants must follow [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
