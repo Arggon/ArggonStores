@@ -16,16 +16,22 @@ HELPERS = {
     "jsonc": dict(line=("//",), block=(("/*", "*/"),), strings=('"',)),
     "bicep": dict(line=("//",), block=(("/*", "*/"),), strings=('"', "'")),
     "hash_xml": dict(line=("#",), block=(("<!--", "-->"),), strings=('"', "'"), hash_rule=True),
+    "yaml": dict(line=("#",), block=(), strings=('"', "'"), hash_rule=True, yaml=True),
     "csharp": dict(line=("//",), block=(("/*", "*/"),), strings=('"', "'"), csharp=True),
 }
 BY_EXT = {
     ".js": "slash", ".mjs": "slash", ".ts": "slash", ".tsx": "slash",
     ".razor": "razor", ".css": "css", ".bicep": "bicep", ".jsonc": "jsonc",
-    ".sql": "dash", ".yml": "hash", ".yaml": "hash", ".ps1": "ps", ".py": "py",
+    ".sql": "dash", ".yml": "yaml", ".yaml": "yaml", ".ps1": "ps", ".py": "py",
     ".sh": "shell", ".bash": "shell", ".dockerfile": "hash", ".http": "hash", ".txt": "hash",
     ".csproj": "xml", ".runsettings": "xml", ".html": "xml", ".props": "xml",
     ".targets": "xml", ".slnx": "xml", ".xml": "xml", ".lock": "hash", ".cs": "csharp",
 }
+HEREDOC_RE = re.compile(r"<<-?\s*(?:['\"]?)([A-Za-z_][A-Za-z0-9_]*)(?:['\"]?)")
+SHELL_HEREDOC_RE = re.compile(r"<<(-?)\s*(?:(['\"])([A-Za-z_][A-Za-z0-9_]*)\2|\\?([A-Za-z_][A-Za-z0-9_]*))")
+DOLLAR_RE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)?\$")
+CSHARP_RAW_RE = re.compile(r'(?:\$+|@)?"""')
+CSHARP_STR_RE = re.compile(r'(?:@\$|\$@|@|\$)"')
 KNOWN_NOEXT = {".editorconfig", ".gitattributes", ".gitignore", ".zcodeignore",
                ".dockerignore", ".prettierignore", "CODEOWNERS", "Dockerfile"}
 EVAL_DATA_PREFIXES = (
@@ -47,87 +53,167 @@ def config_for(path):
         return None
     key = BY_EXT.get(ext)
     return HELPERS[key] if key else None
-def heredoc_marker(text):
-    quote = None
-    i = 0
-    while i < len(text) - 1:
-        c = text[i]
-        if c == "\\" and quote:
-            i += 2
-            continue
-        if quote:
-            if c == quote:
-                quote = None
-            i += 1
-            continue
-        if c in ("'", '"'):
-            quote = c
-            i += 1
-            continue
-        if text.startswith("<<<", i):
-            i += 3
-            continue
-        if text.startswith("<<", i):
-            j = i + 2
-            if j < len(text) and text[j] == "-":
-                j += 1
-            while j < len(text) and text[j] in " \t":
-                j += 1
-            if j < len(text) and text[j] in ("'", '"'):
-                j += 1
-            match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", text[j:])
-            if match:
-                return match.group(0)
-            i = j
-            continue
-        i += 1
-    return None
 def strip_shell(text):
     out = []
     removed = 0
-    dq = False
-    sq = False
+    ctx = [{"type": "top"}]
+    heredocs = []
     heredoc = None
+    cont_prev = None
     lines = text.splitlines(True)
     for idx, line in enumerate(lines):
         eol = "\r\n" if line.endswith("\r\n") else ("\n" if line.endswith("\n") else "")
         body = line[:-len(eol)] if eol else line
-        if heredoc:
+        if heredoc is not None:
+            marker, indent = heredoc
             out.append(line)
-            if body.strip() == heredoc:
-                heredoc = None
+            check_body = body.lstrip("\t") if indent else body
+            if check_body == marker:
+                heredoc = heredocs.pop(0) if heredocs else None
             continue
         if idx == 0 and body.startswith("#!"):
             out.append(line)
             continue
         res = []
         i = 0
+        n = len(body)
         comment = False
-        while i < len(body):
+        line_cont = None
+        while i < n:
+            top = ctx[-1]
+            t = top["type"]
             c = body[i]
-            if c == "\\" and (dq or sq):
+            if t == "sq":
                 res.append(c)
+                if c == "'":
+                    ctx.pop()
                 i += 1
-                if i < len(body):
-                    res.append(body[i])
-                    i += 1
                 continue
-            if c == '"' and not sq:
-                dq = not dq
-            elif c == "'" and not dq:
-                sq = not sq
-            elif c == "#" and not dq and not sq:
-                prev = res[-1] if res else ""
+            if t == "ansi_sq":
+                if c == "\\":
+                    res.append(c)
+                    i += 1
+                    if i < n:
+                        res.append(body[i])
+                        i += 1
+                    continue
+                res.append(c)
+                if c == "'":
+                    ctx.pop()
+                i += 1
+                continue
+            if t in ("dq", "dq_param"):
+                if c == "\\":
+                    res.append(c)
+                    i += 1
+                    if i < n:
+                        res.append(body[i])
+                        i += 1
+                    continue
+                if body.startswith("$(", i):
+                    res.append("$(")
+                    ctx.append({"type": "cmd", "parens": 0})
+                    i += 2
+                    continue
+                if body.startswith("${", i):
+                    res.append("${")
+                    ctx.append({"type": "dq_param", "braces": 0})
+                    i += 2
+                    continue
+                if t == "dq_param":
+                    if body.startswith("$'", i):
+                        res.append("$'")
+                        ctx.append({"type": "ansi_sq"})
+                        i += 2
+                        continue
+                    if c == "{":
+                        top["braces"] += 1
+                    elif c == "}":
+                        if top["braces"] == 0:
+                            ctx.pop()
+                        else:
+                            top["braces"] -= 1
+                    elif c == '"':
+                        ctx.append({"type": "dq"})
+                    res.append(c)
+                    i += 1
+                    continue
+                res.append(c)
+                if c == '"':
+                    ctx.pop()
+                i += 1
+                continue
+            if c == "\\":
+                if i + 1 == n:
+                    prev_ch = res[-1] if res else (cont_prev if cont_prev is not None else "")
+                    line_cont = prev_ch
+                    res.append(c)
+                    i += 1
+                    break
+                res.append(c)
+                res.append(body[i + 1])
+                i += 2
+                continue
+            if body.startswith("$'", i):
+                res.append("$'")
+                ctx.append({"type": "ansi_sq"})
+                i += 2
+                continue
+            if c == "'":
+                res.append(c)
+                ctx.append({"type": "sq"})
+                i += 1
+                continue
+            if c == '"':
+                res.append(c)
+                ctx.append({"type": "dq"})
+                i += 1
+                continue
+            if body.startswith("$(", i):
+                res.append("$(")
+                ctx.append({"type": "cmd", "parens": 0})
+                i += 2
+                continue
+            if body.startswith("${", i):
+                res.append("${")
+                ctx.append({"type": "param", "braces": 0})
+                i += 2
+                continue
+            if t == "cmd":
+                if c == "(":
+                    top["parens"] += 1
+                elif c == ")":
+                    if top["parens"] == 0:
+                        ctx.pop()
+                    else:
+                        top["parens"] -= 1
+            elif t == "param":
+                if c == "{":
+                    top["braces"] += 1
+                elif c == "}":
+                    if top["braces"] == 0:
+                        ctx.pop()
+                    else:
+                        top["braces"] -= 1
+            if t in ("top", "cmd") and c == "#":
+                prev = res[-1] if res else (cont_prev if i == 0 and cont_prev is not None else "")
                 if prev == "" or prev.isspace() or prev in ";&":
                     comment = True
                     break
+            if t in ("top", "cmd") and c == "<" and body.startswith("<<", i) and not body.startswith("<<<", i):
+                m = SHELL_HEREDOC_RE.match(body, i)
+                if m:
+                    marker = m.group(3) or m.group(4)
+                    heredocs.append((marker, m.group(1) == "-"))
+                    res.append(m.group(0))
+                    i += len(m.group(0))
+                    continue
             res.append(c)
             i += 1
+        cont_prev = line_cont
         head = "".join(res)
-        if not comment:
-            marker = heredoc_marker(head)
-            if marker:
-                heredoc = marker
+        if heredocs and line_cont is None:
+            heredoc = heredocs.pop(0)
         kept = head.rstrip(" \t") + eol if comment else head + eol
         removed += len(body) - len(kept.rstrip("\r\n"))
         out.append(kept)
@@ -229,7 +315,7 @@ def strip_text(text, cfg):
             i = j
             continue
         if cfg.get("heredoc") and c == "<" and text.startswith("<<", i) and not text.startswith("<<<", i):
-            m = re.match(r"<<-?\s*(?:['\"]?)([A-Za-z_][A-Za-z0-9_]*)(?:['\"]?)", text[i:])
+            m = HEREDOC_RE.match(text, i)
             if m:
                 pending_heredoc = (m.group(1), text.startswith("<<-", i))
         if text.startswith("#1266 CHECKs", i):
@@ -269,7 +355,7 @@ def strip_text(text, cfg):
                 i += 1
                 continue
         if cfg.get("dollar") and c == "$":
-            m = re.match(r"\$([A-Za-z_][A-Za-z0-9_]*)?\$", text[i:])
+            m = DOLLAR_RE.match(text, i)
             if m:
                 delim = m.group(0)
                 j = text.find(delim, i + len(delim))
@@ -289,14 +375,14 @@ def strip_text(text, cfg):
             i += 3
             continue
         if cfg.get("csharp"):
-            m = re.match(r'(?:\$+|@)?"""', text[i:])
+            m = CSHARP_RAW_RE.match(text, i)
             if m:
                 in_string = '"""'
                 verbatim = True
                 out.append(m.group(0))
                 i += len(m.group(0))
                 continue
-            m = re.match(r'(?:@\$|\$@|@|\$)"', text[i:])
+            m = CSHARP_STR_RE.match(text, i)
             if m:
                 in_string = '"'
                 verbatim = m.group(0).startswith("@")
@@ -304,8 +390,12 @@ def strip_text(text, cfg):
                 i += len(m.group(0))
                 continue
         if c in strings:
+            if cfg.get("yaml") and c == "'" and i > 0 and text[i - 1].isalnum():
+                out.append(c)
+                i += 1
+                continue
             in_string = c
-            verbatim = False
+            verbatim = bool(cfg.get("yaml") and c == "'")
             out.append(c)
             i += 1
             continue
