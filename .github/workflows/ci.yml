@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 26
+          node-version-file: src/blazor/ArggonStores.Web/.nvmrc
           cache: npm
           cache-dependency-path: src/blazor/ArggonStores.Web/package-lock.json
 
@@ -191,7 +191,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 26
+          node-version-file: src/blazor/ArggonStores.Web/.nvmrc
           cache: npm
           cache-dependency-path: src/blazor/ArggonStores.Web/package-lock.json
 
@@ -276,13 +276,19 @@ jobs:
       - name: Build the four images
         run: |
           set -euo pipefail
+          node_version="$(tr -d '\r\n' < src/blazor/ArggonStores.Web/.nvmrc)"
           for build in \
             "arggonstores-api:src/api/ArggonStores.Api/Dockerfile" \
             "arggonstores-web:src/blazor/ArggonStores.Web/Dockerfile" \
             "arggonstores-db-scripts:scripts/ArggonStores.DbScripts/Dockerfile" \
             "arggonstores-backup:compose/production/backup.Dockerfile"; do
             image="${build%%:*}"
+            build_args=()
+            if [ "$image" = "arggonstores-web" ]; then
+              build_args=(--build-arg "NODE_VERSION=$node_version")
+            fi
             docker buildx build --file "${build#*:}" --tag "$image:exercise" --load \
+              "${build_args[@]}" \
               --provenance=false --sbom=false \
               --cache-from "type=gha,scope=$image" --cache-to "type=gha,scope=$image,mode=max" .
           done

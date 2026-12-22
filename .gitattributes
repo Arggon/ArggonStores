@@ -6,6 +6,7 @@ src/blazor/ArggonStores.Web/wwwroot/css/app.css linguist-generated=true
 src/blazor/ArggonStores.Web/IconFont/all-icon-names.txt linguist-generated=true
 
 .editorconfig text eol=lf
+.nvmrc text eol=lf
 ARCHITECTURE.md text eol=lf
 CHANGELOG.md text eol=lf
 CONTRIBUTING.md text eol=lf
