@@ -29,6 +29,14 @@ updates:
           - "Microsoft.AspNetCore.*"
           - "System.Security.Cryptography.Pkcs"
         update-types: ["patch", "minor"]
+      aspire:
+        patterns:
+          - "Aspire.*"
+        update-types: ["patch", "minor"]
+      opentelemetry:
+        patterns:
+          - "OpenTelemetry.*"
+        update-types: ["patch", "minor"]
 
   - package-ecosystem: npm
     directory: "/src/blazor/ArggonStores.Web"
