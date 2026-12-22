@@ -7,6 +7,12 @@ on:
     tags:
       - "v*.*.*"
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build all images without logging in, pushing to GHCR, or attesting provenance
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -45,6 +51,7 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -70,9 +77,9 @@ jobs:
           context: .
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
-          push: true
-          sbom: true
-          provenance: true
+          push: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+          sbom: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+          provenance: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
           build-args: ${{ matrix.name == 'web' && format('NODE_VERSION={0}', steps.node-version.outputs.version) || '' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -80,6 +87,7 @@ jobs:
           cache-to: type=gha,scope=${{ matrix.image }},mode=max
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         with:
           subject-name: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
