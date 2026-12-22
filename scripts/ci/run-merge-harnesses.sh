@@ -54,6 +54,7 @@ else
     "./scripts/tests/cleanup-testcontainers.test.sh"
     "./scripts/tests/e2e-trace-mode.test.sh"
     "./scripts/tests/coverage-trx-publish.test.sh"
+    "./scripts/tests/coverage-gate.test.sh"
     "./scripts/tests/merge-harness-runner.test.sh"
     "./scripts/tests/test-with-trx-guard.test.sh"
     "./scripts/tests/deploy-settings.test.sh"

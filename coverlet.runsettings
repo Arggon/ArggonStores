@@ -5,7 +5,8 @@
       <DataCollector friendlyName="XPlat code coverage">
         <Configuration>
           <Format>cobertura</Format>
-          <Include>[ArggonStores.Domain]*,[ArggonStores.Application]*</Include>
+          <Include>[ArggonStores.Domain]*,[ArggonStores.Application]*,[ArggonStores.Infrastructure]*</Include>
+          <Exclude>[ArggonStores.Infrastructure]ArggonStores.Infrastructure.Migrations.*</Exclude>
           <SingleHit>true</SingleHit>
         </Configuration>
       </DataCollector>
