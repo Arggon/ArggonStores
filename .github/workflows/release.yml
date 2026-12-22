@@ -60,6 +60,10 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},enable=${{ startsWith(github.ref, 'refs/tags/v') }}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
 
+      - id: node-version
+        if: matrix.name == 'web'
+        run: echo "version=$(tr -d '\r\n' < src/blazor/ArggonStores.Web/.nvmrc)" >> "$GITHUB_OUTPUT"
+
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
@@ -69,6 +73,7 @@ jobs:
           push: true
           sbom: true
           provenance: true
+          build-args: ${{ matrix.name == 'web' && format('NODE_VERSION={0}', steps.node-version.outputs.version) || '' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}

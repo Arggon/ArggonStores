@@ -3,7 +3,7 @@
   "image": "mcr.microsoft.com/devcontainers/dotnet:11.0-resolute",
   "features": {
     "ghcr.io/devcontainers/features/node:1": {
-      "version": "22"
+      "version": "none"
     },
     "ghcr.io/devcontainers/features/docker-in-docker:2": {},
     "ghcr.io/devcontainers/features/github-cli:1": {}
@@ -17,7 +17,7 @@
       "label": "ArggonStores Web (POS + Storefront)"
     }
   },
-  "postCreateCommand": "dotnet tool restore && dotnet restore ArggonStores.slnx && npm --prefix src/blazor/ArggonStores.Web ci",
+  "postCreateCommand": "bash -c '. \"${NVM_DIR:-/usr/local/share/nvm}/nvm.sh\" && (cd src/blazor/ArggonStores.Web && nvm install && nvm alias default \"$(cat .nvmrc)\" && npm ci)' && dotnet tool restore && dotnet restore ArggonStores.slnx",
   "customizations": {
     "vscode": {
       "extensions": [

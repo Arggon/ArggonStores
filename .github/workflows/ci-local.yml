@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 26
+          node-version-file: src/blazor/ArggonStores.Web/.nvmrc
           cache: npm
           cache-dependency-path: src/blazor/ArggonStores.Web/package-lock.json
 

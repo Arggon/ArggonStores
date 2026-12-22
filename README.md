@@ -49,7 +49,7 @@ docker compose up -d
 | **.NET SDK** | 11.0+ | [dotnet.microsoft.com](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) (pinneado en `global.json`) |
 | **Docker** | Última | [docker.com](https://www.docker.com/products/docker-desktop/) |
 | **Aspire CLI** | 17.0.0 | `curl -sSL https://aspire.dev/install.sh \| bash -s -- --version 17.0.0 --skip-path -i "$HOME/.aspire/bin"` |
-| **Node.js** | 22+ | Para compilar Tailwind CSS v4 (`src/blazor/ArggonStores.Web`) |
+| **Node.js** | 26 (pinneado en `src/blazor/ArggonStores.Web/.nvmrc`) | Para compilar Tailwind CSS v4 (`src/blazor/ArggonStores.Web`) |
 
 También podés abrir el proyecto en 1 clic con **GitHub Codespaces** usando `.devcontainer/devcontainer.json`.
 
